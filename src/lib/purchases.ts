@@ -82,5 +82,5 @@ export async function restore(): Promise<void> {
 export function manageSubscriptionsUrl(): string {
   return Platform.OS === 'ios'
     ? 'https://apps.apple.com/account/subscriptions'
-    : 'https://play.google.com/store/account/subscriptions?package=com.kalemnot.app';
+    : 'https://play.google.com/store/account/subscriptions?package=com.hattnotes.app';
 }

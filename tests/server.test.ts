@@ -80,7 +80,7 @@ let cfg: ServerConfig;
 function baseConfig(): ServerConfig {
   return {
     model: 'claude-opus-5-5',
-    corsOrigins: ['https://app.kalem.example'],
+    corsOrigins: ['https://app.hatt.example'],
     maxBodyBytes: 200_000,
     perMinute: 1000,
     analyzePerDay: 1000,
@@ -123,7 +123,7 @@ async function start(overrides: Partial<ServerConfig> = {}) {
     revenuecat: {
       subscriber: async (uid) => {
         calls.refreshed.push(uid);
-        return { subscriber: { entitlements: { pro: { expires_date: new Date(clock + 30 * 86_400_000).toISOString(), product_identifier: 'kalem_pro_aylik' } }, subscriptions: { kalem_pro_aylik: { store: 'app_store', is_sandbox: false } } } };
+        return { subscriber: { entitlements: { pro: { expires_date: new Date(clock + 30 * 86_400_000).toISOString(), product_identifier: 'hatt_pro_aylik' } }, subscriptions: { hatt_pro_aylik: { store: 'app_store', is_sandbox: false } } } };
       },
     },
     admin: { deleteUser: async (uid) => void calls.deleted.push(uid) },
@@ -364,9 +364,9 @@ describe('CORS', () => {
     expect(r.headers.get('access-control-allow-origin')).toBeNull();
   });
   it('izinli kaynaga verilir, * kullanilmaz', async () => {
-    const r = await req('/health', { headers: { Origin: 'https://app.kalem.example' } });
-    expect(r.headers.get('access-control-allow-origin')).toBe('https://app.kalem.example');
-    const p = await fetch(base + '/v1/analyze', { method: 'OPTIONS', headers: { Origin: 'https://app.kalem.example' } });
+    const r = await req('/health', { headers: { Origin: 'https://app.hatt.example' } });
+    expect(r.headers.get('access-control-allow-origin')).toBe('https://app.hatt.example');
+    const p = await fetch(base + '/v1/analyze', { method: 'OPTIONS', headers: { Origin: 'https://app.hatt.example' } });
     expect(p.status).toBe(204);
   });
 });

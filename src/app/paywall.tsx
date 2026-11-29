@@ -1,4 +1,4 @@
-/** Kalem Pro abonelik ekrani (App Store / Google Play odemesi). */
+/** Hatt Pro abonelik ekrani (App Store / Google Play odemesi). */
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
@@ -6,6 +6,7 @@ import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
+import { Wordmark } from '@/components/LoginScreen';
 import { useTheme } from '@/components/theme';
 import { Button, IconButton, Text } from '@/components/ui';
 import { refreshSubscription, useProfile } from '@/lib/account';
@@ -47,7 +48,7 @@ export default function PaywallScreen() {
       ? `Ücretsiz denemenizin bitmesine ${ent.daysLeft} gün var.`
       : ent.plan === 'expired'
         ? 'Bir aylık ücretsiz deneme süreniz bitti.'
-        : 'Kalem Pro üyesisiniz.';
+        : 'Hatt Pro üyesisiniz.';
 
   const subscribe = async () => {
     const opt = options?.find((o) => o.id === selected);
@@ -56,7 +57,7 @@ export default function PaywallScreen() {
     try {
       if (await buy(opt)) {
         await refreshSubscription();
-        notify('Teşekkürler', 'Kalem Pro aboneliğiniz başladı.');
+        notify('Teşekkürler', 'Hatt Pro aboneliğiniz başladı.');
         router.back();
       }
     } catch (e) {
@@ -87,22 +88,22 @@ export default function PaywallScreen() {
         <IconButton name="x" label="Kapat" onPress={() => router.back()} color={t.secondary} />
       </View>
       <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 56, paddingBottom: insets.bottom + 30 }]}>
-        <View style={[styles.badge, { backgroundColor: t.accentSoft }]}>
-          <Icon name="sparkle" size={34} color={t.accent} />
+        <View style={styles.badge}>
+          <Wordmark size={40} />
+          <Text variant="overline" color={t.accent} style={{ marginLeft: 8, marginBottom: 10 }}>
+            PRO
+          </Text>
         </View>
-        <Text variant="largeTitle" style={{ textAlign: 'center', marginTop: 16 }}>
-          Kalem Pro
-        </Text>
         {subtitle ? (
           <Text variant="callout" color={t.secondary} style={{ textAlign: 'center', marginTop: 6 }}>
             {subtitle}
           </Text>
         ) : null}
 
-        <View style={[styles.card, { backgroundColor: t.surface, marginTop: 24 }]}>
+        <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border, marginTop: 24 }]}>
           {BENEFITS.map((b) => (
             <View key={b} style={styles.benefit}>
-              <Icon name="check" size={20} color={t.success} />
+              <Icon name="check" size={20} color={t.accent} />
               <Text variant="body" style={{ flex: 1 }}>
                 {b}
               </Text>
@@ -126,8 +127,8 @@ export default function PaywallScreen() {
                   onPress={() => setSelected(o.id)}
                   accessibilityRole="radio"
                   accessibilityState={{ selected: active }}
-                  style={[styles.option, { backgroundColor: t.surface, borderColor: active ? t.accent : t.separator, borderWidth: active ? 2 : 1 }]}>
-                  <Icon name={active ? 'checkCircle' : 'circle'} size={22} color={active ? t.accent : t.tertiary} />
+                  style={[styles.option, { backgroundColor: t.surface, borderColor: active ? t.ink : t.border, borderWidth: active ? 1.5 : 1 }]}>
+                  <Icon name={active ? 'checkCircle' : 'circle'} size={22} color={active ? t.ink : t.tertiary} />
                   <Text variant="headline" style={{ flex: 1 }}>
                     {o.title}
                   </Text>
@@ -171,9 +172,9 @@ export default function PaywallScreen() {
 const styles = StyleSheet.create({
   close: { position: 'absolute', right: 12, zIndex: 2 },
   content: { padding: 24, maxWidth: 520, width: '100%', alignSelf: 'center' },
-  badge: { width: 72, height: 72, borderRadius: 20, alignSelf: 'center', alignItems: 'center', justifyContent: 'center' },
-  card: { borderRadius: 16, padding: 16, gap: 12 },
+  badge: { flexDirection: 'row', alignItems: 'flex-end', alignSelf: 'center' },
+  card: { borderRadius: 10, padding: 16, gap: 12, borderWidth: StyleSheet.hairlineWidth },
   benefit: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  option: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 14 },
+  option: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 10 },
   links: { flexDirection: 'row', justifyContent: 'center', gap: 18, marginTop: 10 },
 });

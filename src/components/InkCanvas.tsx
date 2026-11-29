@@ -32,6 +32,8 @@ import { hitTest, simplify, uid } from '@/lib/ink';
 import { pathForStroke } from '@/lib/render';
 import { PAGE_WIDTH, type Stroke } from '@/lib/types';
 
+import { PAPER } from './theme';
+
 export type InkTool = 'pen' | 'eraser';
 
 export interface InkCanvasProps {
@@ -273,14 +275,14 @@ export function InkCanvas({
           if (paper === 'plain') return;
           const paint = Skia.Paint();
           paint.setStrokeWidth(1);
-          paint.setColor(Skia.Color(paper === 'grid' ? '#EDEDF0' : '#E6E9EF'));
+          paint.setColor(Skia.Color(paper === 'grid' ? PAPER.grid : PAPER.line));
           for (let y = LINE_GAP * 2; y < height; y += LINE_GAP) canvas.drawLine(0, y, PAGE_WIDTH, y, paint);
           if (paper === 'grid') {
             for (let x = LINE_GAP / 2; x < PAGE_WIDTH; x += LINE_GAP) canvas.drawLine(x, 0, x, height, paint);
           } else {
             const margin = Skia.Paint();
             margin.setStrokeWidth(1);
-            margin.setColor(Skia.Color('#F6D5D5'));
+            margin.setColor(Skia.Color(PAPER.margin));
             canvas.drawLine(90, 0, 90, height, margin);
           }
         },
@@ -335,10 +337,10 @@ export function InkCanvas({
                   strokeJoin="round"
                 />
                 {tool === 'eraser' && (
-                  <Path path={eraserPath} style="stroke" strokeWidth={1.5} color="#8E8E93" />
+                  <Path path={eraserPath} style="stroke" strokeWidth={1.5} color={PAPER.muted} />
                 )}
               </Group>
-              <Path path={scrollThumb} color="rgba(60,60,67,0.25)" />
+              <Path path={scrollThumb} color={PAPER.thumb} />
             </Canvas>
           )}
         </View>
@@ -350,7 +352,7 @@ export function InkCanvas({
 const styles = StyleSheet.create({
   wrap: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: PAPER.bg,
     overflow: 'hidden',
   },
 });

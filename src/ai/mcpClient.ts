@@ -1,7 +1,7 @@
 /**
  * Kucuk bir MCP (Model Context Protocol) istemcisi.
  *
- * Kalem sorulari kendisi arastirmaz: kullanicinin bagladigi MCP sunucusundaki
+ * Hatt sorulari kendisi arastirmaz: kullanicinin bagladigi MCP sunucusundaki
  * yapay zekaya (ornegin bir arastirma / soru-cevap araci) gonderir ve gelen
  * cevabi nota yazar.
  *
@@ -208,7 +208,7 @@ export class McpClient {
       {
         protocolVersion: MCP_PROTOCOL_VERSION,
         capabilities: {},
-        clientInfo: { name: this.opts.clientName ?? 'kalem', version: '1.0.0' },
+        clientInfo: { name: this.opts.clientName ?? 'hatt', version: '1.0.0' },
       },
       30_000,
     );

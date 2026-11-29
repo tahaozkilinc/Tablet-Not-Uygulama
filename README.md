@@ -1,11 +1,16 @@
-# Kalem - el yazisi toplanti notlari
+# Hatt - el yazisi toplanti notlari
 
-Tablette kalemle not alirsiniz; Kalem el yazinizi okur, temiz metne cevirir,
+Tablette kalemle not alirsiniz; Hatt el yazinizi okur, temiz metne cevirir,
 son tarihli isleri gorev ve hatirlatici yapar. Soru isaretli satirlari kendisi
 arastirmaz: sizin MCP ile bagladiginiz yapay zekaya (not baglamiyla) gonderir,
 gelen cevabi notun yanina yazar. iOS ve Android (tablet ve telefon) icin tek kod tabani.
 
-Ayrintili kullanim, kurulum ve yayinlama rehberi: `docs/Kalem-Rehber.pdf`
+Hesap: Apple, Google, Microsoft (Outlook) ya da e-posta ve sifreyle uyelik
+(Supabase Auth). Ilk ay ucretsiz, sonrasi Hatt Pro aboneligi (App Store /
+Google Play, RevenueCat). Hesap ayarlari `.env.example` dosyasinda; bu degerler
+verilmezse uygulama hesapsiz, yalnizca cihazda calisir.
+
+Ayrintili kullanim, kurulum ve yayinlama rehberi: `docs/Hatt-Rehber.pdf`
 
 ## Hizli baslangic (gelistirici)
 
@@ -35,10 +40,12 @@ npx eas-cli@latest build --profile preview --platform ios        # Apple Develop
 
 ## Klasorler
 
-- `src/app` - ekranlar (Notlar, Not, Kalibrasyon, Gorevler, Ayarlar)
+- `src/app` - ekranlar (Notlar, Not, Kalibrasyon, Takvim, Ayarlar, Profil, Abonelik)
 - `src/components` - tuval (Skia), akilli panel, arayuz parcalari
 - `src/lib` - not deposu, murekkep isleme, tarih, hatirlatici, takvim, disa aktarma
 - `src/ai` - okuma saglayicilari (Claude / ChatGPT / sunucu), MCP istemcisi,
   arastirma mesaji ve cevap ayiklama, talimatlar, JSON semasi
-- `server` - API anahtarini uygulamadan uzak tutan kucuk sunucu
-- `tests` - birim testleri
+- `server` - API anahtarini uygulamadan uzak tutan sunucu (oturum dogrulama,
+  abonelik kontrolu, hiz siniri, SSRF filtresi)
+- `supabase/migrations` - profil ve deneme suresi tablolari, satir duzeyi guvenlik
+- `tests` - birim, guvenlik, MCP uyumluluk ve veritabani (RLS) testleri

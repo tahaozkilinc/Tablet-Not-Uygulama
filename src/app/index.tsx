@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isConfigured } from '@/ai';
 import { Header } from '@/components/Header';
 import { Icon } from '@/components/Icon';
-import { font, useTheme } from '@/components/theme';
+import { font, fonts, useTheme } from '@/components/theme';
 import { Button, EmptyState, IconButton, Pill, Text } from '@/components/ui';
 import { useProfile } from '@/lib/account';
 import { calibrationProgress, useCalibration } from '@/lib/calibration';
@@ -37,9 +37,9 @@ export default function NotesScreen() {
   const planNotice = !accountsEnabled || !profile
     ? null
     : !profile.ent.active
-      ? { title: 'Ücretsiz deneme bitti', text: 'Notlarınız duruyor. Okuma ve araştırma için Kalem Pro ile devam edin.' }
+      ? { title: 'Ücretsiz deneme bitti', text: 'Notlarınız duruyor. Okuma ve araştırma için Hatt Pro ile devam edin.' }
       : profile.ent.plan === 'trial' && profile.ent.daysLeft <= 5
-        ? { title: `Denemenin bitmesine ${profile.ent.daysLeft} gün`, text: 'Kesintisiz devam etmek için Kalem Pro planlarına göz atın.' }
+        ? { title: `Denemenin bitmesine ${profile.ent.daysLeft} gün`, text: 'Kesintisiz devam etmek için Hatt Pro planlarına göz atın.' }
         : null;
   const [creating, setCreating] = useState(false);
 
@@ -67,7 +67,7 @@ export default function NotesScreen() {
   }, [list, query, full]);
 
   const columns = width >= 1100 ? 4 : width >= 760 ? 3 : width >= 520 ? 2 : 1;
-  const cardWidth = (width - 24 - 12 * (columns - 1)) / columns;
+  const cardWidth = (width - 40 - 12 * (columns - 1)) / columns;
 
   const newNote = async () => {
     if (creating) return;
@@ -89,19 +89,20 @@ export default function NotesScreen() {
     <View style={{ flex: 1, backgroundColor: t.background }}>
       <Header
         title="Notlar"
+        brand
         right={
           <>
-            <IconButton name="calendar" label="Takvim" onPress={() => router.push('/calendar')} color={t.accent} />
+            <IconButton name="calendar" label="Takvim" onPress={() => router.push('/calendar')} />
             {accountsEnabled ? (
-              <IconButton name="person" label="Profil" onPress={() => router.push('/profile')} color={t.accent} />
+              <IconButton name="person" label="Profil" onPress={() => router.push('/profile')} />
             ) : (
-              <IconButton name="settings" label="Ayarlar" onPress={() => router.push('/settings')} color={t.accent} />
+              <IconButton name="settings" label="Ayarlar" onPress={() => router.push('/settings')} />
             )}
             <Button title="Yeni not" icon="pen" small onPress={newNote} loading={creating} style={{ marginLeft: 6 }} />
           </>
         }
       />
-      <View style={[styles.search, { backgroundColor: t.fill }]}>
+      <View style={[styles.search, { backgroundColor: t.surface, borderColor: t.border }]}>
         <Icon name="search" size={18} color={t.secondary} />
         <TextInput
           value={query}
@@ -116,7 +117,7 @@ export default function NotesScreen() {
       {(progress < 1 || !aiReady || planNotice) && (
         <View style={styles.banners}>
           {planNotice && (
-            <Pressable onPress={() => router.push('/paywall')} style={[styles.banner, { backgroundColor: t.surface }]}>
+            <Pressable onPress={() => router.push('/paywall')} style={[styles.banner, { backgroundColor: t.surface, borderColor: t.border }]}>
               <View style={[styles.bannerIcon, { backgroundColor: t.accentSoft }]}>
                 <Icon name="sparkle" color={t.accent} />
               </View>
@@ -130,7 +131,7 @@ export default function NotesScreen() {
             </Pressable>
           )}
           {progress < 1 && (
-            <Pressable onPress={() => router.push('/calibration')} style={[styles.banner, { backgroundColor: t.surface }]}>
+            <Pressable onPress={() => router.push('/calibration')} style={[styles.banner, { backgroundColor: t.surface, borderColor: t.border }]}>
               <View style={[styles.bannerIcon, { backgroundColor: t.accentSoft }]}>
                 <Icon name="pen" color={t.accent} />
               </View>
@@ -138,7 +139,7 @@ export default function NotesScreen() {
                 <Text variant="headline">El yazınızı tanıtın</Text>
                 <Text variant="footnote" color={t.secondary}>
                   {progress === 0
-                    ? 'Alfabeyi bir kez kendi elinizle yazın; Kalem notlarınızı çok daha doğru okusun. Yaklaşık 5 dakika.'
+                    ? 'Alfabeyi bir kez kendi elinizle yazın; Hatt notlarınızı çok daha doğru okusun. Yaklaşık 5 dakika.'
                     : `Yüzde ${Math.round(progress * 100)} tamamlandı. Kaldığınız yerden devam edin.`}
                 </Text>
               </View>
@@ -146,8 +147,8 @@ export default function NotesScreen() {
             </Pressable>
           )}
           {!aiReady && (
-            <Pressable onPress={() => router.push('/settings')} style={[styles.banner, { backgroundColor: t.surface }]}>
-              <View style={[styles.bannerIcon, { backgroundColor: 'rgba(255,149,0,0.14)' }]}>
+            <Pressable onPress={() => router.push('/settings')} style={[styles.banner, { backgroundColor: t.surface, borderColor: t.border }]}>
+              <View style={[styles.bannerIcon, { backgroundColor: t.warningSoft }]}>
                 <Icon name="sparkle" color={t.warning} />
               </View>
               <View style={{ flex: 1 }}>
@@ -166,7 +167,7 @@ export default function NotesScreen() {
         <EmptyState
           icon="doc"
           title="Henüz not yok"
-          message="Toplantıya girdiğinizde yeni bir not açın ve kaleminizle yazın. Sorularınızı ? ile bitirin; Kalem cevabını bulup yanına yazsın."
+          message="Toplantıya girdiğinizde yeni bir not açın ve kaleminizle yazın. Sorularınızı ? ile bitirin; Hatt cevabını bulup yanına yazsın."
           action={<Button title="İlk notu aç" icon="pen" onPress={newNote} loading={creating} />}
         />
       ) : (
@@ -175,7 +176,7 @@ export default function NotesScreen() {
           data={filtered}
           numColumns={columns}
           keyExtractor={(m) => m.id}
-          contentContainerStyle={{ padding: 12, paddingBottom: insets.bottom + 24 }}
+          contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 24 }}
           columnWrapperStyle={columns > 1 ? { gap: 12 } : undefined}
           ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
           ListEmptyComponent={
@@ -202,8 +203,8 @@ function NoteCard({ meta, onPress, onLongPress }: { meta: NoteMeta; onPress: () 
     <Pressable
       onPress={onPress}
       onLongPress={onLongPress}
-      style={({ pressed }) => [styles.card, { backgroundColor: t.surface, opacity: pressed ? 0.75 : 1 }]}>
-      <Text variant="headline" numberOfLines={1}>
+      style={({ pressed }) => [styles.card, { backgroundColor: t.surface, borderColor: pressed ? t.secondary : t.border }]}>
+      <Text variant="headline" numberOfLines={1} style={{ fontFamily: fonts.display, fontSize: 18 }}>
         {meta.title}
       </Text>
       <Text variant="footnote" color={t.secondary} style={{ marginTop: 2 }}>
@@ -214,7 +215,7 @@ function NoteCard({ meta, onPress, onLongPress }: { meta: NoteMeta; onPress: () 
       </Text>
       <View style={styles.cardFoot}>
         {meta.meeting && <Pill label="Toplantı" color={t.accent} bg={t.accentSoft} />}
-        {meta.openItems > 0 && <Pill label={`${meta.openItems} açık öğe`} color={t.warning} bg="rgba(255,149,0,0.14)" />}
+        {meta.openItems > 0 && <Pill label={`${meta.openItems} açık öğe`} color={t.warning} bg={t.warningSoft} />}
       </View>
     </Pressable>
   );
@@ -226,15 +227,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     marginHorizontal: 20,
+    marginTop: 14,
     marginBottom: 8,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     borderRadius: 10,
-    height: 38,
+    borderWidth: StyleSheet.hairlineWidth,
+    height: 42,
   },
-  searchInput: { flex: 1, fontSize: 17, paddingVertical: 0, outlineStyle: 'none' } as object,
-  banners: { paddingHorizontal: 12, gap: 10, marginTop: 4 },
-  banner: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 14 },
-  bannerIcon: { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  card: { padding: 16, borderRadius: 16, minHeight: 170 },
+  searchInput: { flex: 1, fontSize: 16, paddingVertical: 0, outlineStyle: 'none' } as object,
+  banners: { paddingHorizontal: 20, gap: 10, marginTop: 6 },
+  banner: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
+  bannerIcon: { width: 36, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  card: { padding: 16, borderRadius: 10, minHeight: 170, borderWidth: StyleSheet.hairlineWidth },
   cardFoot: { flexDirection: 'row', gap: 6, marginTop: 'auto', paddingTop: 10 },
 });

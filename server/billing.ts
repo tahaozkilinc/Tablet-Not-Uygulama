@@ -1,5 +1,5 @@
 /**
- * Abonelik: 1 ay ucretsiz deneme, sonra ucretli "Kalem Pro".
+ * Abonelik: 1 ay ucretsiz deneme, sonra ucretli "Hatt Pro".
  *
  * Kaynaklar:
  * - Deneme bitis tarihi: Supabase "profiles.trial_ends_at" (kayitta veritabani yazar).

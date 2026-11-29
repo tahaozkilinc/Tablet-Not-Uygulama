@@ -8,7 +8,7 @@ import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { InkCanvas } from '@/components/InkCanvas';
-import { useTheme } from '@/components/theme';
+import { PAPER, PEN_COLORS, useTheme } from '@/components/theme';
 import { Button, IconButton, Text } from '@/components/ui';
 import {
   CALIBRATION_STEPS,
@@ -110,7 +110,7 @@ export default function CalibrationScreen() {
                 strokes={strokes}
                 height={pageH}
                 tool="pen"
-                color="#1C1C1E"
+                color={PEN_COLORS[0]}
                 width={settings.penWidth}
                 pencilOnly={false}
                 scrollable={false}
@@ -133,7 +133,7 @@ export default function CalibrationScreen() {
                           top: (grid.originY + row * grid.cellH + 6) * scale,
                           width: (grid.cellW - 12) * scale,
                           height: (grid.cellH - 12) * scale,
-                          borderColor: has ? t.success : '#D1D1D6',
+                          borderColor: has ? t.success : PAPER.hairline,
                         },
                       ]}>
                       <Text variant={step.shape === 'word' ? 'subhead' : 'headline'} color={has ? t.success : t.accent} style={styles.cellLabel}>
@@ -181,7 +181,7 @@ function Finished({ onClose, onRestart }: { onClose: () => void; onRestart: () =
     <ScrollView style={{ flex: 1, backgroundColor: t.background }} contentContainerStyle={{ paddingTop: insets.top + 30, padding: 24, alignItems: 'center' }}>
       <Text variant="largeTitle">Hazır</Text>
       <Text variant="callout" color={t.secondary} style={{ textAlign: 'center', marginTop: 8, maxWidth: 520 }}>
-        Kişisel yazı örnekleriniz kaydedildi. Kalem her notu okurken bu sayfayı kullanır. Yanlış okunan kelimeleri not ekranındaki Metin sekmesinden düzelttikçe daha da iyi okur.
+        Kişisel yazı örnekleriniz kaydedildi. Hatt her notu okurken bu sayfayı kullanır. Yanlış okunan kelimeleri not ekranındaki Metin sekmesinden düzelttikçe daha da iyi okur.
       </Text>
       {sheet && (
         <View style={[styles.sheet, { borderColor: t.separator }]}>
@@ -200,10 +200,10 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12 },
   progress: { height: 4, marginHorizontal: 20, marginTop: 10, borderRadius: 2, overflow: 'hidden' },
   content: { padding: 20, maxWidth: 980, width: '100%', alignSelf: 'center' },
-  canvasWrap: { borderRadius: 16, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, backgroundColor: '#FFFFFF' },
+  canvasWrap: { borderRadius: 10, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, backgroundColor: PAPER.bg },
   cell: { position: 'absolute', borderWidth: 1.5, borderRadius: 12, borderStyle: 'dashed' },
   cellLabel: { position: 'absolute', top: 4, left: 8 },
-  baseline: { position: 'absolute', left: 10, right: 10, height: 1, backgroundColor: '#EEF0F4' },
+  baseline: { position: 'absolute', left: 10, right: 10, height: 1, backgroundColor: PAPER.line },
   buttons: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 16, flexWrap: 'wrap' },
-  sheet: { marginTop: 24, width: '100%', maxWidth: 720, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, overflow: 'hidden', backgroundColor: '#FFFFFF' },
+  sheet: { marginTop: 24, width: '100%', maxWidth: 720, borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, overflow: 'hidden', backgroundColor: PAPER.bg },
 });

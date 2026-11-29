@@ -1,17 +1,17 @@
 {
   "expo": {
-    "name": "Kalem",
-    "slug": "kalem-not",
+    "name": "Hatt",
+    "slug": "hatt",
     "version": "1.0.0",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
-    "scheme": "kalem",
+    "scheme": "hatt",
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/images/icon.png",
       "supportsTablet": true,
       "requireFullScreen": false,
-      "bundleIdentifier": "com.kalemnot.app",
+      "bundleIdentifier": "com.hattnotes.app",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       },
@@ -21,9 +21,9 @@
       }
     },
     "android": {
-      "package": "com.kalemnot.app",
+      "package": "com.hattnotes.app",
       "adaptiveIcon": {
-        "backgroundColor": "#FFFFFF",
+        "backgroundColor": "#F5F2EB",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -50,22 +50,26 @@
       [
         "expo-calendar",
         {
-          "calendarPermission": "Kalem, yeni not açtığınızda o anki toplantının adını ve katılımcılarını not başlığına eklemek ve görevlerinizi takvime yazmak için takviminize erişir.",
-          "remindersPermission": "Kalem, notlarınızdaki görevleri ve son tarihleri Hatırlatıcılar uygulamasına eklemek için izin ister."
+          "calendarPermission": "Hatt, yeni not açtığınızda o anki toplantının adını ve katılımcılarını not başlığına eklemek ve görevlerinizi takvime yazmak için takviminize erişir.",
+          "remindersPermission": "Hatt, notlarınızdaki görevleri ve son tarihleri Hatırlatıcılar uygulamasına eklemek için izin ister."
         }
       ],
       [
         "expo-notifications",
         {
-          "color": "#007AFF"
+          "color": "#B8492A"
         }
       ],
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#FFFFFF",
+          "backgroundColor": "#F5F2EB",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "imageWidth": 120,
+          "dark": {
+            "backgroundColor": "#15130F",
+            "image": "./assets/images/splash-icon-dark.png"
+          }
         }
       ]
     ],

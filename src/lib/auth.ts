@@ -3,7 +3,7 @@
  *
  * - Google ve Microsoft (Outlook / Office 365): sistem tarayicisinda OAuth +
  *   PKCE. Uygulama sifreyi hic gormez; donen kod yalnizca beklenen
- *   kalem://auth/callback adresinden kabul edilir.
+ *   hatt://auth/callback adresinden kabul edilir.
  * - Apple: iPhone / iPad'de yerel "Apple ile Giris" (nonce ile tekrar
  *   kullanma saldirisina karsi korunur); Android'de tarayici akisi.
  * - Oturum belirtecleri cihazin guvenli deposunda tutulur (sessionStorage.ts).
@@ -15,10 +15,10 @@ import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 
-import { parseAuthCallback } from './authCallback';
+import { matchAuthLink, parseAuthCallback } from './authCallback';
 import { accountsEnabled, config } from './config';
 import { sessionStorage } from './sessionStorage';
 
@@ -46,8 +46,20 @@ if (supabase && Platform.OS !== 'web') {
 
 let current: Session | null = null;
 let ready = !supabase;
+let recovery = false;
+// Degismez anlik goruntu: React her degisiklikte yeni nesne gorur, arada ayni nesneyi.
+let snapshot: { session: Session | null; ready: boolean } = { session: current, ready };
 const listeners = new Set<() => void>();
-const emit = () => listeners.forEach((l) => l());
+const emit = () => {
+  snapshot = { session: current, ready };
+  listeners.forEach((l) => l());
+};
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => {
+    listeners.delete(l);
+  };
+};
 
 if (supabase) {
   void supabase.auth.getSession().then(({ data }) => {
@@ -63,15 +75,7 @@ if (supabase) {
 }
 
 export function useSession(): { session: Session | null; ready: boolean } {
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    const l = () => setTick((x) => x + 1);
-    listeners.add(l);
-    return () => {
-      listeners.delete(l);
-    };
-  }, []);
-  return { session: current, ready };
+  return useSyncExternalStore(subscribe, () => snapshot, () => snapshot);
 }
 
 export function getSession(): Session | null {
@@ -89,6 +93,16 @@ export class AuthCancelled extends Error {}
 
 const redirectTo = () => Linking.createURL('auth/callback');
 
+// Tek kullanimlik kodlar: Android'de ayni yonlendirme hem tarayici oturumuna hem
+// uygulama baglanti dinleyicisine dusebilir; ayni kod iki kez denenmez.
+const usedCodes = new Set<string>();
+let oauthInFlight = false;
+function claimCode(code: string): boolean {
+  if (usedCodes.has(code)) return false;
+  usedCodes.add(code);
+  return true;
+}
+
 /** Google, Microsoft ya da (Android'de) Apple ile tarayici uzerinden giris. */
 export async function signInWithProvider(provider: OAuthProvider): Promise<void> {
   if (!supabase) throw new Error('Hesap sistemi yapılandırılmamış.');
@@ -105,11 +119,17 @@ export async function signInWithProvider(provider: OAuthProvider): Promise<void>
   });
   if (error || !data.url) throw new Error('Giriş başlatılamadı.');
   if (!data.url.startsWith(config.supabaseUrl)) throw new Error('Beklenmeyen giriş adresi.');
-  const res = await WebBrowser.openAuthSessionAsync(data.url, to);
-  if (res.type !== 'success') throw new AuthCancelled('İptal edildi.');
-  const code = parseAuthCallback(res.url, to);
-  const { error: exErr } = await supabase.auth.exchangeCodeForSession(code);
-  if (exErr) throw new Error('Giriş tamamlanamadı. Lütfen tekrar deneyin.');
+  oauthInFlight = true;
+  try {
+    const res = await WebBrowser.openAuthSessionAsync(data.url, to);
+    if (res.type !== 'success') throw new AuthCancelled('İptal edildi.');
+    const code = parseAuthCallback(res.url, to);
+    if (!claimCode(code)) return;
+    const { error: exErr } = await supabase.auth.exchangeCodeForSession(code);
+    if (exErr) throw new Error('Giriş tamamlanamadı. Lütfen tekrar deneyin.');
+  } finally {
+    oauthInFlight = false;
+  }
 }
 
 export async function appleNativeAvailable(): Promise<boolean> {
@@ -146,7 +166,116 @@ export async function signInWithAppleNative(): Promise<void> {
   }
 }
 
+// ---------------------------------------------------------------- e-posta ile uyelik
+
+/**
+ * Hata mesajlari bilerek genel tutulur: "bu e-posta kayitli mi" sorusuna
+ * cevap vermez (hesap varligini sizdirma / numaralandirma saldirisina karsi).
+ */
+function emailAuthMessage(err: { code?: string; status?: number } | null): string {
+  switch (err?.code) {
+    case 'email_not_confirmed':
+      return 'E-posta adresiniz henüz doğrulanmadı. Gelen kutunuzdaki bağlantıya dokunun.';
+    case 'weak_password':
+      return 'Şifre yeterince güçlü değil. En az 8 karakter, harf ve rakam kullanın.';
+    case 'over_request_rate_limit':
+    case 'over_email_send_rate_limit':
+      return 'Çok fazla deneme yapıldı. Lütfen biraz sonra tekrar deneyin.';
+    case 'captcha_failed':
+      return 'Güvenlik doğrulaması başarısız. Tekrar deneyin.';
+    case 'signup_disabled':
+    case 'email_provider_disabled':
+      return 'E-posta ile üyelik şu an kapalı.';
+    default:
+      return 'E-posta ya da şifre hatalı.';
+  }
+}
+
+export async function signInWithEmail(email: string, password: string): Promise<void> {
+  if (!supabase) throw new Error('Hesap sistemi yapılandırılmamış.');
+  const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+  if (error) throw new Error(emailAuthMessage(error));
+}
+
+/** 'signed-in': hemen giris yapildi; 'confirm': dogrulama e-postasi gonderildi. */
+export async function signUpWithEmail(name: string, email: string, password: string): Promise<'signed-in' | 'confirm'> {
+  if (!supabase) throw new Error('Hesap sistemi yapılandırılmamış.');
+  const { data, error } = await supabase.auth.signUp({
+    email: email.trim().toLowerCase(),
+    password,
+    options: { emailRedirectTo: redirectTo(), data: { full_name: name.trim().slice(0, 100) } },
+  });
+  if (error) {
+    // Kayitli e-posta icin de "dogrulama gonderildi" denir; varlik sizdirilmaz.
+    if (error.code === 'user_already_exists' || error.code === 'email_exists') return 'confirm';
+    throw new Error(emailAuthMessage(error) === 'E-posta ya da şifre hatalı.' ? 'Kayıt tamamlanamadı. Bilgileri kontrol edip tekrar deneyin.' : emailAuthMessage(error));
+  }
+  return data.session ? 'signed-in' : 'confirm';
+}
+
+/** Hesap olsun olmasin ayni sonucu dondurur. */
+export async function sendPasswordReset(email: string): Promise<void> {
+  if (!supabase) throw new Error('Hesap sistemi yapılandırılmamış.');
+  const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+    redirectTo: Linking.createURL('auth/reset'),
+  });
+  if (error && (error.code === 'over_request_rate_limit' || error.code === 'over_email_send_rate_limit')) {
+    throw new Error(emailAuthMessage(error));
+  }
+}
+
+// Sifre sifirlama baglantisiyla gelindiyse yeni sifre ekrani gosterilir.
+export function useRecovery(): boolean {
+  return useSyncExternalStore(subscribe, () => recovery, () => recovery);
+}
+
+if (supabase) {
+  supabase.auth.onAuthStateChange((event) => {
+    if (event === 'PASSWORD_RECOVERY') {
+      recovery = true;
+      emit();
+    }
+  });
+}
+
+/**
+ * E-postadaki dogrulama / sifre sifirlama baglantisi uygulamayi actiginda
+ * cagrilir. Yalnizca beklenen iki adres (hatt://auth/callback, hatt://auth/reset)
+ * kabul edilir. Sonuc: 'signed-in' | 'recovery' | 'verified' (baska cihazda
+ * baslatilmis kayit: e-posta dogrulandi, sifreyle giris yapilabilir) | null.
+ */
+export async function handleAuthLink(url: string | null): Promise<'signed-in' | 'recovery' | 'verified' | null> {
+  if (!supabase || !url) return null;
+  const target = matchAuthLink(url, redirectTo(), Linking.createURL('auth/reset'));
+  if (!target) return null;
+  // Tarayici girisi suruyorsa kodu o akis kullanir.
+  if (target.kind === 'signed-in' && oauthInFlight) return null;
+  const { code } = target;
+  if (!claimCode(code)) return null;
+  const { error } = await supabase.auth.exchangeCodeForSession(code);
+  if (error) return target.kind === 'signed-in' ? 'verified' : null;
+  if (target.kind === 'recovery') {
+    recovery = true;
+    emit();
+  }
+  return target.kind;
+}
+
+export async function updatePassword(password: string): Promise<void> {
+  if (!supabase) throw new Error('Hesap sistemi yapılandırılmamış.');
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) {
+    if (error.code === 'same_password') throw new Error('Yeni şifre eskisiyle aynı olamaz.');
+    if (error.code === 'reauthentication_needed') throw new Error('Güvenlik için yeniden giriş yapıp tekrar deneyin.');
+    throw new Error(emailAuthMessage(error) === 'E-posta ya da şifre hatalı.' ? 'Şifre güncellenemedi.' : emailAuthMessage(error));
+  }
+  recovery = false;
+  emit();
+}
+
 export async function signOut(): Promise<void> {
+  recovery = false;
   if (!supabase) return;
   await supabase.auth.signOut();
+  emit();
 }

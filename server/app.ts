@@ -1,5 +1,5 @@
 /**
- * Kalem sunucusunun istek isleyicisi. Bagimliliklar (yapay zeka, veritabani,
+ * Hatt sunucusunun istek isleyicisi. Bagimliliklar (yapay zeka, veritabani,
  * RevenueCat, kimlik dogrulama) disaridan verilir; bu sayede tum guvenlik
  * davranislari ag baglantisi olmadan test edilebilir (tests/server.test.ts).
  *
@@ -190,7 +190,7 @@ export function createHandler(deps: Deps) {
 
   async function requireActive(user: AuthUser) {
     const ent = await entitlementOf(user.id);
-    if (!ent.active) throw new HttpError(402, 'Deneme süreniz bitti. Devam etmek için Kalem Pro aboneliği gerekiyor.', 'payment_required');
+    if (!ent.active) throw new HttpError(402, 'Deneme süreniz bitti. Devam etmek için Hatt Pro aboneliği gerekiyor.', 'payment_required');
   }
 
   function mapAiError(e: AiError): HttpError {
@@ -207,7 +207,7 @@ export function createHandler(deps: Deps) {
   }
 
   async function route(req: IncomingMessage, res: ServerResponse, cors: Record<string, string>): Promise<{ status: number; uid?: string }> {
-    const url = new URL(req.url ?? '/', 'http://kalem.local');
+    const url = new URL(req.url ?? '/', 'http://hatt.local');
     const path = url.pathname;
     const method = req.method ?? 'GET';
 

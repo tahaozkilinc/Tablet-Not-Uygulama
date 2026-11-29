@@ -1,5 +1,5 @@
 /**
- * Uyumluluk testi: Kalem'in MCP istemcisi, resmi MCP TypeScript kutuphanesinin
+ * Uyumluluk testi: Hatt'ın MCP istemcisi, resmi MCP TypeScript kutuphanesinin
  * (@modelcontextprotocol/sdk) Streamable HTTP sunucusuna baglanir. Elle yazilmis
  * sahte sunucu degil; gercek MCP sunucularinin kullandigi kutuphane.
  */
@@ -17,7 +17,7 @@ import { McpClient } from '@/ai/mcpClient';
 import { buildArguments, detectArgName, extractAnswer, pickDefaultTool } from '@/ai/research';
 
 function buildMcp() {
-  const server = new McpServer({ name: 'kalem-test', version: '1.0.0' }, { capabilities: { logging: {} } });
+  const server = new McpServer({ name: 'hatt-test', version: '1.0.0' }, { capabilities: { logging: {} } });
   server.registerTool(
     'perplexity_ask',
     {
@@ -116,7 +116,7 @@ describe.each(modes)('resmi MCP sunucusu (%s)', (_name, mode) => {
   it('baglanir, araclari listeler ve uygun araci secer', async () => {
     const c = new McpClient({ url: srv.url, token: 'gizli-anahtar' });
     const info = await c.initialize();
-    expect(info.serverName).toBe('kalem-test');
+    expect(info.serverName).toBe('hatt-test');
     const tools = await c.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(['perplexity_ask', 'search']);
     expect(pickDefaultTool(tools)).toBe('perplexity_ask');

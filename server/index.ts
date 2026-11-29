@@ -1,5 +1,5 @@
 /**
- * Kalem sunucusu.
+ * Hatt sunucusu.
  *
  * Uygulamayi herkese actiginizda yapay zeka anahtari, Supabase yonetici
  * anahtari ve RevenueCat gizli anahtari yalnizca BURADA durur.
@@ -80,6 +80,6 @@ server.requestTimeout = 60_000;
 server.keepAliveTimeout = 5_000;
 const PORT = Number(env.PORT || 8787);
 server.listen(PORT, () => {
-  console.log(`Kalem sunucusu ${PORT} portunda (${accountMode ? 'hesap modu' : 'kisisel mod'}).`);
+  console.log(`Hatt sunucusu ${PORT} portunda (${accountMode ? 'hesap modu' : 'kisisel mod'}).`);
   if (accountMode && !env.REVENUECAT_SECRET_KEY) console.log('UYARI: REVENUECAT_SECRET_KEY yok; sadece deneme suresi gecerli.');
 });

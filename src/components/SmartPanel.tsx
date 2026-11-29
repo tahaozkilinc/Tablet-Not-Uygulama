@@ -74,7 +74,7 @@ export function SmartPanel({
                 Yazmaya başlayın
               </Text>
               <Text variant="subhead" color={t.secondary}>
-                Kalem siz yazmayı bıraktığınızda notu kendisi okur.{'\n\n'}
+                Hatt siz yazmayı bıraktığınızda notu kendisi okur.{'\n\n'}
                 Bir şeyin sonuna <Text variant="subhead" style={{ fontWeight: '700' }}>?</Text> koyarsanız cevabını araştırıp buraya yazar.{'\n\n'}
                 {'"Önümüzdeki haftaya kadar bitsin" gibi son tarihli işleri görev yapar ve hatırlatıcı kurar.'}
               </Text>
@@ -91,7 +91,7 @@ export function SmartPanel({
 
           {tasks.length > 0 && (
             <Group title="Görevler">
-              <View style={[styles.card, { backgroundColor: t.surface, paddingVertical: 4 }]}>
+              <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border, paddingVertical: 4 }]}>
                 {tasks.map((task, i) => (
                   <TaskRow key={task.id} note={note} insight={task} last={i === tasks.length - 1} />
                 ))}
@@ -101,7 +101,7 @@ export function SmartPanel({
 
           {others.length > 0 && (
             <Group title="Kararlar ve önemli noktalar">
-              <View style={[styles.card, { backgroundColor: t.surface }]}>
+              <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
                 {others.map((o) => (
                   <View key={o.id} style={styles.bulletRow}>
                     <Text variant="caption" color={o.kind === 'decision' ? t.success : t.accent} style={styles.kind}>
@@ -118,7 +118,7 @@ export function SmartPanel({
 
           {a?.summary ? (
             <Group title="Özet">
-              <View style={[styles.card, { backgroundColor: t.surface }]}>
+              <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
                 <Text variant="subhead">{a.summary}</Text>
               </View>
             </Group>
@@ -155,7 +155,7 @@ function StatusLine({ readState, note, hasNewInk, aiReady }: { readState: ReadSt
       return (
         <Pressable onPress={() => router.push('/paywall')}>
           <Text variant="footnote" color={t.accent} numberOfLines={3}>
-            {readState.message} Kalem Pro planlarını görün.
+            {readState.message} Hatt Pro planlarını görün.
           </Text>
         </Pressable>
       );
@@ -208,7 +208,7 @@ function QuestionCard({ noteId, insight }: { noteId: string; insight: Insight })
   const researchReady = useResearchReady();
   const answering = insight.status === 'answering';
   return (
-    <View style={[styles.card, { backgroundColor: t.surface }]}>
+    <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
       <Pressable onPress={() => setOpen((o) => !o)} style={{ flexDirection: 'row', gap: 10 }}>
         <Icon name={insight.kind === 'research' ? 'search' : 'question'} size={20} color={t.accent} />
         <Text variant="headline" style={{ flex: 1, fontSize: 16 }}>
@@ -360,14 +360,14 @@ function TextTab({ note }: { note: Note }) {
     return (
       <View style={styles.hint}>
         <Text variant="subhead" color={t.secondary}>
-          Not okunduğunda temiz metin burada görünecek. Yanlış okunan kelimeleri burada düzeltebilirsiniz; Kalem düzeltmelerinizden öğrenir ve el yazınızı her seferinde daha iyi okur.
+          Not okunduğunda temiz metin burada görünecek. Yanlış okunan kelimeleri burada düzeltebilirsiniz; Hatt düzeltmelerinizden öğrenir ve el yazınızı her seferinde daha iyi okur.
         </Text>
       </View>
     );
   }
   return (
     <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-      <View style={[styles.card, { backgroundColor: t.surface, padding: 0 }]}>
+      <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border, padding: 0 }]}>
         <TextInput
           value={text}
           onChangeText={setText}
@@ -397,7 +397,7 @@ function TextTab({ note }: { note: Note }) {
           <Text variant="footnote" color={t.secondary} style={{ marginBottom: 6 }}>
             EMİN OLUNAMAYAN KELİMELER
           </Text>
-          <View style={[styles.card, { backgroundColor: t.surface }]}>
+          <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
             {note.analysis.uncertain.map((u, i) => (
               <Text key={i} variant="subhead" style={{ marginVertical: 2 }}>
                 <Text variant="subhead" style={{ fontWeight: '600' }}>
@@ -421,7 +421,7 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10 },
   scroll: { padding: 14, paddingBottom: 60 },
   hint: { padding: 18 },
-  card: { borderRadius: 14, padding: 14 },
+  card: { borderRadius: 10, padding: 14, borderWidth: StyleSheet.hairlineWidth },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
   bulletRow: { flexDirection: 'row', gap: 8, paddingVertical: 4, alignItems: 'flex-start' },
   kind: { fontWeight: '700', marginTop: 2, width: 58 },

@@ -1,6 +1,6 @@
 /**
  * Abonelik durumu hesabi (uygulama ve sunucu ayni kodu kullanir).
- * 1 ay ucretsiz deneme, sonra ucretli "Kalem Pro". Uygulamadaki hesap yalnizca
+ * 1 ay ucretsiz deneme, sonra ucretli "Hatt Pro". Uygulamadaki hesap yalnizca
  * gosterim icindir; ucretli ozelliklere erisimi her zaman sunucu denetler.
  */
 export interface ProfileBilling {

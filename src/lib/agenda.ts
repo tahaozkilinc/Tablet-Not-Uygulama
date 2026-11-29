@@ -1,5 +1,5 @@
 /**
- * Kalem'in kendi takvimi: notlardaki gorev ve hatirlatmalar ile toplanti
+ * Hatt'ın kendi takvimi: notlardaki gorev ve hatirlatmalar ile toplanti
  * notlarini gunlere gore toplar. Her ogenin hangi toplantidan geldigi bilinir;
  * hatirlatma bildirimleri de bu bilgiyi yazar.
  */

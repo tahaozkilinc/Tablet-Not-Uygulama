@@ -1,6 +1,6 @@
 /**
  * Ayarlar > Arastirma: soru isaretli satirlari kim arastiracak?
- * Varsayilan: kullanicinin MCP ile bagladigi yapay zeka. Kalem soruyu ve
+ * Varsayilan: kullanicinin MCP ile bagladigi yapay zeka. Hatt soruyu ve
  * baglami oraya gonderir, cevabi getirip notun yanina yazar.
  */
 import { useState } from 'react';
@@ -66,7 +66,7 @@ export function ResearchSettings() {
         title="Araştırma"
         footer={
           r.mode === 'mcp'
-            ? 'Kalem soru işaretli satırları kendisi araştırmaz: soruyu (ve isterseniz not bağlamını) sizin MCP ile bağladığınız yapay zekaya gönderir, onun bulduğu cevabı notun yanına yazar.'
+            ? 'Hatt soru işaretli satırları kendisi araştırmaz: soruyu (ve isterseniz not bağlamını) sizin MCP ile bağladığınız yapay zekaya gönderir, onun bulduğu cevabı notun yanına yazar.'
             : 'Soruları notu okuyan yapay zeka (Claude ya da ChatGPT) web aramasıyla cevaplar. Aşağıdaki MCP bağlantıları açıksa onlara da bakabilir.'
         }>
         <View style={{ padding: 12 }}>
@@ -75,7 +75,7 @@ export function ResearchSettings() {
             onChange={(mode) => void setResearch({ mode })}
             options={[
               { value: 'mcp', label: 'Benim yapay zekam (MCP)' },
-              { value: 'builtin', label: 'Kalem (web araması)' },
+              { value: 'builtin', label: 'Hatt (web araması)' },
             ]}
           />
         </View>
@@ -135,7 +135,7 @@ export function ResearchSettings() {
           {selected && (
             <Section
               title="Kullanılacak araç"
-              footer={`Soru, ${selected.name} bağlantısındaki bu araca gönderilir. Genellikle 'ask', 'research' ya da 'search' gibi bir araçtır; Kalem en uygununu kendisi seçer, isterseniz değiştirin.`}>
+              footer={`Soru, ${selected.name} bağlantısındaki bu araca gönderilir. Genellikle 'ask', 'research' ya da 'search' gibi bir araçtır; Hatt en uygununu kendisi seçer, isterseniz değiştirin.`}>
               {(selected.tools ?? []).map((x) => (
                 <Row
                   key={x.name}
@@ -224,12 +224,12 @@ function AddMcpServer({ onAdded }: { onAdded: (m: McpServer) => void | Promise<v
   );
 }
 
-/** "Kalem (web aramasi)" modunda, cevaplarken bakilabilecek MCP servisleri. */
+/** "Hatt (web aramasi)" modunda, cevaplarken bakilabilecek MCP servisleri. */
 function BuiltinMcpList() {
   const t = useTheme();
   const s = useSettings();
   return (
-    <Section title="Cevaplarken bakılacak servisler (MCP)" footer="Gmail, Google Drive, Notion gibi servislerin MCP adreslerini ekleyin; Kalem'in yapay zekası soruları cevaplarken bunlara da bakar.">
+    <Section title="Cevaplarken bakılacak servisler (MCP)" footer="Gmail, Google Drive, Notion gibi servislerin MCP adreslerini ekleyin; Hatt'ın yapay zekası soruları cevaplarken bunlara da bakar.">
       {s.mcpServers.map((m) => (
         <Row
           key={m.id}

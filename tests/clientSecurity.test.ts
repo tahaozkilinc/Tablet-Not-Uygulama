@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { isAllowedMcpUrl } from '@/ai/research';
-import { AuthCallbackError, parseAuthCallback } from '@/lib/authCallback';
+import { AuthCallbackError, matchAuthLink, parseAuthCallback } from '@/lib/authCallback';
 import { createChunkedStorage, safeKey } from '@/lib/chunkedStorage';
 import { computeEntitlement } from '@/lib/entitlement';
 import { buildNoteHtml, esc } from '@/lib/noteHtml';
@@ -61,19 +61,42 @@ describe('oturum saklama (parcali guvenli depo)', () => {
 });
 
 describe('OAuth donus adresi', () => {
-  const redirect = 'kalem://auth/callback';
+  const redirect = 'hatt://auth/callback';
   it('beklenen adresten gelen kodu kabul eder', () => {
-    expect(parseAuthCallback('kalem://auth/callback?code=abc123DEF456', redirect)).toBe('abc123DEF456');
+    expect(parseAuthCallback('hatt://auth/callback?code=abc123DEF456', redirect)).toBe('abc123DEF456');
   });
   it('baska adresten gelen kodu reddeder', () => {
-    for (const u of ['evil://auth/callback?code=abc123DEF456', 'kalem://auth/callback-evil?code=abc123DEF456', 'https://evil.example/auth/callback?code=abc123DEF456']) {
+    for (const u of ['evil://auth/callback?code=abc123DEF456', 'hatt://auth/callback-evil?code=abc123DEF456', 'https://evil.example/auth/callback?code=abc123DEF456']) {
       expect(() => parseAuthCallback(u, redirect), u).toThrow(AuthCallbackError);
     }
   });
   it('saglayici hatasini okunur hale getirir, kodsuz donusu reddeder', () => {
-    expect(() => parseAuthCallback('kalem://auth/callback?error=access_denied&error_description=Kullanici%20vazgecti', redirect)).toThrow('Kullanici vazgecti');
-    expect(() => parseAuthCallback('kalem://auth/callback', redirect)).toThrow('Giriş kodu');
-    expect(() => parseAuthCallback('kalem://auth/callback?code=<script>', redirect)).toThrow('Giriş kodu');
+    expect(() => parseAuthCallback('hatt://auth/callback?error=access_denied&error_description=Kullanici%20vazgecti', redirect)).toThrow('Kullanici vazgecti');
+    expect(() => parseAuthCallback('hatt://auth/callback', redirect)).toThrow('Giriş kodu');
+    expect(() => parseAuthCallback('hatt://auth/callback?code=<script>', redirect)).toThrow('Giriş kodu');
+  });
+});
+
+describe('e-posta baglantilari (dogrulama ve sifre sifirlama)', () => {
+  const cb = 'hatt://auth/callback';
+  const reset = 'hatt://auth/reset';
+  it('iki beklenen adresi ayirt eder', () => {
+    expect(matchAuthLink('hatt://auth/callback?code=abc123DEF456', cb, reset)).toEqual({ kind: 'signed-in', code: 'abc123DEF456' });
+    expect(matchAuthLink('hatt://auth/reset?code=abc123DEF456', cb, reset)).toEqual({ kind: 'recovery', code: 'abc123DEF456' });
+    expect(matchAuthLink('hatt://auth/reset/?code=abc123DEF456#', cb, reset)?.kind).toBe('recovery');
+  });
+  it('baska adresleri, hatali ya da eksik kodu yok sayar', () => {
+    for (const u of [
+      'hatt://note/123',
+      'hatt://auth/reset-evil?code=abc123DEF456',
+      'evil://auth/reset?code=abc123DEF456',
+      'https://evil.example/auth/reset?code=abc123DEF456',
+      'hatt://auth/reset',
+      'hatt://auth/reset?code=<script>alert(1)</script>',
+      'hatt://auth/callback?error=access_denied',
+    ]) {
+      expect(matchAuthLink(u, cb, reset), u).toBeNull();
+    }
   });
 });
 

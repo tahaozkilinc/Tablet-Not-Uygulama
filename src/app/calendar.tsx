@@ -1,6 +1,6 @@
 /**
- * Kalem'in kendi takvimi: notlardan cikan gorevler son tarihlerine gore,
- * toplanti notlari alindiklari gune gore gorunur. Hatirlatmalari Kalem kendisi
+ * Hatt'ın kendi takvimi: notlardan cikan gorevler son tarihlerine gore,
+ * toplanti notlari alindiklari gune gore gorunur. Hatirlatmalari Hatt kendisi
  * kurar; her ogede hangi toplantiya istinaden oldugu yazar.
  */
 import { router } from 'expo-router';
@@ -58,7 +58,7 @@ export default function CalendarScreen() {
   const showOverdue = selected === todayKey && agenda.overdue.some((e) => dayKey(e.due!) !== todayKey);
 
   const monthView = (
-    <View style={[styles.card, { backgroundColor: t.surface }, wide && { width: 400 }]}>
+    <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }, wide && { width: 400 }]}>
       <View style={styles.monthHead}>
         <Text variant="headline">
           {MONTHS[month.m]} {month.y}
@@ -86,10 +86,15 @@ export default function CalendarScreen() {
           const hasNotes = (agenda.notesByDay.get(k) ?? []).length > 0;
           return (
             <Pressable key={k} onPress={() => setSelected(k)} style={styles.day} accessibilityLabel={`${d.getDate()} ${MONTHS[d.getMonth()]}`}>
-              <View style={[styles.dayNum, isSel && { backgroundColor: isToday ? t.danger : t.label }]}>
+              <View
+                style={[
+                  styles.dayNum,
+                  isToday && !isSel && { borderColor: t.accent },
+                  isSel && { backgroundColor: isToday ? t.accent : t.ink, borderColor: 'transparent' },
+                ]}>
                 <Text
                   variant="callout"
-                  color={isSel ? t.surface : isToday ? t.danger : inMonth ? t.label : t.tertiary}
+                  color={isSel ? t.onInk : isToday ? t.accent : inMonth ? t.label : t.tertiary}
                   style={(isSel || isToday) && { fontWeight: '600' }}>
                   {d.getDate()}
                 </Text>
@@ -163,7 +168,7 @@ export default function CalendarScreen() {
       )}
 
       {agenda.undated.length > 0 && (
-        <Block title="Tarihsiz görevler" footer="Tarih verdiğiniz görev takvime düşer ve Kalem zamanı gelince hatırlatır.">
+        <Block title="Tarihsiz görevler" footer="Tarih verdiğiniz görev takvime düşer ve Hatt zamanı gelince hatırlatır.">
           {agenda.undated.map((e, i) => (
             <TaskItem key={e.insight.id} entry={e} last={i === agenda.undated.length - 1} onChange={refresh} />
           ))}
@@ -197,7 +202,7 @@ function Block({ title, footer, color, children }: { title: string; footer?: str
       <Text variant="footnote" color={color ?? t.secondary} style={{ marginLeft: 4, marginBottom: 6, fontWeight: color ? '600' : '400' }}>
         {title.toLocaleUpperCase('tr')}
       </Text>
-      <View style={[styles.card, { backgroundColor: t.surface, paddingVertical: 2 }]}>{children}</View>
+      <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border, paddingVertical: 2 }]}>{children}</View>
       {footer ? (
         <Text variant="footnote" color={t.secondary} style={{ marginHorizontal: 4, marginTop: 6 }}>
           {footer}
@@ -271,13 +276,13 @@ function TaskItem({ entry, last, showDate, onChange }: { entry: AgendaEntry; las
 const styles = StyleSheet.create({
   content: { padding: 16, maxWidth: 1100, width: '100%', alignSelf: 'center' },
   columns: { flexDirection: 'row', alignItems: 'flex-start', gap: 20 },
-  card: { borderRadius: 14, overflow: 'hidden' },
+  card: { borderRadius: 10, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth },
   monthHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 16, paddingRight: 4, paddingTop: 8 },
   week: { flexDirection: 'row', paddingHorizontal: 8, marginTop: 4 },
   weekday: { flex: 1, textAlign: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 8, paddingBottom: 6 },
   day: { width: `${100 / 7}%`, alignItems: 'center', paddingVertical: 4 },
-  dayNum: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  dayNum: { width: 34, height: 34, borderRadius: 8, borderWidth: 1, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
   dots: { flexDirection: 'row', gap: 3, height: 6, marginTop: 2 },
   dot: { width: 5, height: 5, borderRadius: 2.5 },
   legend: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 16, paddingBottom: 12 },

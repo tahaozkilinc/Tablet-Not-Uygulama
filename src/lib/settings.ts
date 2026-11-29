@@ -16,7 +16,7 @@ export interface McpServer {
   url: string;
   /** Erisim belirteci varsa guvenli depoda `mcp.<id>` anahtariyla saklanir (SecureStore sadece harf, rakam, nokta, tire ve alt cizgi kabul eder). */
   hasToken: boolean;
-  /** "Kalem'in yapay zekasi" modunda bu sunucu cevaplarken kullanilsin mi. */
+  /** "Hatt'ın yapay zekasi" modunda bu sunucu cevaplarken kullanilsin mi. */
   enabled: boolean;
   /** Sunucudan en son alinan arac listesi (onbellek). */
   tools?: McpToolInfo[];
@@ -24,7 +24,7 @@ export interface McpServer {
 
 /**
  * Soru isaretli satirlari kim arastirsin?
- * - mcp: kullanicinin MCP ile bagladigi yapay zeka (varsayilan). Kalem soruyu ve
+ * - mcp: kullanicinin MCP ile bagladigi yapay zeka (varsayilan). Hatt soruyu ve
  *   baglami o araca gonderir, cevabi getirip nota yazar; kendisi arastirmaz.
  * - builtin: notu okuyan yapay zeka (Claude / ChatGPT) web aramasiyla cevaplar.
  */
@@ -49,7 +49,7 @@ export interface Settings {
   /** Sorulari ve arastirma maddelerini otomatik cevaplasin mi. */
   autoAnswer: boolean;
   webSearch: boolean;
-  /** Gorevleri cihazin Hatirlaticilar / Takvim uygulamasina da eklesin mi (Kalem'in kendi takvimine her zaman eklenir). */
+  /** Gorevleri cihazin Hatirlaticilar / Takvim uygulamasina da eklesin mi (Hatt'ın kendi takvimine her zaman eklenir). */
   systemReminders: boolean;
   /** Yeni not acarken takvimdeki guncel toplantiyi baslik olarak kullansin mi. */
   meetingAutofill: boolean;

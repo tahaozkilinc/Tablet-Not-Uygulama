@@ -86,7 +86,7 @@ export default function SettingsScreen() {
               label="Sunucu adresi"
               value={s.serverUrl}
               onChangeText={(serverUrl) => void updateSettings({ serverUrl: serverUrl.trim() })}
-              placeholder="https://kalem-sunucu.ornek.com"
+              placeholder="https://hatt-sunucu.ornek.com"
               keyboardType="url"
             />
           )}
@@ -119,7 +119,7 @@ export default function SettingsScreen() {
 
         <ResearchSettings />
 
-        <Section title="Okuma" footer="Kalem siz yazmayı bıraktıktan bu kadar süre sonra el yazınızı okur ve temiz metne çevirir.">
+        <Section title="Okuma" footer="Hatt siz yazmayı bıraktıktan bu kadar süre sonra el yazınızı okur ve temiz metne çevirir.">
           <View style={{ padding: 12, gap: 8 }}>
             <Text variant="subhead" color={t.secondary}>
               Otomatik okuma
@@ -139,7 +139,7 @@ export default function SettingsScreen() {
 
         <Section
           title="Takvim ve hatırlatmalar"
-          footer={`Görevler Kalem'in kendi takvimine eklenir ve hatırlatmayı Kalem kurar; bildirimde işin ne olduğu ve hangi toplantıdan geldiği yazar. İsterseniz ${
+          footer={`Görevler Hatt'ın kendi takvimine eklenir ve hatırlatmayı Hatt kurar; bildirimde işin ne olduğu ve hangi toplantıdan geldiği yazar. İsterseniz ${
             Platform.OS === 'ios' ? 'Hatırlatıcılar uygulamasına' : 'telefonun takvimine'
           } de kopyası eklenir.`}>
           <Row
@@ -201,7 +201,7 @@ export default function SettingsScreen() {
           />
         </Section>
 
-        <Section title="Sizi tanısın" footer="Kalem isimleri, kısaltmaları ve konuları bu bilgilere göre daha doğru okur. Notlarda geçen yeni isimler sözlüğe kendiliğinden eklenir.">
+        <Section title="Sizi tanısın" footer="Hatt isimleri, kısaltmaları ve konuları bu bilgilere göre daha doğru okur. Notlarda geçen yeni isimler sözlüğe kendiliğinden eklenir.">
           <Field label="Adınız" value={s.profile.name} onChangeText={(name) => void updateSettings({ profile: { ...s.profile, name } })} autoCapitalize="words" />
           <Field label="Göreviniz / şirketiniz" value={s.profile.role} onChangeText={(role) => void updateSettings({ profile: { ...s.profile, role } })} autoCapitalize="sentences" />
           <Field

@@ -7,9 +7,9 @@
  *
  * Okuma saglayicisi ayarlardan secilir: Claude (varsayilan), ChatGPT ya da kendi sunucunuz.
  *
- * Arastirma (soru isaretli satirlar) varsayilan olarak Kalem tarafindan yapilmaz:
+ * Arastirma (soru isaretli satirlar) varsayilan olarak Hatt tarafindan yapilmaz:
  * soru, kullanicinin MCP ile bagladigi yapay zekaya gonderilir; o arastirir,
- * Kalem cevabi getirip nota yazar (bkz. research.ts, mcpClient.ts).
+ * Hatt cevabi getirip nota yazar (bkz. research.ts, mcpClient.ts).
  */
 import { useSyncExternalStore } from 'react';
 
@@ -66,7 +66,7 @@ export async function isConfigured(): Promise<boolean> {
   return !!(await getApiKey(s.provider));
 }
 
-/** Hesap modunda tum yapay zeka istekleri, oturum belireciyle Kalem sunucusuna gider. */
+/** Hesap modunda tum yapay zeka istekleri, oturum belireciyle Hatt sunucusuna gider. */
 async function accountToken(): Promise<string> {
   const t = await accessToken();
   if (!t) throw new AiError('Oturum bulunamadı. Lütfen yeniden giriş yapın.', 'auth');
@@ -212,7 +212,7 @@ interface ResearchRequest {
 /** Soruyu secili MCP aracina (kullanicinin yapay zekasina) gonderir. */
 async function researchViaMcp(req: ResearchRequest): Promise<AnswerResult> {
   if (!featuresActive()) {
-    throw new AiError('Deneme süreniz bitti. Devam etmek için Kalem Pro aboneliği gerekiyor.', 'payment');
+    throw new AiError('Deneme süreniz bitti. Devam etmek için Hatt Pro aboneliği gerekiyor.', 'payment');
   }
   const s = getSettings();
   const server = researchServer();
@@ -406,7 +406,7 @@ export async function toggleInsightDone(noteId: string, insightId: string) {
   await flushNote(noteId);
 }
 
-/** Goreve tarih ver (Kalem'in takvimine dusurur ve hatirlatmayi kurar) ya da tarihi kaldir. */
+/** Goreve tarih ver (Hatt'ın takvimine dusurur ve hatirlatmayi kurar) ya da tarihi kaldir. */
 export async function setInsightDue(noteId: string, insightId: string, date: Date | null) {
   const note = await getNote(noteId);
   const ins = note?.insights.find((i) => i.id === insightId);
@@ -435,7 +435,7 @@ export async function answerInsight(noteId: string, insightId: string): Promise<
       noteText: note.analysis?.text ?? '',
       noteTitle: note.title,
     };
-    // Varsayilan: Kalem arastirmaz, soruyu kullanicinin MCP ile bagladigi yapay zekaya iletir.
+    // Varsayilan: Hatt arastirmaz, soruyu kullanicinin MCP ile bagladigi yapay zekaya iletir.
     const res =
       s.research.mode === 'mcp'
         ? await researchViaMcp(req)

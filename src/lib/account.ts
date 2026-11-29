@@ -110,7 +110,7 @@ export async function refreshSubscription(): Promise<void> {
   await loadProfile();
 }
 
-/** Bu cihazdaki tum Kalem verilerini siler (notlar, ayarlar, anahtarlar, hatirlatmalar). */
+/** Bu cihazdaki tum Hatt verilerini siler (notlar, ayarlar, anahtarlar, hatirlatmalar). */
 export async function wipeLocalData(): Promise<void> {
   for (const m of await listNotes()) await deleteNote(m.id);
   for (const m of getSettings().mcpServers) await setMcpToken(m.id, '');

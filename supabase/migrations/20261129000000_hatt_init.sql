@@ -1,4 +1,4 @@
--- Kalem: hesaplar, 1 aylik deneme ve abonelik durumu.
+-- Hatt: hesaplar, 1 aylik deneme ve abonelik durumu.
 --
 -- Guvenlik ilkeleri:
 -- * Notlar sunucuya HIC gelmez; cihazda kalir. Burada sadece hesap ve abonelik bilgisi var.

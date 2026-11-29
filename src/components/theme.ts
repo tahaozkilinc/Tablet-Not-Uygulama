@@ -1,43 +1,55 @@
 /**
- * Sade, Apple tarzi renk ve yazi olculeri. Acik ve koyu tema desteklenir;
- * yazi sayfasi (kagit) her iki temada da beyaz kalir.
+ * Hatt gorsel kimligi: murekkep ve kagit.
+ * - Sicak kagit zemin, murekkep rengi yazi ve birincil dugmeler
+ * - Tek vurgu rengi: kiremit (hat sanatindaki kirmizi murekkebi andirir)
+ * - Basliklarda serif (Fraunces), metinde sade grotesk (DM Sans)
+ * - Ince kenarli kartlar, kucuk koseler; golgeler yok
+ * Yazi sayfasi (kagit) her iki temada da acik renk kalir.
  */
-import { Platform, useColorScheme } from 'react-native';
+import { useColorScheme } from 'react-native';
 
 const light = {
-  background: '#F2F2F7',
-  surface: '#FFFFFF',
-  surfaceAlt: '#F7F7FA',
-  separator: 'rgba(60,60,67,0.18)',
-  label: '#1C1C1E',
-  secondary: '#6E6E73',
-  tertiary: '#AEAEB2',
-  accent: '#007AFF',
-  accentSoft: 'rgba(0,122,255,0.12)',
-  danger: '#FF3B30',
-  success: '#34C759',
-  warning: '#FF9500',
-  fill: 'rgba(120,120,128,0.12)',
-  paper: '#FFFFFF',
-  shadow: 'rgba(0,0,0,0.08)',
+  background: '#F5F2EB',
+  surface: '#FFFEFB',
+  surfaceAlt: '#EEEAE1',
+  separator: 'rgba(40,33,22,0.12)',
+  border: 'rgba(40,33,22,0.14)',
+  label: '#1F1C17',
+  secondary: '#6B655B',
+  tertiary: '#A59E92',
+  accent: '#B8492A',
+  accentSoft: 'rgba(184,73,42,0.10)',
+  ink: '#1F1C17',
+  onInk: '#FFFEFB',
+  danger: '#B3261E',
+  success: '#2E7D4F',
+  warning: '#B26A00',
+  warningSoft: 'rgba(178,106,0,0.12)',
+  fill: 'rgba(31,28,23,0.06)',
+  paper: '#FFFEFB',
+  shadow: 'rgba(0,0,0,0.06)',
 };
 
 const dark: typeof light = {
-  background: '#000000',
-  surface: '#1C1C1E',
-  surfaceAlt: '#2C2C2E',
-  separator: 'rgba(84,84,88,0.6)',
-  label: '#FFFFFF',
-  secondary: '#AEAEB2',
-  tertiary: '#636366',
-  accent: '#0A84FF',
-  accentSoft: 'rgba(10,132,255,0.2)',
-  danger: '#FF453A',
-  success: '#30D158',
-  warning: '#FF9F0A',
-  fill: 'rgba(120,120,128,0.24)',
-  paper: '#FFFFFF',
-  shadow: 'rgba(0,0,0,0.5)',
+  background: '#15130F',
+  surface: '#1F1C17',
+  surfaceAlt: '#2A2620',
+  separator: 'rgba(243,239,230,0.12)',
+  border: 'rgba(243,239,230,0.16)',
+  label: '#F3EFE6',
+  secondary: '#B2AA9C',
+  tertiary: '#6E675C',
+  accent: '#E07A55',
+  accentSoft: 'rgba(224,122,85,0.16)',
+  ink: '#F3EFE6',
+  onInk: '#15130F',
+  danger: '#F2706A',
+  success: '#5CB87F',
+  warning: '#E0A040',
+  warningSoft: 'rgba(224,160,64,0.16)',
+  fill: 'rgba(243,239,230,0.08)',
+  paper: '#FFFEFB',
+  shadow: 'rgba(0,0,0,0.4)',
 };
 
 export type Palette = typeof light;
@@ -46,23 +58,54 @@ export function useTheme(): Palette {
   return useColorScheme() === 'dark' ? dark : light;
 }
 
-export const font = Platform.select({
-  ios: 'System',
-  android: 'sans-serif',
-  default: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
-});
+/** Yuklenen yazi tipi aileleri (src/app/_layout.tsx). */
+export const fonts = {
+  body: 'DMSans_400Regular',
+  medium: 'DMSans_500Medium',
+  semibold: 'DMSans_600SemiBold',
+  bold: 'DMSans_700Bold',
+  display: 'Fraunces_600SemiBold',
+  displayBold: 'Fraunces_700Bold',
+};
+
+/** Geriye donuk uyumluluk: TextInput gibi yerlerde varsayilan govde yazi tipi. */
+export const font = fonts.body;
+
+/** Kalinlik degerine gore dogru yazi tipi dosyasi (Android sahte kalinlik uretmez). */
+export function bodyFamily(weight?: string | number): string {
+  const w = String(weight ?? '400');
+  if (w === 'bold' || w === '700' || w === '800' || w === '900') return fonts.bold;
+  if (w === '600') return fonts.semibold;
+  if (w === '500') return fonts.medium;
+  return fonts.body;
+}
 
 export const type = {
-  largeTitle: { fontSize: 34, fontWeight: '700' as const, letterSpacing: 0.3 },
-  title: { fontSize: 22, fontWeight: '700' as const },
-  headline: { fontSize: 17, fontWeight: '600' as const },
-  body: { fontSize: 17, fontWeight: '400' as const },
-  callout: { fontSize: 16, fontWeight: '400' as const },
-  subhead: { fontSize: 15, fontWeight: '400' as const },
-  footnote: { fontSize: 13, fontWeight: '400' as const },
-  caption: { fontSize: 12, fontWeight: '400' as const },
+  largeTitle: { fontSize: 30, fontFamily: fonts.display, letterSpacing: -0.3 },
+  title: { fontSize: 22, fontFamily: fonts.display, letterSpacing: -0.2 },
+  headline: { fontSize: 16, fontFamily: fonts.semibold },
+  body: { fontSize: 16, fontFamily: fonts.body },
+  callout: { fontSize: 15, fontFamily: fonts.body },
+  subhead: { fontSize: 14, fontFamily: fonts.body },
+  footnote: { fontSize: 13, fontFamily: fonts.body },
+  caption: { fontSize: 12, fontFamily: fonts.body },
+  /** Kucuk, aralikli bolum basliklari */
+  overline: { fontSize: 11, fontFamily: fonts.semibold, letterSpacing: 1.1 },
+};
+
+/** Yazi sayfasi: her iki temada da sicak beyaz kagit. */
+export const PAPER = {
+  bg: '#FFFEFB',
+  line: '#E9E3D6',
+  grid: '#EFEAE0',
+  margin: '#EDCBBE',
+  muted: '#A59E92',
+  hairline: '#DCD5C8',
+  thumb: 'rgba(40,33,22,0.22)',
 };
 
 /** Kalem renkleri (sade bir set). */
-export const PEN_COLORS = ['#1C1C1E', '#0A63D6', '#D62F2F', '#1F8A4C', '#8A4FD6'];
+export const PEN_COLORS = ['#1F1C17', '#1D4ED8', '#B8492A', '#2E7D4F', '#6D28D9'];
 export const PEN_WIDTHS = [1.8, 2.6, 4];
+
+export const radius = { sm: 6, md: 10, lg: 14 };

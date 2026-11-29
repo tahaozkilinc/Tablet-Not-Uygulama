@@ -1,3 +1,11 @@
+import { DMSans_400Regular } from '@expo-google-fonts/dm-sans/400Regular';
+import { DMSans_500Medium } from '@expo-google-fonts/dm-sans/500Medium';
+import { DMSans_600SemiBold } from '@expo-google-fonts/dm-sans/600SemiBold';
+import { DMSans_700Bold } from '@expo-google-fonts/dm-sans/700Bold';
+import { Fraunces_600SemiBold } from '@expo-google-fonts/fraunces/600SemiBold';
+import { Fraunces_700Bold } from '@expo-google-fonts/fraunces/700Bold';
+import { useFonts } from 'expo-font';
+import { useLinkingURL } from 'expo-linking';
 import * as Notifications from 'expo-notifications';
 import { router, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -8,9 +16,10 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { LoginScreen } from '@/components/LoginScreen';
+import { SetPasswordScreen } from '@/components/SetPasswordScreen';
 import { useTheme } from '@/components/theme';
 import { loadProfile } from '@/lib/account';
-import { useSession } from '@/lib/auth';
+import { handleAuthLink, useRecovery, useSession } from '@/lib/auth';
 import { loadCalibration } from '@/lib/calibration';
 import { accountsEnabled } from '@/lib/config';
 import { initPurchases } from '@/lib/purchases';
@@ -25,7 +34,30 @@ export default function RootLayout() {
   const t = useTheme();
   const [ready, setReady] = useState(false);
   const { session, ready: authReady } = useSession();
+  const recovery = useRecovery();
   const userId = session?.user.id ?? null;
+  const [notice, setNotice] = useState<string | null>(null);
+  const linkUrl = useLinkingURL();
+  // Yazi tipi yuklenemezse sistem yazisiyla devam edilir (uygulama acilisi engellenmez).
+  const [fontsLoaded, fontError] = useFonts({
+    DMSans_400Regular,
+    DMSans_500Medium,
+    DMSans_600SemiBold,
+    DMSans_700Bold,
+    Fraunces_600SemiBold,
+    Fraunces_700Bold,
+  });
+  const fontsReady = fontsLoaded || !!fontError;
+
+  // E-posta dogrulama / sifre sifirlama baglantisi uygulamayi actiysa.
+  useEffect(() => {
+    if (!accountsEnabled || !linkUrl) return;
+    void handleAuthLink(linkUrl)
+      .then((r) => {
+        if (r === 'verified') setNotice('E-posta adresiniz doğrulandı. Şifrenizle giriş yapabilirsiniz.');
+      })
+      .catch(() => {});
+  }, [linkUrl]);
 
   // Giris yapilinca profili (deneme / abonelik) ve odeme sistemini hazirla.
   useEffect(() => {
@@ -35,11 +67,13 @@ export default function RootLayout() {
   }, [userId]);
 
   useEffect(() => {
-    void Promise.all([loadSettings(), loadCalibration(), loadSkia()]).finally(() => {
-      setReady(true);
-      void SplashScreen.hideAsync().catch(() => {});
-    });
+    void Promise.all([loadSettings(), loadCalibration(), loadSkia()]).finally(() => setReady(true));
   }, []);
+
+  const showApp = ready && fontsReady && (!accountsEnabled || authReady);
+  useEffect(() => {
+    if (showApp) void SplashScreen.hideAsync().catch(() => {});
+  }, [showApp]);
 
   // Hatirlatici bildirimine dokunulunca ilgili notu ac.
   useEffect(() => {
@@ -51,14 +85,16 @@ export default function RootLayout() {
     return () => sub.remove();
   }, []);
 
-  if (!ready || (accountsEnabled && !authReady)) return null;
+  if (!showApp) return null;
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.background }}>
       <SafeAreaProvider>
         <StatusBar style="auto" />
         {accountsEnabled && !session ? (
-          <LoginScreen />
+          <LoginScreen notice={notice} />
+        ) : accountsEnabled && recovery ? (
+          <SetPasswordScreen />
         ) : (
         <Stack
           screenOptions={{
@@ -73,6 +109,8 @@ export default function RootLayout() {
           <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
           <Stack.Screen name="profile" />
           <Stack.Screen name="paywall" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="auth/callback" options={{ animation: 'none' }} />
+          <Stack.Screen name="auth/reset" options={{ animation: 'none' }} />
         </Stack>
         )}
       </SafeAreaProvider>

@@ -2,7 +2,7 @@
  * Arastirmayi MCP uzerinden kullanicinin sectigi yapay zekaya devretme.
  *
  * Akis: nottaki soru + baglam (not, kisi) -> secilen MCP aracina gonderilir
- * -> o yapay zeka arastirir ve cevaplar -> Kalem cevabi sadelestirip
+ * -> o yapay zeka arastirir ve cevaplar -> Hatt cevabi sadelestirip
  * kaynaklariyla birlikte notun yanina yazar.
  *
  * Bu dosyadaki yardimcilar saftir (React Native'e bagli degildir) ve test edilir.

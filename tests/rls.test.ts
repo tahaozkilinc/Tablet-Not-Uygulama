@@ -12,7 +12,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const MIGRATION = readFileSync(
-  fileURLToPath(new URL('../supabase/migrations/20261129000000_kalem_init.sql', import.meta.url)),
+  fileURLToPath(new URL('../supabase/migrations/20261129000000_hatt_init.sql', import.meta.url)),
   'utf8',
 );
 

@@ -44,7 +44,7 @@ export default function ProfileScreen() {
     .join('')
     .slice(0, 2)
     .toLocaleUpperCase('tr');
-  const planTitle = ent.plan === 'pro' ? 'Kalem Pro' : ent.plan === 'trial' ? 'Ücretsiz deneme' : 'Deneme süresi bitti';
+  const planTitle = ent.plan === 'pro' ? 'Hatt Pro' : ent.plan === 'trial' ? 'Ücretsiz deneme' : 'Deneme süresi bitti';
   const planSub =
     ent.plan === 'pro'
       ? ent.proExpiresAt && !ent.proExpiresAt.startsWith('9999')
@@ -52,7 +52,7 @@ export default function ProfileScreen() {
         : 'Aktif'
       : ent.plan === 'trial'
         ? `${ent.daysLeft} gün kaldı (${formatDate(new Date(ent.trialEndsAt!))})`
-        : 'Okuma ve araştırma için Kalem Pro gerekiyor';
+        : 'Okuma ve araştırma için Hatt Pro gerekiyor';
 
   const act = async (key: string, fn: () => Promise<void>) => {
     setBusy(key);
@@ -69,7 +69,7 @@ export default function ProfileScreen() {
     <View style={{ flex: 1, backgroundColor: t.background }}>
       <Header title="Profil" onBack={() => router.back()} maxWidth={760} />
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]} keyboardShouldPersistTaps="handled">
-        <View style={[styles.card, { backgroundColor: t.surface }]}>
+        <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
           <View style={[styles.avatar, { backgroundColor: t.accentSoft }]}>
             <Text variant="title" color={t.accent}>
               {initials}
@@ -102,7 +102,7 @@ export default function ProfileScreen() {
 
         <Section title="Üyelik">
           <Row title={planTitle} subtitle={planSub} />
-          {ent.plan !== 'pro' && <Row title="Kalem Pro'ya geç" icon="sparkle" onPress={() => router.push('/paywall')} chevron />}
+          {ent.plan !== 'pro' && <Row title="Hatt Pro'ya geç" icon="sparkle" onPress={() => router.push('/paywall')} chevron />}
           {ent.plan === 'pro' && <Row title="Aboneliği yönet" onPress={() => void Linking.openURL(manageSubscriptionsUrl())} chevron />}
           {purchasesAvailable() && (
             <Row
@@ -166,7 +166,7 @@ export default function ProfileScreen() {
 
 const styles = StyleSheet.create({
   content: { padding: 16, maxWidth: 760, width: '100%', alignSelf: 'center' },
-  card: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 18, borderRadius: 16, marginBottom: 28 },
-  avatar: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 18, borderRadius: 10, marginBottom: 28, borderWidth: StyleSheet.hairlineWidth },
+  avatar: { width: 64, height: 64, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   name: { fontSize: 20, fontWeight: '600', paddingVertical: 2, outlineStyle: 'none' } as object,
 });

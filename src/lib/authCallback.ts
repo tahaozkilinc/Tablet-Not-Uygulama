@@ -22,3 +22,23 @@ export function parseAuthCallback(url: string, expectedRedirect: string): string
   if (!code || !/^[A-Za-z0-9._~-]{8,512}$/.test(code)) throw new AuthCallbackError('Giriş kodu alınamadı.');
   return code;
 }
+
+export type AuthLinkKind = 'signed-in' | 'recovery';
+
+/**
+ * Uygulamayi acan baglanti bir giris / sifre sifirlama donusu mu? Yalnizca iki
+ * beklenen adres kabul edilir; digerleri (ve hatali kodlar) null doner.
+ */
+export function matchAuthLink(url: string, callbackUrl: string, resetUrl: string): { kind: AuthLinkKind; code: string } | null {
+  const targets: { expected: string; kind: AuthLinkKind }[] = [
+    { expected: callbackUrl, kind: 'signed-in' },
+    { expected: resetUrl, kind: 'recovery' },
+  ];
+  const target = targets.find((t) => stripQuery(url) === stripQuery(t.expected));
+  if (!target) return null;
+  try {
+    return { kind: target.kind, code: parseAuthCallback(url, target.expected) };
+  } catch {
+    return null;
+  }
+}

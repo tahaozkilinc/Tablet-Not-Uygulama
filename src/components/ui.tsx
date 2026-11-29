@@ -1,13 +1,15 @@
-/** Sade arayuz yapi taslari: yazi, dugme, liste satiri, bolum, secici. */
-import type { ReactNode } from 'react';
+/** Hatt arayuz yapi taslari: yazi, dugme, liste satiri, bolum, sekme, alan. */
+import { type ReactNode, useState } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   type PressableProps,
   StyleSheet,
   Switch,
   Text as RNText,
   type TextProps,
+  type TextStyle,
   TextInput,
   type TextInputProps,
   View,
@@ -15,18 +17,27 @@ import {
 } from 'react-native';
 
 import { Icon, type IconName } from './Icon';
-import { font, type as typeScale, useTheme } from './theme';
+import { bodyFamily, fonts, radius, type as typeScale, useTheme } from './theme';
 
 type Variant = keyof typeof typeScale;
+/** Web'de tarayicinin odak cercevesi yerine kenar rengi kullanilir. */
+const noOutline = (Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) as unknown as TextStyle;
+const DISPLAY: Variant[] = ['largeTitle', 'title'];
 
-export function Text({
-  variant = 'body',
-  color,
-  style,
-  ...rest
-}: TextProps & { variant?: Variant; color?: string }) {
+export function Text({ variant = 'body', color, style, ...rest }: TextProps & { variant?: Variant; color?: string }) {
   const t = useTheme();
-  return <RNText {...rest} style={[{ fontFamily: font, color: color ?? t.label }, typeScale[variant], style]} />;
+  const flat = (StyleSheet.flatten(style) ?? {}) as TextStyle;
+  const { fontWeight, ...restStyle } = flat;
+  const base = typeScale[variant];
+  // Ozel yazi tiplerinde kalinlik, dogru dosyanin secilmesiyle saglanir.
+  const family = DISPLAY.includes(variant)
+    ? fontWeight === '700' || fontWeight === 'bold'
+      ? fonts.displayBold
+      : base.fontFamily
+    : fontWeight
+      ? bodyFamily(fontWeight)
+      : base.fontFamily;
+  return <RNText {...rest} style={[{ color: color ?? t.label }, base, { fontFamily: family }, restStyle]} />;
 }
 
 export function Button({
@@ -49,26 +60,27 @@ export function Button({
   small?: boolean;
 }) {
   const t = useTheme();
-  const bg =
-    kind === 'filled' ? t.accent : kind === 'tinted' ? t.accentSoft : kind === 'danger' ? 'rgba(255,59,48,0.12)' : 'transparent';
-  const fg = kind === 'filled' ? '#FFFFFF' : kind === 'danger' ? t.danger : t.accent;
+  const bg = kind === 'filled' ? t.ink : 'transparent';
+  const border = kind === 'tinted' ? t.border : kind === 'danger' ? t.danger : 'transparent';
+  const fg = kind === 'filled' ? t.onInk : kind === 'danger' ? t.danger : kind === 'plain' ? t.accent : t.label;
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={title}
       onPress={onPress}
       disabled={disabled || loading}
       style={({ pressed }) => [
         styles.button,
         small && styles.buttonSmall,
-        { backgroundColor: bg, opacity: disabled ? 0.4 : pressed ? 0.7 : 1 },
+        { backgroundColor: bg, borderColor: border, opacity: disabled ? 0.4 : pressed ? 0.75 : 1 },
         style,
       ]}>
       {loading ? (
         <ActivityIndicator color={fg} />
       ) : (
         <>
-          {icon && <Icon name={icon} color={fg} size={small ? 18 : 20} />}
-          <Text variant={small ? 'subhead' : 'headline'} color={fg} style={small ? { fontWeight: '600' } : undefined}>
+          {icon && <Icon name={icon} color={fg} size={small ? 17 : 19} />}
+          <Text variant={small ? 'subhead' : 'headline'} color={fg} style={{ fontWeight: '600' }}>
             {title}
           </Text>
         </>
@@ -106,35 +118,28 @@ export function IconButton({
       hitSlop={6}
       style={({ pressed }) => [
         styles.iconButton,
-        active && { backgroundColor: t.accentSoft },
+        active && { backgroundColor: t.ink },
         { opacity: disabled ? 0.3 : pressed ? 0.6 : 1 },
         style,
       ]}>
-      <Icon name={name} size={size} color={color ?? (active ? t.accent : t.label)} />
+      <Icon name={name} size={size} color={active ? t.onInk : (color ?? t.label)} />
     </Pressable>
   );
 }
 
-export function Section({
-  title,
-  footer,
-  children,
-  style,
-}: {
-  title?: string;
-  footer?: string;
-  children: ReactNode;
-  style?: ViewStyle;
-}) {
+export function Section({ title, footer, children, style }: { title?: string; footer?: string; children: ReactNode; style?: ViewStyle }) {
   const t = useTheme();
   return (
-    <View style={[{ marginBottom: 28 }, style]}>
+    <View style={[{ marginBottom: 26 }, style]}>
       {title && (
-        <Text variant="footnote" color={t.secondary} style={styles.sectionTitle}>
+        <Text variant="overline" color={t.secondary} style={styles.sectionTitle}>
           {title.toLocaleUpperCase('tr')}
         </Text>
       )}
-      <View style={[styles.sectionBody, { backgroundColor: t.surface }]}>{children}</View>
+      <View style={[styles.sectionBody, { backgroundColor: t.surface, borderColor: t.border }]}>
+        {/* Son satirin alt cizgisi karta tasmasin diye kirpilir (kosullu satirlarda da). */}
+        <View style={{ marginBottom: -StyleSheet.hairlineWidth }}>{children}</View>
+      </View>
       {footer && (
         <Text variant="footnote" color={t.secondary} style={styles.sectionFooter}>
           {footer}
@@ -173,13 +178,10 @@ export function Row({
 }) {
   const t = useTheme();
   return (
-    <Pressable
-      onPress={onPress}
-      disabled={!onPress}
-      style={({ pressed }) => [styles.row, { backgroundColor: pressed ? t.fill : 'transparent' }]}>
+    <Pressable onPress={onPress} disabled={!onPress} style={({ pressed }) => [styles.row, { backgroundColor: pressed ? t.fill : 'transparent' }]}>
       {icon && (
-        <View style={[styles.rowIcon, { backgroundColor: iconColor ?? t.accent }]}>
-          <Icon name={icon} size={18} color="#FFFFFF" />
+        <View style={styles.rowIcon}>
+          <Icon name={icon} size={20} color={iconColor ?? t.label} />
         </View>
       )}
       <View style={[styles.rowMain, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.separator }]}>
@@ -203,12 +205,12 @@ export function Row({
           <Switch
             value={!!switchValue}
             onValueChange={onSwitch}
-            trackColor={{ true: t.success, false: t.fill }}
+            trackColor={{ true: t.accent, false: t.surfaceAlt }}
             thumbColor="#FFFFFF"
-            ios_backgroundColor={t.fill}
+            ios_backgroundColor={t.surfaceAlt}
           />
         )}
-        {chevron && <Icon name="chevronRight" size={18} color={t.tertiary} />}
+        {chevron && <Icon name="chevronRight" size={16} color={t.tertiary} />}
       </View>
     </Pressable>
   );
@@ -226,12 +228,51 @@ export function Field({ label, last, ...rest }: TextInputProps & { label: string
         autoCapitalize="none"
         autoCorrect={false}
         {...rest}
-        style={[{ fontFamily: font, color: t.label, fontSize: 17, paddingVertical: 6 }, rest.style]}
+        style={[{ fontFamily: fonts.body, color: t.label, fontSize: 16, paddingVertical: 6 }, noOutline, rest.style]}
       />
     </View>
   );
 }
 
+/** Tek basina duran giris alani (giris ekrani gibi formlar icin). */
+export function Input({ label, error, onFocus, onBlur, ...rest }: TextInputProps & { label: string; error?: string | null }) {
+  const t = useTheme();
+  const [focused, setFocused] = useState(false);
+  return (
+    <View style={{ marginBottom: 12 }}>
+      <Text variant="footnote" color={t.secondary} style={{ marginBottom: 6 }}>
+        {label}
+      </Text>
+      <TextInput
+        placeholderTextColor={t.tertiary}
+        autoCorrect={false}
+        accessibilityLabel={label}
+        {...rest}
+        onFocus={(e) => {
+          setFocused(true);
+          onFocus?.(e);
+        }}
+        onBlur={(e) => {
+          setFocused(false);
+          onBlur?.(e);
+        }}
+        style={[
+          styles.input,
+          noOutline,
+          { fontFamily: fonts.body, color: t.label, borderColor: error ? t.danger : focused ? t.ink : t.border, backgroundColor: t.surface },
+          rest.style,
+        ]}
+      />
+      {error ? (
+        <Text variant="caption" color={t.danger} style={{ marginTop: 4 }}>
+          {error}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/** Alt cizgili sekmeler (secenekler arasinda gecis). */
 export function Segmented<T extends string>({
   options,
   value,
@@ -245,15 +286,17 @@ export function Segmented<T extends string>({
 }) {
   const t = useTheme();
   return (
-    <View style={[styles.segmented, { backgroundColor: t.fill }, style]}>
+    <View style={[styles.tabs, { borderBottomColor: t.separator }, style]} accessibilityRole="tablist">
       {options.map((o) => {
         const active = o.value === value;
         return (
           <Pressable
             key={o.value}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
             onPress={() => onChange(o.value)}
-            style={[styles.segment, active && { backgroundColor: t.surface, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1 }]}>
-            <Text variant="subhead" style={{ fontWeight: active ? '600' : '400' }}>
+            style={[styles.tab, { borderBottomColor: active ? t.accent : 'transparent' }]}>
+            <Text variant="subhead" color={active ? t.label : t.secondary} style={{ fontWeight: active ? '600' : '400' }} numberOfLines={1}>
               {o.label}
             </Text>
           </Pressable>
@@ -277,7 +320,7 @@ export function EmptyState({ icon, title, message, action }: { icon: IconName; t
   const t = useTheme();
   return (
     <View style={styles.empty}>
-      <Icon name={icon} size={44} color={t.tertiary} strokeWidth={1.4} />
+      <Icon name={icon} size={40} color={t.tertiary} strokeWidth={1.4} />
       <Text variant="title" style={{ marginTop: 14, textAlign: 'center' }}>
         {title}
       </Text>
@@ -295,27 +338,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    paddingHorizontal: 20,
-    minHeight: 48,
-    borderRadius: 14,
+    paddingHorizontal: 18,
+    minHeight: 46,
+    borderRadius: radius.md,
+    borderWidth: 1,
   },
-  buttonSmall: { minHeight: 34, paddingHorizontal: 14, borderRadius: 10, gap: 6 },
-  iconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sectionTitle: { marginLeft: 16, marginBottom: 6 },
-  sectionFooter: { marginHorizontal: 16, marginTop: 6 },
-  sectionBody: { borderRadius: 12, overflow: 'hidden' },
+  buttonSmall: { minHeight: 34, paddingHorizontal: 12, borderRadius: radius.sm + 2, gap: 6 },
+  iconButton: { width: 38, height: 38, borderRadius: radius.sm + 2, alignItems: 'center', justifyContent: 'center' },
+  sectionTitle: { marginLeft: 2, marginBottom: 8 },
+  sectionFooter: { marginHorizontal: 2, marginTop: 8 },
+  sectionBody: { borderRadius: radius.md, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth },
   row: { flexDirection: 'row', alignItems: 'center', paddingLeft: 16 },
-  rowIcon: { width: 30, height: 30, borderRadius: 7, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  rowIcon: { width: 24, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 14, minHeight: 46 },
   field: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 4 },
-  segmented: { flexDirection: 'row', borderRadius: 9, padding: 2 },
-  segment: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 6, borderRadius: 7 },
-  pill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, alignSelf: 'flex-start' },
+  input: { borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 },
+  tabs: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, gap: 18 },
+  tab: { paddingVertical: 9, borderBottomWidth: 2, marginBottom: -StyleSheet.hairlineWidth },
+  pill: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 4, alignSelf: 'flex-start' },
   empty: { alignItems: 'center', justifyContent: 'center', padding: 40, flex: 1 },
 });

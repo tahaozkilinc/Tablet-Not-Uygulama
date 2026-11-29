@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isConfigured, readNote, useReadState } from '@/ai';
 import { InkCanvas, type InkTool } from '@/components/InkCanvas';
 import { SmartPanel } from '@/components/SmartPanel';
-import { font, PEN_COLORS, PEN_WIDTHS, useTheme } from '@/components/theme';
+import { fonts, PEN_COLORS, PEN_WIDTHS, useTheme } from '@/components/theme';
 import { Button, IconButton, Text } from '@/components/ui';
 import { featuresActive } from '@/lib/account';
 import { confirm, notify } from '@/lib/confirm';
@@ -238,7 +238,7 @@ export default function NoteScreen() {
         <TextInput
           value={note.title}
           onChangeText={(title) => updateNote(id, { title })}
-          style={[styles.title, { color: t.label, fontFamily: font }]}
+          style={[styles.title, { color: t.label, fontFamily: fonts.display }]}
           placeholder="Başlık"
           placeholderTextColor={t.tertiary}
         />
@@ -256,7 +256,7 @@ export default function NoteScreen() {
       )}
 
       {shareOpen && (
-        <View style={[styles.menu, { top: insets.top + (wideBar ? 56 : 104), backgroundColor: t.surface, shadowColor: '#000' }]}>
+        <View style={[styles.menu, { top: insets.top + (wideBar ? 56 : 104), backgroundColor: t.surface, borderColor: t.border, shadowColor: '#000' }]}>
           <MenuItem icon="doc" label="PDF olarak paylaş (Drive, Dosyalar...)" onPress={() => share('pdf')} />
           <MenuItem icon="mail" label="E-posta ile gönder" onPress={() => share('mail')} />
           <MenuItem icon="copy" label="Metni kopyala" onPress={() => share('copy')} />
@@ -334,7 +334,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     gap: 4,
   },
-  title: { fontSize: 17, fontWeight: '600', minWidth: 140, flexShrink: 1, flexGrow: 1, maxWidth: 360, paddingVertical: 6, outlineStyle: 'none' } as object,
+  title: { fontSize: 20, minWidth: 140, flexShrink: 1, flexGrow: 1, maxWidth: 360, paddingVertical: 6, outlineStyle: 'none' } as object,
   tools: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   toolRow: { flexGrow: 0, paddingVertical: 4, borderBottomWidth: StyleSheet.hairlineWidth },
   rightTools: { flexDirection: 'row', alignItems: 'center', gap: 2, marginLeft: 'auto' },
@@ -348,10 +348,11 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 12,
     zIndex: 10,
-    borderRadius: 14,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
     paddingVertical: 6,
     minWidth: 300,
-    shadowOpacity: 0.18,
+    shadowOpacity: 0.1,
     shadowRadius: 20,
     shadowOffset: { width: 0, height: 8 },
     elevation: 8,

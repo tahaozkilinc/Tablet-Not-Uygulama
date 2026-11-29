@@ -1,37 +1,35 @@
 /**
- * Giris ekrani: Apple, Google ve Microsoft (Outlook) ile tek dokunusla giris.
- * Sifre yok; kimlik dogrulamayi saglayicilar yapar.
+ * Giris ekrani: Apple, Google, Microsoft (Outlook) ya da e-posta ve sifreyle
+ * normal uyelik. Kayit, giris ve sifre sifirlama ayni sade ekranda.
  */
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as WebBrowser from 'expo-web-browser';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { type ReactNode, useEffect, useState } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, useColorScheme, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { appleNativeAvailable, AuthCancelled, type OAuthProvider, signInWithAppleNative, signInWithProvider } from '@/lib/auth';
+import {
+  appleNativeAvailable,
+  AuthCancelled,
+  type OAuthProvider,
+  sendPasswordReset,
+  signInWithAppleNative,
+  signInWithEmail,
+  signInWithProvider,
+  signUpWithEmail,
+} from '@/lib/auth';
 import { config } from '@/lib/config';
+import { isValidEmail, passwordProblem } from '@/lib/password';
 
 import { AppleLogo, GoogleLogo, MicrosoftLogo } from './BrandIcons';
-import { useTheme } from './theme';
-import { Text } from './ui';
+import { BrandDot } from './Header';
+import { fonts, radius, useTheme } from './theme';
+import { Button, Input, Text } from './ui';
 
-type Busy = OAuthProvider | 'apple-native' | null;
+type Busy = OAuthProvider | 'apple-native' | 'email' | null;
+type Mode = 'start' | 'login' | 'signup' | 'reset';
 
-function ProviderButton({
-  id,
-  label,
-  icon,
-  dark,
-  busy,
-  onPress,
-}: {
-  id: OAuthProvider;
-  label: string;
-  icon: React.ReactNode;
-  dark?: boolean;
-  busy: Busy;
-  onPress: () => void;
-}) {
+function ProviderButton({ id, label, icon, busy, onPress }: { id: OAuthProvider; label: string; icon: ReactNode; busy: Busy; onPress: () => void }) {
   const t = useTheme();
   return (
     <Pressable
@@ -39,34 +37,60 @@ function ProviderButton({
       accessibilityLabel={label}
       disabled={!!busy}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.btn,
-        dark ? { backgroundColor: '#000000' } : { backgroundColor: t.surface, borderColor: t.separator, borderWidth: 1 },
-        { opacity: busy && busy !== id ? 0.5 : pressed ? 0.8 : 1 },
-      ]}>
-      {busy === id ? <ActivityIndicator color={dark ? '#FFFFFF' : t.label} /> : icon}
-      <Text variant="headline" color={dark ? '#FFFFFF' : t.label}>
+      style={({ pressed }) => [styles.btn, { borderColor: t.border, backgroundColor: t.surface, opacity: busy && busy !== id ? 0.5 : pressed ? 0.75 : 1 }]}>
+      <View style={styles.btnIcon}>{busy === id ? <ActivityIndicator color={t.label} /> : icon}</View>
+      <Text variant="headline" style={{ fontWeight: '500' }}>
         {label}
       </Text>
     </Pressable>
   );
 }
 
-export function LoginScreen() {
+export function Wordmark({ size = 46 }: { size?: number }) {
   const t = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: size * 0.16 }}>
+      <Text variant="largeTitle" style={{ fontSize: size, lineHeight: size * 1.1, fontFamily: fonts.displayBold, letterSpacing: -1 }}>
+        Hatt
+      </Text>
+      <View style={{ marginBottom: size * 0.2 }}>
+        <BrandDot size={size * 0.2} color={t.accent} />
+      </View>
+    </View>
+  );
+}
+
+export function LoginScreen({ notice }: { notice?: string | null }) {
+  const t = useTheme();
+  const scheme = useColorScheme();
   const insets = useSafeAreaInsets();
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
   const [nativeApple, setNativeApple] = useState(false);
+  const [mode, setMode] = useState<Mode>('start');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPw, setShowPw] = useState(false);
+  const [touched, setTouched] = useState(false);
 
   useEffect(() => {
     void appleNativeAvailable().then(setNativeApple);
   }, []);
 
+  const go = (m: Mode) => {
+    setMode(m);
+    setError(null);
+    setInfo(null);
+    setTouched(false);
+  };
+
   const run = async (which: Busy, fn: () => Promise<void>) => {
     if (busy) return;
     setBusy(which);
     setError(null);
+    setInfo(null);
     try {
       await fn();
     } catch (e) {
@@ -76,63 +100,197 @@ export function LoginScreen() {
     }
   };
 
+  const emailError = touched && !isValidEmail(email) ? 'Geçerli bir e-posta adresi girin.' : null;
+  const pwError = touched && mode === 'signup' ? passwordProblem(password, email) : touched && mode === 'login' && !password ? 'Şifrenizi girin.' : null;
+
+  const submit = () => {
+    setTouched(true);
+    if (!isValidEmail(email)) return;
+    if (mode === 'reset') {
+      void run('email', async () => {
+        await sendPasswordReset(email);
+        setInfo('Bu e-postayla bir hesap varsa şifre sıfırlama bağlantısını gönderdik. Bağlantıya bu cihazdan dokunun.');
+      });
+      return;
+    }
+    if (mode === 'login') {
+      if (!password) return;
+      void run('email', () => signInWithEmail(email, password));
+      return;
+    }
+    if (passwordProblem(password, email)) return;
+    void run('email', async () => {
+      const r = await signUpWithEmail(name, email, password);
+      if (r === 'confirm') {
+        setInfo(`Doğrulama bağlantısını ${email.trim()} adresine gönderdik. Bağlantıya bu cihazdan dokunduğunuzda hesabınız açılır.`);
+        setPassword('');
+      }
+    });
+  };
+
+  const title = mode === 'signup' ? 'Hesap oluştur' : mode === 'reset' ? 'Şifreyi sıfırla' : mode === 'login' ? 'E-posta ile giriş' : null;
+
   return (
-    <View style={[styles.wrap, { backgroundColor: t.background, paddingTop: insets.top + 40, paddingBottom: insets.bottom + 24 }]}>
-      <View style={styles.column}>
-        <Image source={require('../../assets/images/icon.png')} style={styles.icon} accessibilityIgnoresInvertColors />
-        <Text variant="largeTitle" style={{ textAlign: 'center', marginTop: 18 }}>
-          Kalem
-        </Text>
-        <Text variant="callout" color={t.secondary} style={{ textAlign: 'center', marginTop: 8, marginBottom: 36 }}>
-          El yazınızı okur, sorularınızı araştırır, işlerinizi hatırlatır.
-        </Text>
-
-        {nativeApple ? (
-          <AppleAuthentication.AppleAuthenticationButton
-            buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
-            buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
-            cornerRadius={12}
-            style={styles.appleNative}
-            onPress={() => run('apple-native', signInWithAppleNative)}
-          />
-        ) : (
-          <ProviderButton id="apple" label="Apple ile devam et" icon={<AppleLogo />} dark busy={busy} onPress={() => run('apple', () => signInWithProvider('apple'))} />
-        )}
-        <ProviderButton id="google" label="Google ile devam et" icon={<GoogleLogo />} busy={busy} onPress={() => run('google', () => signInWithProvider('google'))} />
-        <ProviderButton id="azure" label="Microsoft ile devam et" icon={<MicrosoftLogo />} busy={busy} onPress={() => run('azure', () => signInWithProvider('azure'))} />
-
-        {busy === 'apple-native' && <ActivityIndicator style={{ marginTop: 12 }} />}
-        {error && (
-          <Text variant="footnote" color={t.danger} style={{ textAlign: 'center', marginTop: 14 }}>
-            {error}
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: t.background }}>
+      <ScrollView contentContainerStyle={[styles.wrap, { paddingTop: insets.top + 48, paddingBottom: insets.bottom + 24 }]} keyboardShouldPersistTaps="handled">
+        <View style={styles.column}>
+          <Wordmark />
+          <Text variant="callout" color={t.secondary} style={{ marginTop: 10, marginBottom: 32 }}>
+            El yazınızı okur, sorularınızı araştırır, işlerinizi hatırlatır.
           </Text>
-        )}
 
-        <Text variant="footnote" color={t.secondary} style={{ textAlign: 'center', marginTop: 28 }}>
-          İlk ay ücretsiz. Sonrasında Kalem Pro aboneliğiyle devam edebilirsiniz.
-        </Text>
-      </View>
+          {mode === 'start' ? (
+            <>
+              {nativeApple ? (
+                <AppleAuthentication.AppleAuthenticationButton
+                  buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+                  buttonStyle={
+                    scheme === 'dark'
+                      ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
+                      : AppleAuthentication.AppleAuthenticationButtonStyle.WHITE_OUTLINE
+                  }
+                  cornerRadius={radius.md}
+                  style={styles.appleNative}
+                  onPress={() => run('apple-native', signInWithAppleNative)}
+                />
+              ) : (
+                <ProviderButton id="apple" label="Apple ile devam et" icon={<AppleLogo color={t.label} />} busy={busy} onPress={() => run('apple', () => signInWithProvider('apple'))} />
+              )}
+              <ProviderButton id="google" label="Google ile devam et" icon={<GoogleLogo />} busy={busy} onPress={() => run('google', () => signInWithProvider('google'))} />
+              <ProviderButton id="azure" label="Microsoft ile devam et" icon={<MicrosoftLogo />} busy={busy} onPress={() => run('azure', () => signInWithProvider('azure'))} />
 
-      <Text variant="caption" color={t.tertiary} style={styles.legal}>
-        Devam ederek{' '}
-        <Text variant="caption" color={t.accent} onPress={config.termsUrl ? () => WebBrowser.openBrowserAsync(config.termsUrl) : undefined}>
-          Kullanım Koşulları
-        </Text>{' '}
-        ve{' '}
-        <Text variant="caption" color={t.accent} onPress={config.privacyUrl ? () => WebBrowser.openBrowserAsync(config.privacyUrl) : undefined}>
-          Gizlilik Politikası
+              <View style={styles.divider}>
+                <View style={[styles.line, { backgroundColor: t.separator }]} />
+                <Text variant="caption" color={t.tertiary}>
+                  ya da
+                </Text>
+                <View style={[styles.line, { backgroundColor: t.separator }]} />
+              </View>
+              <Button title="E-posta ile giriş yap" onPress={() => go('login')} />
+              <Pressable onPress={() => go('signup')} style={{ alignSelf: 'center', marginTop: 16 }} accessibilityRole="button">
+                <Text variant="subhead" color={t.secondary}>
+                  Hesabınız yok mu? <Text variant="subhead" color={t.accent} style={{ fontWeight: '600' }}>Üye olun</Text>
+                </Text>
+              </Pressable>
+            </>
+          ) : (
+            <View>
+              <Text variant="title" style={{ marginBottom: 18 }}>
+                {title}
+              </Text>
+              {mode === 'signup' && (
+                <Input label="Ad soyad" value={name} onChangeText={setName} autoCapitalize="words" textContentType="name" autoComplete="name" maxLength={100} />
+              )}
+              <Input
+                label="E-posta"
+                value={email}
+                onChangeText={setEmail}
+                autoCapitalize="none"
+                keyboardType="email-address"
+                textContentType="emailAddress"
+                autoComplete="email"
+                maxLength={254}
+                error={emailError}
+              />
+              {mode !== 'reset' && (
+                <View>
+                  <Input
+                    label="Şifre"
+                    value={password}
+                    onChangeText={setPassword}
+                    secureTextEntry={!showPw}
+                    autoCapitalize="none"
+                    textContentType={mode === 'signup' ? 'newPassword' : 'password'}
+                    autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                    maxLength={72}
+                    onSubmitEditing={submit}
+                    error={pwError}
+                  />
+                  <Pressable onPress={() => setShowPw((v) => !v)} style={styles.showPw} hitSlop={8} accessibilityRole="button">
+                    <Text variant="caption" color={t.secondary}>
+                      {showPw ? 'Gizle' : 'Göster'}
+                    </Text>
+                  </Pressable>
+                </View>
+              )}
+              {mode === 'signup' && !pwError && (
+                <Text variant="caption" color={t.tertiary} style={{ marginTop: -4, marginBottom: 12 }}>
+                  En az 8 karakter; harf ve rakam içermeli.
+                </Text>
+              )}
+              <Button
+                title={mode === 'signup' ? 'Üye ol' : mode === 'reset' ? 'Bağlantı gönder' : 'Giriş yap'}
+                onPress={submit}
+                loading={busy === 'email'}
+                disabled={!!busy}
+                style={{ marginTop: 6 }}
+              />
+              <View style={styles.links}>
+                {mode === 'login' && (
+                  <Text variant="subhead" color={t.accent} onPress={() => go('reset')}>
+                    Şifremi unuttum
+                  </Text>
+                )}
+                {mode === 'login' && (
+                  <Text variant="subhead" color={t.accent} onPress={() => go('signup')}>
+                    Üye ol
+                  </Text>
+                )}
+                {mode === 'signup' && (
+                  <Text variant="subhead" color={t.accent} onPress={() => go('login')}>
+                    Zaten hesabım var
+                  </Text>
+                )}
+                <Text variant="subhead" color={t.secondary} onPress={() => go('start')}>
+                  Diğer seçenekler
+                </Text>
+              </View>
+            </View>
+          )}
+
+          {busy === 'apple-native' && <ActivityIndicator style={{ marginTop: 12 }} />}
+          {error && (
+            <Text variant="footnote" color={t.danger} style={{ marginTop: 14 }} accessibilityLiveRegion="polite">
+              {error}
+            </Text>
+          )}
+          {(info ?? notice) && (
+            <View style={[styles.info, { backgroundColor: t.accentSoft }]}>
+              <Text variant="footnote">{info ?? notice}</Text>
+            </View>
+          )}
+
+          <Text variant="footnote" color={t.secondary} style={{ marginTop: 28 }}>
+            İlk ay ücretsiz. Sonrasında Hatt Pro aboneliğiyle devam edebilirsiniz.
+          </Text>
+        </View>
+
+        <Text variant="caption" color={t.tertiary} style={styles.legal}>
+          Devam ederek{' '}
+          <Text variant="caption" color={t.secondary} style={{ textDecorationLine: 'underline' }} onPress={config.termsUrl ? () => WebBrowser.openBrowserAsync(config.termsUrl) : undefined}>
+            Kullanım Koşulları
+          </Text>{' '}
+          ve{' '}
+          <Text variant="caption" color={t.secondary} style={{ textDecorationLine: 'underline' }} onPress={config.privacyUrl ? () => WebBrowser.openBrowserAsync(config.privacyUrl) : undefined}>
+            Gizlilik Politikası
+          </Text>
+          {"'nı kabul etmiş olursunuz. Notlarınız cihazınızda kalır."}
         </Text>
-        {`'nı kabul etmiş olursunuz.${Platform.OS === 'web' ? '' : ' Notlarınız cihazınızda kalır.'}`}
-      </Text>
-    </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 24 },
-  column: { width: '100%', maxWidth: 380, alignItems: 'stretch', marginTop: 40 },
-  icon: { width: 88, height: 88, borderRadius: 20, alignSelf: 'center' },
-  btn: { height: 52, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginBottom: 12 },
-  appleNative: { height: 52, width: '100%', marginBottom: 12 },
-  legal: { textAlign: 'center', maxWidth: 420 },
+  wrap: { flexGrow: 1, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 24 },
+  column: { width: '100%', maxWidth: 400, alignItems: 'stretch' },
+  btn: { height: 50, borderRadius: radius.md, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginBottom: 10 },
+  btnIcon: { width: 22, alignItems: 'center' },
+  appleNative: { height: 50, width: '100%', marginBottom: 10 },
+  divider: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 16 },
+  line: { flex: 1, height: StyleSheet.hairlineWidth },
+  showPw: { position: 'absolute', right: 12, top: 38 },
+  links: { flexDirection: 'row', flexWrap: 'wrap', gap: 18, marginTop: 16 },
+  info: { borderRadius: radius.md, padding: 12, marginTop: 16 },
+  legal: { textAlign: 'center', maxWidth: 440, marginTop: 32 },
 });

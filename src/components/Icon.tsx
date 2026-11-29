@@ -39,7 +39,7 @@ interface Props {
   strokeWidth?: number;
 }
 
-export function Icon({ name, size = 22, color = '#1C1C1E', strokeWidth = 1.8 }: Props) {
+export function Icon({ name, size = 22, color = '#1F1C17', strokeWidth = 1.8 }: Props) {
   const p = { stroke: color, strokeWidth, fill: 'none', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   const body = (() => {
     switch (name) {

@@ -1,6 +1,6 @@
 /**
  * Hatirlaticilar:
- * 1) Kalem'in kendi takvimi ve kendi bildirimi (her zaman). Bildirim, isin ne
+ * 1) Hatt'ın kendi takvimi ve kendi bildirimi (her zaman). Bildirim, isin ne
  *    oldugunu ve hangi toplantiya istinaden oldugunu yazar.
  * 2) Istege bagli (varsayilan kapali) olarak cihazin kendi uygulamalarina kayit:
  *    - iOS: Hatirlaticilar (Reminders) uygulamasi
@@ -100,7 +100,7 @@ async function writableCalendar(entity: Calendar.EntityTypes): Promise<Calendar.
 export async function addToSystem(note: Note, insight: Insight, leadMinutes: number): Promise<string | null> {
   if (Platform.OS === 'web') return null;
   const due = parseIso(insight.due);
-  const notes = `${reminderContent(note, insight).body}${insight.original && insight.original !== insight.text ? `\nYazılan: ${insight.original}` : ''}\nKalem uygulamasından eklendi.`;
+  const notes = `${reminderContent(note, insight).body}${insight.original && insight.original !== insight.text ? `\nYazılan: ${insight.original}` : ''}\nHatt uygulamasından eklendi.`;
   try {
     if (Platform.OS === 'ios') {
       const perm = await Calendar.requestRemindersPermissions();

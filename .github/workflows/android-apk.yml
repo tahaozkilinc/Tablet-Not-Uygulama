@@ -1,6 +1,6 @@
 # Android APK'sini GitHub'in bulut makinelerinde derler ve
-# "kalem-android" surumune (Releases) yukler. Telefondan ya da tabletten
-# o sayfadaki Kalem.apk dosyasi indirilip kurulur.
+# "hatt-android" surumune (Releases) yukler. Telefondan ya da tabletten
+# o sayfadaki Hatt.apk dosyasi indirilip kurulur.
 #
 # Not: APK, Expo'nun hazir hata ayiklama anahtariyla imzalanir; kisisel
 # kullanim ve deneme icindir. Google Play'e koymak icin kendi imza
@@ -53,24 +53,24 @@ jobs:
 
       - name: Dosyayi adlandir
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk Kalem.apk
-          ls -lh Kalem.apk
+          cp android/app/build/outputs/apk/release/app-release.apk Hatt.apk
+          ls -lh Hatt.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Kalem-apk
-          path: Kalem.apk
+          name: Hatt-apk
+          path: Hatt.apk
 
       - name: Indirme sayfasina yukle
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG=kalem-android
-          NOTES="Kalem uygulamasinin Android surumu (deneme). Telefondan ya da tabletten Kalem.apk dosyasini indirip kurun.
+          TAG=hatt-android
+          NOTES="Hatt uygulamasinin Android surumu (deneme). Telefondan ya da tabletten Hatt.apk dosyasini indirip kurun.
           Derleme: ${GITHUB_SHA::7} (${GITHUB_REF_NAME}), $(date -u '+%Y-%m-%d %H:%M') UTC"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --notes "$NOTES"
           else
-            gh release create "$TAG" --prerelease --title "Kalem - Android (deneme)" --notes "$NOTES" --target "$GITHUB_SHA"
+            gh release create "$TAG" --prerelease --title "Hatt - Android (deneme)" --notes "$NOTES" --target "$GITHUB_SHA"
           fi
-          gh release upload "$TAG" Kalem.apk --clobber
+          gh release upload "$TAG" Hatt.apk --clobber
