@@ -1,6 +1,6 @@
 /** Notlar: tum notlar ayri ayri kartlar halinde. */
 import { router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -8,6 +8,7 @@ import { isConfigured } from '@/ai';
 import { Header } from '@/components/Header';
 import { Icon } from '@/components/Icon';
 import { font, fonts, useTheme } from '@/components/theme';
+import { Tip } from '@/components/Tip';
 import { Button, EmptyState, IconButton, Pill, Text } from '@/components/ui';
 import { useProfile } from '@/lib/account';
 import { calibrationProgress, useCalibration } from '@/lib/calibration';
@@ -15,6 +16,8 @@ import { accountsEnabled } from '@/lib/config';
 import { confirm } from '@/lib/confirm';
 import { formatRelative } from '@/lib/dates';
 import { findCurrentMeeting } from '@/lib/meeting';
+import { ensureSampleNote, useOnboarding } from '@/lib/onboarding';
+import { type SearchHit, searchNotes } from '@/lib/searchCore';
 import { createNote, deleteNote, loadAllNotes, useNoteList } from '@/lib/notes';
 import { useSettings } from '@/lib/settings';
 import type { Note, NoteMeta } from '@/lib/types';
@@ -42,6 +45,19 @@ export default function NotesScreen() {
         ? { title: `Denemenin bitmesine ${profile.ent.daysLeft} gün`, text: 'Kesintisiz devam etmek için Hatt Pro planlarına göz atın.' }
         : null;
   const [creating, setCreating] = useState(false);
+  const onboarding = useOnboarding();
+  const welcomeShown = useRef(false);
+
+  // Ilk acilis: ornek notu ekle ve kisa tanitimi goster.
+  useEffect(() => {
+    void ensureSampleNote();
+  }, []);
+  useEffect(() => {
+    if (onboarding && !onboarding.welcomeSeen && !welcomeShown.current) {
+      welcomeShown.current = true;
+      router.push('/welcome');
+    }
+  }, [onboarding]);
 
   useEffect(() => {
     void isConfigured().then(setAiReady);
@@ -52,19 +68,16 @@ export default function NotesScreen() {
     if (query && !full) void loadAllNotes().then((notes) => setFullFor({ list, notes }));
   }, [query, full, list]);
 
+  // Arama: Turkce harf, ek ve yazim farklarina dayanikli; en ilgili not once.
+  const hits = useMemo(() => (query.trim() && full ? searchNotes(full, query) : null), [full, query]);
   const filtered = useMemo(() => {
     if (!list) return [];
-    const q = query.trim().toLocaleLowerCase('tr');
-    if (!q) return list;
-    const byId = new Map(full?.map((n) => [n.id, n]) ?? []);
-    return list.filter((m) => {
-      const n = byId.get(m.id);
-      const hay = [m.title, m.preview, n?.analysis?.text ?? '', ...(n?.insights.map((i) => i.text + ' ' + (i.answer ?? '')) ?? [])]
-        .join(' ')
-        .toLocaleLowerCase('tr');
-      return hay.includes(q);
-    });
-  }, [list, query, full]);
+    if (!query.trim()) return list;
+    if (!hits) return [];
+    const byId = new Map(list.map((m) => [m.id, m]));
+    return hits.map((h) => byId.get(h.noteId)).filter((m): m is NoteMeta => !!m);
+  }, [list, query, hits]);
+  const hitById = useMemo(() => new Map(hits?.map((h) => [h.noteId, h]) ?? []), [hits]);
 
   const columns = width >= 1100 ? 4 : width >= 760 ? 3 : width >= 520 ? 2 : 1;
   const cardWidth = (width - 40 - 12 * (columns - 1)) / columns;
@@ -101,6 +114,14 @@ export default function NotesScreen() {
             <Button title="Yeni not" icon="pen" small onPress={newNote} loading={creating} style={{ marginLeft: 6 }} />
           </>
         }
+      />
+      <Tip id="home-new" text="Toplantıya girerken buradan yeni bir not açın." arrow="up-right" style={{ top: insets.top + 66, right: 14 }} />
+      <Tip
+        id="home-search"
+        after="home-new"
+        text="Notlarınızın içinde buradan arayın. Türkçe karakter ya da küçük yazım hatası olsa da bulur."
+        arrow="up-left"
+        style={{ top: insets.top + 122, left: 20 }}
       />
       <View style={[styles.search, { backgroundColor: t.surface, borderColor: t.border }]}>
         <Icon name="search" size={18} color={t.secondary} />
@@ -188,7 +209,7 @@ export default function NotesScreen() {
           }
           renderItem={({ item }) => (
             <View style={{ width: cardWidth }}>
-              <NoteCard meta={item} onPress={() => router.push({ pathname: '/note/[id]', params: { id: item.id } })} onLongPress={() => remove(item)} />
+              <NoteCard meta={item} hit={hitById.get(item.id)} onPress={() => router.push({ pathname: '/note/[id]', params: { id: item.id } })} onLongPress={() => remove(item)} />
             </View>
           )}
         />
@@ -197,23 +218,59 @@ export default function NotesScreen() {
   );
 }
 
-function NoteCard({ meta, onPress, onLongPress }: { meta: NoteMeta; onPress: () => void; onLongPress: () => void }) {
+function Highlighted({ text, ranges, color }: { text: string; ranges: [number, number][]; color: string }) {
+  const t = useTheme();
+  const parts: { s: string; hl: boolean }[] = [];
+  let pos = 0;
+  for (const [a, b] of ranges) {
+    if (a < pos) continue;
+    if (a > pos) parts.push({ s: text.slice(pos, a), hl: false });
+    parts.push({ s: text.slice(a, b), hl: true });
+    pos = b;
+  }
+  if (pos < text.length) parts.push({ s: text.slice(pos), hl: false });
+  return (
+    <Text variant="subhead" color={color} numberOfLines={4} style={{ marginTop: 10, minHeight: 80 }}>
+      {parts.map((p, i) =>
+        p.hl ? (
+          <Text key={i} variant="subhead" style={{ backgroundColor: t.accentSoft, fontWeight: '600' }}>
+            {p.s}
+          </Text>
+        ) : (
+          p.s
+        ),
+      )}
+    </Text>
+  );
+}
+
+function NoteCard({ meta, hit, onPress, onLongPress }: { meta: NoteMeta; hit?: SearchHit; onPress: () => void; onLongPress: () => void }) {
   const t = useTheme();
   return (
     <Pressable
       onPress={onPress}
       onLongPress={onLongPress}
-      style={({ pressed }) => [styles.card, { backgroundColor: t.surface, borderColor: pressed ? t.secondary : t.border }]}>
+      style={({ pressed }) => [styles.card, { backgroundColor: t.surface, borderColor: pressed ? t.secondary : meta.sample ? t.accent : t.border }]}>
       <Text variant="headline" numberOfLines={1} style={{ fontFamily: fonts.display, fontSize: 18 }}>
         {meta.title}
       </Text>
       <Text variant="footnote" color={t.secondary} style={{ marginTop: 2 }}>
         {formatRelative(new Date(meta.updatedAt))}
       </Text>
-      <Text variant="subhead" color={meta.preview ? t.label : t.tertiary} numberOfLines={4} style={{ marginTop: 10, minHeight: 80 }}>
-        {meta.preview || (meta.strokeCount ? 'Henüz okunmadı' : 'Boş not')}
-      </Text>
+      {hit ? (
+        <Highlighted text={hit.snippet} ranges={hit.highlights} color={t.label} />
+      ) : (
+        <Text variant="subhead" color={meta.preview ? t.label : t.tertiary} numberOfLines={4} style={{ marginTop: 10, minHeight: 80 }}>
+          {meta.preview || (meta.strokeCount ? 'Henüz okunmadı' : 'Boş not')}
+        </Text>
+      )}
+      {hit?.match === 'fuzzy' && (
+        <Text variant="caption" color={t.tertiary} style={{ marginTop: 4 }}>
+          Yaklaşık eşleşme
+        </Text>
+      )}
       <View style={styles.cardFoot}>
+        {meta.sample && <Pill label="Örnek" color={t.onInk} bg={t.accent} />}
         {meta.meeting && <Pill label="Toplantı" color={t.accent} bg={t.accentSoft} />}
         {meta.openItems > 0 && <Pill label={`${meta.openItems} açık öğe`} color={t.warning} bg={t.warningSoft} />}
       </View>

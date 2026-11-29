@@ -6,12 +6,14 @@ import { Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { testConnection } from '@/ai';
+import { cleanApiKey } from '@/ai/keys';
 import { Header } from '@/components/Header';
 import { ResearchSettings } from '@/components/ResearchSettings';
 import { font, useTheme } from '@/components/theme';
 import { Button, Field, IconButton, Row, Section, Segmented, Text } from '@/components/ui';
 import { calibrationProgress, removeCorrection, useCalibration } from '@/lib/calibration';
 import { accountsEnabled, config } from '@/lib/config';
+import { resetOnboarding } from '@/lib/onboarding';
 import { getApiKey, type ProviderId, setApiKey, updateSettings, useSettings } from '@/lib/settings';
 
 export default function SettingsScreen() {
@@ -37,7 +39,19 @@ export default function SettingsScreen() {
   }, [s.provider]);
 
   const saveKey = async () => {
-    await setApiKey(s.provider, key);
+    let cleaned: string;
+    try {
+      cleaned = cleanApiKey(s.provider, key);
+    } catch (e) {
+      setTestMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+      return;
+    }
+    setKey(cleaned);
+    await setApiKey(s.provider, cleaned);
+    if (!cleaned) {
+      setTestMsg({ ok: false, text: 'Anahtar silindi.' });
+      return;
+    }
     setTesting(true);
     setTestMsg(null);
     try {
@@ -236,6 +250,17 @@ export default function SettingsScreen() {
         </Section>
 
         <Section title="Hakkında">
+          <Row
+            title="Tanıtımı yeniden göster"
+            icon="sparkle"
+            chevron
+            onPress={() => {
+              void resetOnboarding().then(() => {
+                router.back();
+                router.push('/welcome');
+              });
+            }}
+          />
           <Row title="Sürüm" value={Constants.expoConfig?.version ?? '1.0.0'} last />
         </Section>
       </ScrollView>

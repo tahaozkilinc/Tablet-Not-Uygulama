@@ -11,6 +11,7 @@ import { isConfigured, readNote, useReadState } from '@/ai';
 import { InkCanvas, type InkTool } from '@/components/InkCanvas';
 import { SmartPanel } from '@/components/SmartPanel';
 import { fonts, PEN_COLORS, PEN_WIDTHS, useTheme } from '@/components/theme';
+import { Tip } from '@/components/Tip';
 import { Button, IconButton, Text } from '@/components/ui';
 import { featuresActive } from '@/lib/account';
 import { confirm, notify } from '@/lib/confirm';
@@ -264,6 +265,15 @@ export default function NoteScreen() {
         </View>
       )}
 
+      {!note.sample && !(panelOpen && wide) && (
+        <Tip
+          id="editor-panel"
+          after="editor-write"
+          arrow="up-right"
+          text="Okunan metin, sorular ve görevler için bu düğmeye dokunun."
+          style={{ top: insets.top + 50, right: 8 }}
+        />
+      )}
       <View style={styles.body}>
         <View style={{ flex: 1, backgroundColor: t.paper }}>
           <InkCanvas
@@ -281,6 +291,17 @@ export default function NoteScreen() {
             onGrow={(h) => updateNote(id, { height: Math.max(note.height, h) })}
             onActivity={onActivity}
           />
+          {!note.sample && (
+            <Tip
+              id="editor-write"
+              arrow="none"
+              text="Buraya kalemle ya da parmakla yazın. Yazmayı bıraktığınızda Hatt sayfayı okur. Sayfayı iki parmakla kaydırırsınız."
+              style={{ top: 18, left: 18 }}
+            />
+          )}
+          {!note.sample && panelOpen && wide && (
+            <Tip id="editor-panel" after="editor-write" arrow="right" text="Okunan metin, sorular, cevaplar ve görevler bu panelde görünür." style={{ top: 18, right: 18 }} />
+          )}
           {note.meeting && (
             <View style={[styles.meetingTag, { backgroundColor: t.accentSoft }]} pointerEvents="none">
               <Text variant="caption" color={t.accent} style={{ fontWeight: '600' }} numberOfLines={1}>

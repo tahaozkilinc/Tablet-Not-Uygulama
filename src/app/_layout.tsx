@@ -21,6 +21,7 @@ import { useTheme } from '@/components/theme';
 import { loadProfile } from '@/lib/account';
 import { handleAuthLink, useRecovery, useSession } from '@/lib/auth';
 import { loadCalibration } from '@/lib/calibration';
+import { loadOnboarding } from '@/lib/onboarding';
 import { accountsEnabled } from '@/lib/config';
 import { initPurchases } from '@/lib/purchases';
 import { initNotifications } from '@/lib/reminders';
@@ -67,7 +68,7 @@ export default function RootLayout() {
   }, [userId]);
 
   useEffect(() => {
-    void Promise.all([loadSettings(), loadCalibration(), loadSkia()]).finally(() => setReady(true));
+    void Promise.all([loadSettings(), loadCalibration(), loadSkia(), loadOnboarding()]).finally(() => setReady(true));
   }, []);
 
   const showApp = ready && fontsReady && (!accountsEnabled || authReady);
@@ -109,6 +110,7 @@ export default function RootLayout() {
           <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
           <Stack.Screen name="profile" />
           <Stack.Screen name="paywall" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="welcome" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
           <Stack.Screen name="auth/callback" options={{ animation: 'none' }} />
           <Stack.Screen name="auth/reset" options={{ animation: 'none' }} />
         </Stack>

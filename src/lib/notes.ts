@@ -102,6 +102,20 @@ export async function createNote(meeting: MeetingInfo | null = null): Promise<No
   return note;
 }
 
+/** Hazir bir notu (ornek not ya da baska cihazdan gelen) oldugu gibi kaydeder. */
+export async function putNote(note: Note): Promise<void> {
+  cache.set(note.id, note);
+  await writeNoteFile(note);
+  const idx = await loadIndex();
+  const i = idx.findIndex((m) => m.id === note.id);
+  if (i >= 0) idx.splice(i, 1);
+  idx.push(toMeta(note));
+  idx.sort((a, b) => b.updatedAt - a.updatedAt);
+  await persistIndex();
+  emit();
+  emitNote(note.id);
+}
+
 /**
  * Notu gunceller. Disk yazimi kisa bir gecikmeyle birlestirilir; boylece her
  * kalem darbesinde dosya yeniden yazilmaz.

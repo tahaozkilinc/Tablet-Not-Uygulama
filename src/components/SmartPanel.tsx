@@ -10,6 +10,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View }
 import { router } from 'expo-router';
 
 import { answerInsight, isResearchConfigured, learnFromEdit, type ReadState, researcherLabel, setInsightDue, toggleInsightDone } from '@/ai';
+import { accountsEnabled } from '@/lib/config';
 import { formatRelative, formatTime, parseIso, quickDueOptions } from '@/lib/dates';
 import { isAnswerable, KIND_LABEL } from '@/lib/insights';
 import { useSettings } from '@/lib/settings';
@@ -68,6 +69,16 @@ export function SmartPanel({
       />
       {tab === 'items' ? (
         <ScrollView contentContainerStyle={styles.scroll}>
+          {note.sample && (
+            <View style={[styles.sampleNote, { backgroundColor: t.accentSoft }]}>
+              <Text variant="subhead" style={{ fontWeight: '600' }}>
+                Bu bir örnek not
+              </Text>
+              <Text variant="footnote" color={t.secondary} style={{ marginTop: 4 }}>
+                Hatt soldaki sayfayı böyle okudu: soruyu cevapladı, tarihli işleri görev yapıp takvime ekledi, kararları ayırdı. Kendi notunuzda yazmayı bıraktığınızda aynısı olur.
+              </Text>
+            </View>
+          )}
           {!a && note.insights.length === 0 ? (
             <View style={styles.hint}>
               <Text variant="headline" style={{ marginBottom: 6 }}>
@@ -160,8 +171,18 @@ function StatusLine({ readState, note, hasNewInk, aiReady }: { readState: ReadSt
         </Pressable>
       );
     }
+    if ((readState.code === 'quota' || readState.code === 'auth') && !accountsEnabled) {
+      // Kredi ya da anahtar sorunu: kullaniciyi dogrudan cozume goturur.
+      return (
+        <Pressable onPress={() => router.push('/settings')}>
+          <Text variant="footnote" color={t.danger} numberOfLines={4}>
+            {readState.message} <Text variant="footnote" color={t.accent} style={{ fontWeight: '600' }}>Ayarları aç</Text>
+          </Text>
+        </Pressable>
+      );
+    }
     return (
-      <Text variant="footnote" color={t.danger} numberOfLines={3}>
+      <Text variant="footnote" color={t.danger} numberOfLines={4}>
         {readState.message}
       </Text>
     );
@@ -417,6 +438,7 @@ function TextTab({ note }: { note: Note }) {
 }
 
 const styles = StyleSheet.create({
+  sampleNote: { borderRadius: 10, padding: 12, marginBottom: 16 },
   panel: { flex: 1, borderLeftWidth: StyleSheet.hairlineWidth },
   top: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10 },
   scroll: { padding: 14, paddingBottom: 60 },

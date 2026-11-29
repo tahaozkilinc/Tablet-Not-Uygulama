@@ -86,6 +86,8 @@ export interface Note {
   /** Kullanici panelde metni elle duzelttiyse true. */
   textEdited: boolean;
   folder?: string | null;
+  /** Ilk acilista gosterilen ornek not (yapay zekaya gonderilmez, esitlenmez). */
+  sample?: boolean;
 }
 
 /** Liste ekraninda kullanilan hafif ozet (darbeler olmadan). */
@@ -98,6 +100,7 @@ export interface NoteMeta {
   openItems: number;
   strokeCount: number;
   meeting: boolean;
+  sample?: boolean;
 }
 
 export function toMeta(note: Note): NoteMeta {
@@ -116,5 +119,6 @@ export function toMeta(note: Note): NoteMeta {
     ).length,
     strokeCount: note.strokes.length,
     meeting: note.meeting != null,
+    sample: note.sample || undefined,
   };
 }

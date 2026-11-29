@@ -11,6 +11,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 
+import { explainProviderError } from './keys';
 import { ANALYZE_SYSTEM, ANSWER_SYSTEM, analyzeUserText, answerUserText, legendText } from './prompts';
 import { type AnalysisResult, AnalysisSchema, type AnalyzeInput, type AnswerInput, type AnswerResult } from './schema';
 
@@ -20,7 +21,7 @@ const MCP_BETA = 'mcp-client-2025-11-20';
 export class AiError extends Error {
   constructor(
     message: string,
-    public readonly code: 'auth' | 'rate' | 'refusal' | 'network' | 'bad_output' | 'payment' | 'other',
+    public readonly code: 'auth' | 'rate' | 'refusal' | 'network' | 'bad_output' | 'payment' | 'quota' | 'other',
   ) {
     super(message);
   }
@@ -38,22 +39,18 @@ export function makeClaudeClient(apiKey: string, baseURL?: string): Anthropic {
   });
 }
 
-function toAiError(err: unknown): AiError {
+const KIND_CODE = { quota: 'quota', auth: 'auth', busy: 'rate', model: 'other', other: 'other' } as const;
+
+export function toAiError(err: unknown): AiError {
   if (err instanceof AiError) return err;
-  if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
-    return new AiError('API anahtarı geçersiz ya da yetkisiz. Ayarlar ekranından kontrol edin.', 'auth');
-  }
-  if (err instanceof Anthropic.RateLimitError) {
-    return new AiError('Çok fazla istek gönderildi. Biraz sonra tekrar denenecek.', 'rate');
-  }
-  if (err instanceof Anthropic.BadRequestError) {
-    return new AiError(`İstek reddedildi: ${err.message}`, 'other');
-  }
   if (err instanceof Anthropic.APIConnectionError) {
-    return new AiError('İnternet bağlantısı kurulamadı.', 'network');
+    return new AiError('İnternet bağlantısı kurulamadı. Bağlantınızı kontrol edip tekrar deneyin.', 'network');
   }
   if (err instanceof Anthropic.APIError) {
-    return new AiError(`Claude hatası (${err.status ?? '?'}): ${err.message}`, 'other');
+    // Kredi bitti, anahtar gecersiz, model yok, yogunluk: kullaniciya ne yapacagini soyleyen mesaj.
+    const body = err.error as { error?: { message?: string; type?: string } } | undefined;
+    const ex = explainProviderError('claude', { status: err.status, message: body?.error?.message ?? err.message, type: body?.error?.type });
+    return new AiError(ex.message, KIND_CODE[ex.kind]);
   }
   return new AiError(err instanceof Error ? err.message : String(err), 'other');
 }

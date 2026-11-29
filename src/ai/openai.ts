@@ -3,6 +3,8 @@
  * kullanilir. Claude saglayicisiyla ayni girdi/cikti tiplerini paylasir.
  */
 import OpenAI from 'openai';
+
+import { explainProviderError } from './keys';
 import { zodTextFormat } from 'openai/helpers/zod';
 
 import { AiError } from './claude';
@@ -13,14 +15,17 @@ export function makeOpenAiClient(apiKey: string): OpenAI {
   return new OpenAI({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 2, timeout: 120_000 });
 }
 
-function toAiError(err: unknown): AiError {
+export function toOpenAiError(err: unknown): AiError {
   if (err instanceof AiError) return err;
-  if (err instanceof OpenAI.AuthenticationError || err instanceof OpenAI.PermissionDeniedError) {
-    return new AiError('OpenAI API anahtarı geçersiz ya da yetkisiz.', 'auth');
+  if (err instanceof OpenAI.APIConnectionError) {
+    return new AiError('İnternet bağlantısı kurulamadı. Bağlantınızı kontrol edip tekrar deneyin.', 'network');
   }
-  if (err instanceof OpenAI.RateLimitError) return new AiError('OpenAI istek sınırı aşıldı.', 'rate');
-  if (err instanceof OpenAI.APIConnectionError) return new AiError('İnternet bağlantısı kurulamadı.', 'network');
-  if (err instanceof OpenAI.APIError) return new AiError(`OpenAI hatası (${err.status ?? '?'}): ${err.message}`, 'other');
+  if (err instanceof OpenAI.APIError) {
+    // OpenAI kredisi bitince 429 + "insufficient_quota" doner; bu bir yogunluk degil, kredi sorunudur.
+    const ex = explainProviderError('openai', { status: err.status, message: err.message, code: err.code, type: err.type });
+    const code = ex.kind === 'quota' ? 'quota' : ex.kind === 'auth' ? 'auth' : ex.kind === 'busy' ? 'rate' : 'other';
+    return new AiError(ex.message, code);
+  }
   return new AiError(err instanceof Error ? err.message : String(err), 'other');
 }
 
@@ -45,7 +50,7 @@ export async function analyzeWithOpenAi(client: OpenAI, input: AnalyzeInput): Pr
     if (!response.output_parsed) throw new AiError('Yapay zekadan geçerli bir yanıt alınamadı.', 'bad_output');
     return response.output_parsed;
   } catch (err) {
-    throw toAiError(err);
+    throw toOpenAiError(err);
   }
 }
 
@@ -82,6 +87,6 @@ export async function answerWithOpenAi(client: OpenAI, input: AnswerInput): Prom
     if (!answer) throw new AiError('Boş yanıt döndü.', 'bad_output');
     return { answer, sources: [...sources.entries()].slice(0, 6).map(([url, title]) => ({ url, title })) };
   } catch (err) {
-    throw toAiError(err);
+    throw toOpenAiError(err);
   }
 }

@@ -26,8 +26,8 @@ import { getApiKey, getMcpToken, getSettings, type McpServer, updateSettings } f
 import { diffWords } from '@/lib/textdiff';
 import type { Insight, Note } from '@/lib/types';
 
-import { AiError, analyzeWithClaude, answerWithClaude, makeClaudeClient } from './claude';
-import { analyzeWithOpenAi, answerWithOpenAi, makeOpenAiClient } from './openai';
+import { AiError, analyzeWithClaude, answerWithClaude, makeClaudeClient, toAiError } from './claude';
+import { analyzeWithOpenAi, answerWithOpenAi, makeOpenAiClient, toOpenAiError } from './openai';
 import { McpClient, McpError, type McpToolInfo } from './mcpClient';
 import { analyzeRemote, answerRemote } from './remote';
 import { buildArguments, buildResearchPrompt, extractAnswer, isAllowedMcpUrl, pickDefaultTool } from './research';
@@ -129,19 +129,26 @@ export async function testConnection(): Promise<string> {
   }
   const key = await getApiKey(s.provider);
   if (!key) throw new AiError('Önce API anahtarını girin.', 'auth');
+  // Gercek, cok kucuk bir istek: yalnizca anahtari degil, hesapta kredi
+  // olup olmadigini ve modele erisimi de dogrular (maliyeti bir kurusun altinda).
   if (s.provider === 'openai') {
     try {
-      const m = await makeOpenAiClient(key).models.retrieve(s.openaiModel);
-      return `Bağlantı başarılı: ${m.id}`;
+      await makeOpenAiClient(key).responses.create({ model: s.openaiModel, input: 'Yalnızca "tamam" yaz.', max_output_tokens: 64 });
+      return 'Bağlantı başarılı. Hatt notlarınızı okumaya hazır.';
     } catch (e) {
-      throw new AiError(e instanceof Error ? e.message : String(e), 'auth');
+      throw toOpenAiError(e);
     }
   }
   try {
-    const m = await makeClaudeClient(key).models.retrieve(s.claudeModel);
-    return `Bağlantı başarılı: ${m.display_name ?? m.id}`;
+    await makeClaudeClient(key).messages.create({
+      model: s.claudeModel,
+      max_tokens: 64,
+      output_config: { effort: 'low' },
+      messages: [{ role: 'user', content: 'Yalnızca "tamam" yaz.' }],
+    });
+    return 'Bağlantı başarılı. Hatt notlarınızı okumaya hazır.';
   } catch (e) {
-    throw new AiError(e instanceof Error ? e.message : String(e), 'auth');
+    throw toAiError(e);
   }
 }
 
