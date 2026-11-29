@@ -11,6 +11,7 @@ Google Play, RevenueCat). Hesap ayarlari `.env.example` dosyasinda; bu degerler
 verilmezse uygulama hesapsiz, yalnizca cihazda calisir.
 
 Ayrintili kullanim, kurulum ve yayinlama rehberi: `docs/Hatt-Rehber.pdf`
+Guvenlik testleri ve yayindan once yapilacaklar: `docs/Hatt-Guvenlik-Raporu.pdf`
 
 ## Hizli baslangic (gelistirici)
 
