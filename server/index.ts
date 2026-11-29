@@ -1,130 +1,85 @@
 /**
- * Kalem Not sunucusu (istege bagli).
+ * Kalem sunucusu.
  *
- * Uygulamayi baskalarina actiginizda API anahtarinizi uygulamanin icine
- * koymamalisiniz: uygulama dosyasindan cikarilabilir. Bunun yerine bu kucuk
- * sunucuyu calistirin; uygulama Ayarlar > Yapay zeka > "Kendi sunucum" ile
- * buraya baglanir, anahtar yalnizca sunucuda durur.
+ * Uygulamayi herkese actiginizda yapay zeka anahtari, Supabase yonetici
+ * anahtari ve RevenueCat gizli anahtari yalnizca BURADA durur.
  *
- * Calistirma:
- *   ANTHROPIC_API_KEY=... APP_TOKENS=gizli1,gizli2 npm run server
+ * Calistirma:  npm run server
  *
- * Ortam degiskenleri:
- *   ANTHROPIC_API_KEY  Claude API anahtari (zorunlu)
- *   APP_TOKENS         Uygulamanin gonderecegi erisim belirtecleri, virgulle ayrilmis.
- *                      Bos birakilirsa herkes kullanabilir (sadece yerel denemede).
- *   PORT               Varsayilan 8787
- *   MODEL              Varsayilan claude-opus-5-5
- *   RATE_PER_MINUTE    Belirtec basina dakikalik istek siniri (varsayilan 30)
+ * Ortam degiskenleri (zorunlu olanlar *):
+ *   ANTHROPIC_API_KEY*        Claude API anahtari
+ *   SUPABASE_URL              https://<proje>.supabase.co  (hesap modu)
+ *   SUPABASE_SERVICE_ROLE_KEY Supabase yonetici anahtari (hesap modu)
+ *   SUPABASE_JWT_SECRET       Yalnizca eski (HS256) Supabase projeleri icin
+ *   REVENUECAT_SECRET_KEY     RevenueCat gizli API anahtari (abonelik)
+ *   REVENUECAT_WEBHOOK_AUTH   RevenueCat webhook "Authorization" degeri (ornegin "Bearer uzun-rastgele")
+ *   REVENUECAT_ENTITLEMENT    Varsayilan: pro
+ *   ALLOW_SANDBOX             1 ise test (sandbox) satin almalari da gecerli sayilir
+ *   APP_TOKENS                Kisisel mod: virgulle ayrilmis erisim belirtecleri (Supabase yoksa)
+ *   CORS_ORIGINS              Web surumu icin izinli kaynaklar (virgulle)
+ *   TRUST_PROXY               1 ise X-Forwarded-For'daki ilk IP kullanilir (yalnizca guvenilir vekil arkasinda)
+ *   PORT, MODEL, RATE_PER_MINUTE, ANALYZE_PER_DAY, ANSWER_PER_DAY
  */
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { createServer } from 'node:http';
 
-import { AiError, analyzeWithClaude, answerWithClaude, makeClaudeClient } from '../src/ai/claude';
-import type { AnalyzeInput, AnswerInput } from '../src/ai/schema';
+import { analyzeWithClaude, answerWithClaude, makeClaudeClient } from '../src/ai/claude';
+import { createHandler } from './app';
+import { createStaticTokenVerifier, createSupabaseVerifier } from './auth';
+import { revenueCat, supabaseAdmin } from './supabase';
 
-const PORT = Number(process.env.PORT || 8787);
-const MODEL = process.env.MODEL || 'claude-opus-5-5';
-const TOKENS = (process.env.APP_TOKENS || '')
-  .split(',')
-  .map((t) => t.trim())
-  .filter(Boolean);
-const RATE = Number(process.env.RATE_PER_MINUTE || 30);
-const MAX_BODY = 25 * 1024 * 1024;
-
-if (!process.env.ANTHROPIC_API_KEY) {
-  console.error('ANTHROPIC_API_KEY tanimli degil.');
+const env = process.env;
+const fail = (msg: string): never => {
+  console.error(`Baslatilamadi: ${msg}`);
   process.exit(1);
-}
-const client = makeClaudeClient(process.env.ANTHROPIC_API_KEY);
+};
 
-const hits = new Map<string, number[]>();
-function rateLimited(token: string): boolean {
-  const now = Date.now();
-  const list = (hits.get(token) ?? []).filter((t) => now - t < 60_000);
-  list.push(now);
-  hits.set(token, list);
-  return list.length > RATE;
-}
+if (!env.ANTHROPIC_API_KEY) fail('ANTHROPIC_API_KEY tanimli degil.');
+const accountMode = !!env.SUPABASE_URL;
+if (accountMode && !env.SUPABASE_SERVICE_ROLE_KEY) fail('SUPABASE_SERVICE_ROLE_KEY tanimli degil.');
+if (accountMode && !/^https:\/\//.test(env.SUPABASE_URL!)) fail('SUPABASE_URL https ile baslamali.');
+const tokens = (env.APP_TOKENS ?? '').split(',').map((t) => t.trim()).filter(Boolean);
+if (!accountMode && tokens.length === 0) fail('Ne SUPABASE_URL ne APP_TOKENS tanimli; sunucu kimliksiz calismaz.');
+if (tokens.some((t) => t.length < 24)) fail('APP_TOKENS icindeki her belirtec en az 24 karakter olmali.');
+if (env.REVENUECAT_WEBHOOK_AUTH && env.REVENUECAT_WEBHOOK_AUTH.length < 24) fail('REVENUECAT_WEBHOOK_AUTH en az 24 karakter olmali.');
 
-function send(res: ServerResponse, status: number, body: unknown) {
-  res.writeHead(status, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-  });
-  res.end(JSON.stringify(body));
-}
+const client = makeClaudeClient(env.ANTHROPIC_API_KEY!);
+const admin = accountMode ? supabaseAdmin(env.SUPABASE_URL!, env.SUPABASE_SERVICE_ROLE_KEY!) : undefined;
 
-function readBody(req: IncomingMessage): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    let size = 0;
-    const chunks: Buffer[] = [];
-    req.on('data', (c: Buffer) => {
-      size += c.length;
-      if (size > MAX_BODY) {
-        reject(new Error('too_large'));
-        req.destroy();
-        return;
-      }
-      chunks.push(c);
-    });
-    req.on('end', () => {
-      try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
-      } catch (e) {
-        reject(e);
-      }
-    });
-    req.on('error', reject);
-  });
-}
+const handler = createHandler({
+  config: {
+    model: env.MODEL || 'claude-opus-5-5',
+    corsOrigins: (env.CORS_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+    maxBodyBytes: 26 * 1024 * 1024,
+    perMinute: Number(env.RATE_PER_MINUTE || 30),
+    analyzePerDay: Number(env.ANALYZE_PER_DAY || 600),
+    answerPerDay: Number(env.ANSWER_PER_DAY || 300),
+    ipPerMinute: 120,
+    webhookAuth: env.REVENUECAT_WEBHOOK_AUTH,
+    allowSandbox: env.ALLOW_SANDBOX === '1',
+    entitlementId: env.REVENUECAT_ENTITLEMENT || 'pro',
+    requireEntitlement: accountMode,
+    trustProxy: env.TRUST_PROXY === '1',
+  },
+  verify: accountMode
+    ? createSupabaseVerifier({ supabaseUrl: env.SUPABASE_URL!, jwtSecret: env.SUPABASE_JWT_SECRET || undefined })
+    : createStaticTokenVerifier(tokens),
+  ai: {
+    analyze: (input) => analyzeWithClaude(client, input),
+    answer: (input) => answerWithClaude(client, input),
+  },
+  profiles: admin,
+  admin,
+  revenuecat: env.REVENUECAT_SECRET_KEY ? revenueCat(env.REVENUECAT_SECRET_KEY) : undefined,
+  log: (line) => console.log(JSON.stringify(line)),
+});
 
-function isAnalyzeInput(b: unknown): b is AnalyzeInput {
-  const x = b as AnalyzeInput;
-  return !!x && Array.isArray(x.pageImages) && x.pageImages.length > 0 && x.pageImages.length <= 12 && typeof x.now === 'string' && !!x.personal;
-}
-
-function isAnswerInput(b: unknown): b is AnswerInput {
-  const x = b as AnswerInput;
-  return !!x && typeof x.question === 'string' && x.question.length < 4000 && typeof x.now === 'string';
-}
-
-createServer(async (req, res) => {
-  if (req.method === 'OPTIONS') return send(res, 204, {});
-  if (req.method === 'GET' && req.url === '/health') return send(res, 200, { ok: true, model: MODEL });
-  if (req.method !== 'POST') return send(res, 404, { error: 'Bulunamadı' });
-
-  const auth = req.headers.authorization || '';
-  const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
-  if (TOKENS.length && !TOKENS.includes(token)) return send(res, 401, { error: 'Erişim belirteci geçersiz.', code: 'auth' });
-  if (rateLimited(token || req.socket.remoteAddress || 'anon')) {
-    return send(res, 429, { error: 'Çok fazla istek. Bir dakika sonra tekrar deneyin.', code: 'rate' });
-  }
-
-  let body: unknown;
-  try {
-    body = await readBody(req);
-  } catch {
-    return send(res, 400, { error: 'Geçersiz istek gövdesi.', code: 'other' });
-  }
-
-  try {
-    if (req.url === '/v1/analyze') {
-      if (!isAnalyzeInput(body)) return send(res, 400, { error: 'Eksik alanlar.', code: 'other' });
-      // Model sunucuda belirlenir; istemcinin gonderdigi deger yok sayilir.
-      return send(res, 200, await analyzeWithClaude(client, { ...body, model: MODEL }));
-    }
-    if (req.url === '/v1/answer') {
-      if (!isAnswerInput(body)) return send(res, 400, { error: 'Eksik alanlar.', code: 'other' });
-      return send(res, 200, await answerWithClaude(client, { ...body, model: MODEL, mcpServers: (body.mcpServers ?? []).slice(0, 5) }));
-    }
-    return send(res, 404, { error: 'Bulunamadı' });
-  } catch (err) {
-    const e = err instanceof AiError ? err : new AiError(String(err), 'other');
-    const status = e.code === 'auth' ? 502 : e.code === 'rate' ? 429 : e.code === 'refusal' ? 422 : 500;
-    return send(res, status, { error: e.message, code: e.code });
-  }
-}).listen(PORT, () => {
-  console.log(`Kalem Not sunucusu http://localhost:${PORT} adresinde (model: ${MODEL})`);
-  if (!TOKENS.length) console.log('UYARI: APP_TOKENS bos; sunucu herkese acik.');
+const server = createServer((req, res) => void handler(req, res));
+// Yavas istemci saldirilarina karsi zaman asimlari
+server.headersTimeout = 15_000;
+server.requestTimeout = 60_000;
+server.keepAliveTimeout = 5_000;
+const PORT = Number(env.PORT || 8787);
+server.listen(PORT, () => {
+  console.log(`Kalem sunucusu ${PORT} portunda (${accountMode ? 'hesap modu' : 'kisisel mod'}).`);
+  if (accountMode && !env.REVENUECAT_SECRET_KEY) console.log('UYARI: REVENUECAT_SECRET_KEY yok; sadece deneme suresi gecerli.');
 });

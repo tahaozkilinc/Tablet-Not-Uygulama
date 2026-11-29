@@ -47,6 +47,23 @@ export function buildResearchPrompt(i: ResearchPromptInput): string {
   return lines.join('\n');
 }
 
+/**
+ * MCP adresi guvenli mi? Erisim belirteci baglantiyla gittigi icin sifresiz
+ * (http) adres kabul edilmez; tek istisna gelistirme icin bu cihazin kendisi.
+ */
+export function isAllowedMcpUrl(raw: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(raw.trim());
+  } catch {
+    return false;
+  }
+  if (u.username || u.password) return false;
+  if (u.protocol === 'https:') return !!u.hostname;
+  if (u.protocol === 'http:') return ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
+  return false;
+}
+
 const PREFERRED_ARGS = ['query', 'question', 'prompt', 'q', 'input', 'text', 'message', 'search_query', 'topic', 'request', 'task', 'content'];
 
 function isType(s: JsonSchema | undefined, t: string): boolean {

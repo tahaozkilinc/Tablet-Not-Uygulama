@@ -12,6 +12,7 @@ import { InkCanvas, type InkTool } from '@/components/InkCanvas';
 import { SmartPanel } from '@/components/SmartPanel';
 import { font, PEN_COLORS, PEN_WIDTHS, useTheme } from '@/components/theme';
 import { Button, IconButton, Text } from '@/components/ui';
+import { featuresActive } from '@/lib/account';
 import { confirm, notify } from '@/lib/confirm';
 import { copyNote, emailNote, sharePdf } from '@/lib/export';
 import { flushNote, peekNote, updateNote, useNote } from '@/lib/notes';
@@ -55,7 +56,7 @@ export default function NoteScreen() {
   const scheduleRead = useCallback(() => {
     if (idleTimer.current) clearTimeout(idleTimer.current);
     const secs = settings.autoAnalyzeSeconds;
-    if (!secs || !aiReady) return;
+    if (!secs || !aiReady || !featuresActive()) return;
     // Maliyet ve hiz icin: sadece birkac yeni cizgi varsa (tek kelime, bir isaret)
     // biraz daha bekle ve toplu oku; bir satir ve fazlasi yazildiysa hemen oku.
     const n = peekNote(id);

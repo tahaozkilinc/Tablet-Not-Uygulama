@@ -9,7 +9,9 @@ import { Header } from '@/components/Header';
 import { Icon } from '@/components/Icon';
 import { font, useTheme } from '@/components/theme';
 import { Button, EmptyState, IconButton, Pill, Text } from '@/components/ui';
+import { useProfile } from '@/lib/account';
 import { calibrationProgress, useCalibration } from '@/lib/calibration';
+import { accountsEnabled } from '@/lib/config';
 import { confirm } from '@/lib/confirm';
 import { formatRelative } from '@/lib/dates';
 import { findCurrentMeeting } from '@/lib/meeting';
@@ -30,6 +32,15 @@ export default function NotesScreen() {
   const [fullFor, setFullFor] = useState<{ list: NoteMeta[] | null; notes: Note[] } | null>(null);
   const full = fullFor && fullFor.list === list ? fullFor.notes : null;
   const [aiReady, setAiReady] = useState(true);
+  const profile = useProfile();
+  // Deneme bitti ya da bitmek uzere: sade bir uyari (son 5 gun).
+  const planNotice = !accountsEnabled || !profile
+    ? null
+    : !profile.ent.active
+      ? { title: 'Ücretsiz deneme bitti', text: 'Notlarınız duruyor. Okuma ve araştırma için Kalem Pro ile devam edin.' }
+      : profile.ent.plan === 'trial' && profile.ent.daysLeft <= 5
+        ? { title: `Denemenin bitmesine ${profile.ent.daysLeft} gün`, text: 'Kesintisiz devam etmek için Kalem Pro planlarına göz atın.' }
+        : null;
   const [creating, setCreating] = useState(false);
 
   useEffect(() => {
@@ -81,7 +92,11 @@ export default function NotesScreen() {
         right={
           <>
             <IconButton name="calendar" label="Takvim" onPress={() => router.push('/calendar')} color={t.accent} />
-            <IconButton name="settings" label="Ayarlar" onPress={() => router.push('/settings')} color={t.accent} />
+            {accountsEnabled ? (
+              <IconButton name="person" label="Profil" onPress={() => router.push('/profile')} color={t.accent} />
+            ) : (
+              <IconButton name="settings" label="Ayarlar" onPress={() => router.push('/settings')} color={t.accent} />
+            )}
             <Button title="Yeni not" icon="pen" small onPress={newNote} loading={creating} style={{ marginLeft: 6 }} />
           </>
         }
@@ -98,8 +113,22 @@ export default function NotesScreen() {
         />
       </View>
 
-      {(progress < 1 || !aiReady) && (
+      {(progress < 1 || !aiReady || planNotice) && (
         <View style={styles.banners}>
+          {planNotice && (
+            <Pressable onPress={() => router.push('/paywall')} style={[styles.banner, { backgroundColor: t.surface }]}>
+              <View style={[styles.bannerIcon, { backgroundColor: t.accentSoft }]}>
+                <Icon name="sparkle" color={t.accent} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text variant="headline">{planNotice.title}</Text>
+                <Text variant="footnote" color={t.secondary}>
+                  {planNotice.text}
+                </Text>
+              </View>
+              <Icon name="chevronRight" color={t.tertiary} size={18} />
+            </Pressable>
+          )}
           {progress < 1 && (
             <Pressable onPress={() => router.push('/calibration')} style={[styles.banner, { backgroundColor: t.surface }]}>
               <View style={[styles.bannerIcon, { backgroundColor: t.accentSoft }]}>

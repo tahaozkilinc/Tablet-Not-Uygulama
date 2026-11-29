@@ -20,7 +20,7 @@ const MCP_BETA = 'mcp-client-2025-11-20';
 export class AiError extends Error {
   constructor(
     message: string,
-    public readonly code: 'auth' | 'rate' | 'refusal' | 'network' | 'bad_output' | 'other',
+    public readonly code: 'auth' | 'rate' | 'refusal' | 'network' | 'bad_output' | 'payment' | 'other',
   ) {
     super(message);
   }

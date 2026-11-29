@@ -22,7 +22,9 @@ async function post<T>(baseUrl: string, token: string, path: string, body: unkno
   const json = (await res.json().catch(() => null)) as { error?: string; code?: AiError['code'] } | T | null;
   if (!res.ok) {
     const e = json as { error?: string; code?: AiError['code'] } | null;
-    throw new AiError(e?.error || `Sunucu hatası (${res.status})`, e?.code || (res.status === 401 ? 'auth' : 'other'));
+    // 402: deneme bitti / abonelik yok -> uygulama abonelik ekranini gosterir.
+    const code: AiError['code'] = res.status === 402 ? 'payment' : res.status === 401 ? 'auth' : res.status === 429 ? 'rate' : 'other';
+    throw new AiError(e?.error || `Sunucu hatası (${res.status})`, code);
   }
   return json as T;
 }

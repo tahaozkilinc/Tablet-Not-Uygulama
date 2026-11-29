@@ -30,7 +30,10 @@ yarn-error.*
 .DS_Store
 *.pem
 
-# local env files
+# local env files (gizli anahtarlar asla gonderilmez)
+.env
+.env.*
+!.env.example
 .env*.local
 
 # typescript
@@ -42,3 +45,4 @@ example
 /ios
 /android
 public/canvaskit.wasm
+dist-account/

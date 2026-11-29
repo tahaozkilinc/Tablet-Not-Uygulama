@@ -19,6 +19,9 @@ import { isActionable, isAnswerable, mergeGlossary, mergeInsights } from '@/lib/
 import { flushNote, getNote, updateNote } from '@/lib/notes';
 import { addToSystem, cancelReminder, scheduleReminder } from '@/lib/reminders';
 import { renderCalibrationSheet, renderNoteImages } from '@/lib/render';
+import { featuresActive } from '@/lib/account';
+import { accessToken } from '@/lib/auth';
+import { accountsEnabled, config } from '@/lib/config';
 import { getApiKey, getMcpToken, getSettings, type McpServer, updateSettings } from '@/lib/settings';
 import { diffWords } from '@/lib/textdiff';
 import type { Insight, Note } from '@/lib/types';
@@ -27,14 +30,14 @@ import { AiError, analyzeWithClaude, answerWithClaude, makeClaudeClient } from '
 import { analyzeWithOpenAi, answerWithOpenAi, makeOpenAiClient } from './openai';
 import { McpClient, McpError, type McpToolInfo } from './mcpClient';
 import { analyzeRemote, answerRemote } from './remote';
-import { buildArguments, buildResearchPrompt, extractAnswer, pickDefaultTool } from './research';
+import { buildArguments, buildResearchPrompt, extractAnswer, isAllowedMcpUrl, pickDefaultTool } from './research';
 import type { AnalysisResult, AnalyzeInput, AnswerInput, AnswerResult, PersonalContext } from './schema';
 
 export { AiError };
 
 // ---------------------------------------------------------------- durum
 
-export type ReadState = { state: 'idle' } | { state: 'reading' } | { state: 'error'; message: string };
+export type ReadState = { state: 'idle' } | { state: 'reading' } | { state: 'error'; message: string; code?: AiError['code'] };
 const readStates = new Map<string, ReadState>();
 const stateListeners = new Set<() => void>();
 const IDLE: ReadState = { state: 'idle' };
@@ -57,12 +60,21 @@ export function useReadState(noteId: string): ReadState {
 // ---------------------------------------------------------------- saglayici
 
 export async function isConfigured(): Promise<boolean> {
+  if (accountsEnabled) return true;
   const s = getSettings();
   if (s.provider === 'server') return !!s.serverUrl;
   return !!(await getApiKey(s.provider));
 }
 
+/** Hesap modunda tum yapay zeka istekleri, oturum belireciyle Kalem sunucusuna gider. */
+async function accountToken(): Promise<string> {
+  const t = await accessToken();
+  if (!t) throw new AiError('Oturum bulunamadı. Lütfen yeniden giriş yapın.', 'auth');
+  return t;
+}
+
 async function callAnalyze(input: Omit<AnalyzeInput, 'model'>): Promise<AnalysisResult> {
+  if (accountsEnabled) return analyzeRemote(config.apiUrl, await accountToken(), { ...input, model: '' });
   const s = getSettings();
   if (s.provider === 'server') {
     if (!s.serverUrl) throw new AiError('Sunucu adresi girilmemiş (Ayarlar).', 'auth');
@@ -87,6 +99,7 @@ async function callAnswer(input: Omit<AnswerInput, 'model' | 'mcpServers'>): Pro
         token: m.hasToken ? await getMcpToken(m.id) : undefined,
       })),
   );
+  if (accountsEnabled) return answerRemote(config.apiUrl, await accountToken(), { ...input, model: '', mcpServers });
   if (s.provider === 'server') {
     if (!s.serverUrl) throw new AiError('Sunucu adresi girilmemiş (Ayarlar).', 'auth');
     return answerRemote(s.serverUrl, await getApiKey('server'), { ...input, model: s.claudeModel, mcpServers });
@@ -173,6 +186,7 @@ export function researcherLabel(): string {
 export async function refreshMcpTools(serverId: string): Promise<McpToolInfo[]> {
   const server = getSettings().mcpServers.find((m) => m.id === serverId);
   if (!server) throw new McpError('Sunucu bulunamadı.', 'protocol');
+  if (!isAllowedMcpUrl(server.url)) throw new McpError('MCP adresi https ile başlamalı.', 'protocol');
   mcpClients.delete(serverId);
   const client = await clientFor(server);
   await client.initialize();
@@ -197,6 +211,9 @@ interface ResearchRequest {
 
 /** Soruyu secili MCP aracina (kullanicinin yapay zekasina) gonderir. */
 async function researchViaMcp(req: ResearchRequest): Promise<AnswerResult> {
+  if (!featuresActive()) {
+    throw new AiError('Deneme süreniz bitti. Devam etmek için Kalem Pro aboneliği gerekiyor.', 'payment');
+  }
   const s = getSettings();
   const server = researchServer();
   if (!server) {
@@ -204,6 +221,9 @@ async function researchViaMcp(req: ResearchRequest): Promise<AnswerResult> {
   }
   if (!s.research.tool) {
     throw new AiError(`"${server.name}" için araç seçilmedi. Ayarlar > Araştırma > Araçları getir.`, 'auth');
+  }
+  if (!isAllowedMcpUrl(server.url)) {
+    throw new AiError('MCP adresi güvenli değil (https olmalı). Ayarlar > Araştırma bölümünden düzeltin.', 'auth');
   }
   const tool = server.tools?.find((t) => t.name === s.research.tool);
   const prompt = buildResearchPrompt({
@@ -302,7 +322,7 @@ async function readOnce(noteId: string) {
     setReadState(noteId, IDLE);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    setReadState(noteId, { state: 'error', message });
+    setReadState(noteId, { state: 'error', message, code: err instanceof AiError ? err.code : undefined });
   }
 }
 
@@ -342,7 +362,7 @@ async function applyAnalysis(noteId: string, result: AnalysisResult, strokesUnti
   for (const ins of [...merged.added, ...merged.rescheduled]) {
     if (isActionable(ins) && ins.due) await setupReminder(fresh, ins.id);
   }
-  if (settings.autoAnswer && (await isResearchConfigured())) {
+  if (settings.autoAnswer && featuresActive() && (await isResearchConfigured())) {
     for (const ins of merged.added) {
       if (isAnswerable(ins)) void answerInsight(noteId, ins.id);
     }

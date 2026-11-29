@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { refreshMcpTools, testResearch } from '@/ai';
-import { detectArgName } from '@/ai/research';
+import { detectArgName, isAllowedMcpUrl } from '@/ai/research';
 import { uid } from '@/lib/ink';
 import { type McpServer, setMcpToken, updateSettings, useSettings } from '@/lib/settings';
 
@@ -196,7 +196,7 @@ function AddMcpServer({ onAdded }: { onAdded: (m: McpServer) => void | Promise<v
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
   const [token, setToken] = useState('');
-  const valid = !!name.trim() && /^https?:\/\/\S+$/.test(url.trim());
+  const valid = !!name.trim() && isAllowedMcpUrl(url);
 
   const add = async () => {
     if (!valid) return;

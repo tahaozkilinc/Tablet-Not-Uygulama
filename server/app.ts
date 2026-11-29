@@ -1,0 +1,326 @@
+/**
+ * Kalem sunucusunun istek isleyicisi. Bagimliliklar (yapay zeka, veritabani,
+ * RevenueCat, kimlik dogrulama) disaridan verilir; bu sayede tum guvenlik
+ * davranislari ag baglantisi olmadan test edilebilir (tests/server.test.ts).
+ *
+ * Guvenlik ozeti:
+ * - Her istekte kimlik dogrulama (Supabase JWT ya da kisisel modda sabit belirtec)
+ * - Ucretli ozellikler icin sunucu tarafinda yetki kontrolu (deneme / abonelik) -> 402
+ * - Siki girdi dogrulama (zod), govde boyutu ve icerik turu kontrolu
+ * - Kullanici ve IP basina hiz siniri, gunluk kullanim tavanlari
+ * - Guvenlik basliklari, CORS izin listesi, ic hata ayrintilarini sizdirmama
+ * - Webhook icin sabit sureli gizli anahtar kontrolu; abonelik bilgisi
+ *   istemciden degil RevenueCat'ten dogrulanarak alinir
+ */
+import { createHash, randomBytes } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+
+import { AiError } from '../src/ai/claude';
+import type { AnalysisResult, AnalyzeInput, AnswerInput, AnswerResult } from '../src/ai/schema';
+import { AuthError, type AuthUser, isUuid, safeEqual, type TokenVerifier } from './auth';
+import { computeEntitlement, type Entitlement, type ProfileBilling, type ProStatus, proStatusFrom, type RcSubscriber, userIdsFromEvent } from './billing';
+import { AnalyzeSchema, AnswerSchema, WebhookSchema } from './validate';
+
+export interface ServerConfig {
+  model: string;
+  corsOrigins: string[];
+  maxBodyBytes: number;
+  perMinute: number;
+  analyzePerDay: number;
+  answerPerDay: number;
+  ipPerMinute: number;
+  /** RevenueCat panelinde webhook icin tanimlanan Authorization degeri. */
+  webhookAuth?: string;
+  allowSandbox: boolean;
+  entitlementId: string;
+  /** Kisisel modda (sabit belirtec) false: deneme/abonelik kontrolu yapilmaz. */
+  requireEntitlement: boolean;
+  trustProxy: boolean;
+}
+
+export interface Deps {
+  config: ServerConfig;
+  verify: TokenVerifier;
+  ai: {
+    analyze(input: AnalyzeInput): Promise<AnalysisResult>;
+    answer(input: AnswerInput): Promise<AnswerResult>;
+  };
+  profiles?: {
+    get(uid: string): Promise<ProfileBilling | null>;
+    setPro(uid: string, s: ProStatus): Promise<void>;
+  };
+  revenuecat?: { subscriber(uid: string): Promise<RcSubscriber> };
+  admin?: { deleteUser(uid: string): Promise<void> };
+  now?: () => number;
+  log?: (line: Record<string, unknown>) => void;
+}
+
+class HttpError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+    public code = 'error',
+  ) {
+    super(message);
+  }
+}
+
+/** Basit kayan pencere hiz sinirlayici (bellek ici). */
+class Limiter {
+  private hits = new Map<string, number[]>();
+  hit(key: string, limit: number, windowMs: number, now: number): boolean {
+    const list = (this.hits.get(key) ?? []).filter((t) => now - t < windowMs);
+    if (list.length >= limit) {
+      this.hits.set(key, list);
+      return false;
+    }
+    list.push(now);
+    this.hits.set(key, list);
+    if (this.hits.size > 50_000) {
+      for (const [k, v] of this.hits) if (!v.length || now - v[v.length - 1] > windowMs) this.hits.delete(k);
+    }
+    return true;
+  }
+}
+
+const SECURITY_HEADERS: Record<string, string> = {
+  'Content-Type': 'application/json; charset=utf-8',
+  'X-Content-Type-Options': 'nosniff',
+  'Cache-Control': 'no-store',
+  'Referrer-Policy': 'no-referrer',
+  'X-Frame-Options': 'DENY',
+  'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+  'Strict-Transport-Security': 'max-age=63072000; includeSubDomains',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+};
+
+export function createHandler(deps: Deps) {
+  const cfg = deps.config;
+  const now = deps.now ?? (() => Date.now());
+  const log = deps.log ?? (() => {});
+  const limiter = new Limiter();
+  const entCache = new Map<string, { ent: Entitlement; at: number }>();
+
+  function send(res: ServerResponse, status: number, body: unknown, extra: Record<string, string> = {}) {
+    if (res.headersSent) return;
+    res.writeHead(status, { ...SECURITY_HEADERS, ...extra });
+    res.end(status === 204 ? undefined : JSON.stringify(body));
+  }
+
+  function corsHeaders(req: IncomingMessage): Record<string, string> {
+    const origin = req.headers.origin;
+    if (!origin || !cfg.corsOrigins.includes(origin)) return {};
+    return {
+      'Access-Control-Allow-Origin': origin,
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+      'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+      'Access-Control-Max-Age': '600',
+      Vary: 'Origin',
+    };
+  }
+
+  function clientIp(req: IncomingMessage): string {
+    if (cfg.trustProxy) {
+      const xff = req.headers['x-forwarded-for'];
+      const first = (Array.isArray(xff) ? xff[0] : xff)?.split(',')[0]?.trim();
+      if (first) return first;
+    }
+    return req.socket.remoteAddress ?? 'unknown';
+  }
+
+  async function readJson(req: IncomingMessage, max: number): Promise<unknown> {
+    const ctype = (req.headers['content-type'] ?? '').toLowerCase();
+    if (!ctype.startsWith('application/json')) throw new HttpError(415, 'İçerik türü application/json olmalı.', 'content_type');
+    const declared = Number(req.headers['content-length'] ?? '0');
+    if (declared > max) throw new HttpError(413, 'İstek çok büyük.', 'too_large');
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const c of req) {
+      size += (c as Buffer).length;
+      if (size > max) throw new HttpError(413, 'İstek çok büyük.', 'too_large');
+      chunks.push(c as Buffer);
+    }
+    try {
+      return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    } catch {
+      throw new HttpError(400, 'Geçersiz JSON.', 'bad_json');
+    }
+  }
+
+  async function authenticate(req: IncomingMessage): Promise<AuthUser> {
+    const h = req.headers.authorization ?? '';
+    const m = /^Bearer ([^\s]+)$/.exec(h);
+    if (!m) throw new HttpError(401, 'Oturum gerekli.', 'auth');
+    try {
+      return await deps.verify(m[1]);
+    } catch (e) {
+      if (e instanceof AuthError) throw new HttpError(401, 'Oturum geçersiz ya da süresi dolmuş.', 'auth');
+      throw e;
+    }
+  }
+
+  async function entitlementOf(uid: string, fresh = false): Promise<Entitlement> {
+    if (!cfg.requireEntitlement || !deps.profiles) {
+      return { active: true, plan: 'pro', trialEndsAt: null, proExpiresAt: null, daysLeft: 0 };
+    }
+    const c = entCache.get(uid);
+    if (!fresh && c && now() - c.at < 60_000) return c.ent;
+    const ent = computeEntitlement(await deps.profiles.get(uid), now());
+    entCache.set(uid, { ent, at: now() });
+    return ent;
+  }
+
+  async function refreshPro(uid: string) {
+    if (!deps.revenuecat || !deps.profiles) throw new HttpError(503, 'Abonelik sistemi yapılandırılmamış.', 'billing_off');
+    const sub = await deps.revenuecat.subscriber(uid);
+    await deps.profiles.setPro(uid, proStatusFrom(sub, cfg.entitlementId, cfg.allowSandbox));
+    entCache.delete(uid);
+  }
+
+  function rate(user: AuthUser, kind: 'analyze' | 'answer' | 'other') {
+    const t = now();
+    if (!limiter.hit(`m:${user.id}`, cfg.perMinute, 60_000, t)) throw new HttpError(429, 'Çok fazla istek. Biraz sonra tekrar deneyin.', 'rate');
+    if (kind === 'analyze' && !limiter.hit(`d:a:${user.id}`, cfg.analyzePerDay, 86_400_000, t)) {
+      throw new HttpError(429, 'Günlük okuma sınırına ulaşıldı.', 'daily_limit');
+    }
+    if (kind === 'answer' && !limiter.hit(`d:q:${user.id}`, cfg.answerPerDay, 86_400_000, t)) {
+      throw new HttpError(429, 'Günlük soru sınırına ulaşıldı.', 'daily_limit');
+    }
+  }
+
+  async function requireActive(user: AuthUser) {
+    const ent = await entitlementOf(user.id);
+    if (!ent.active) throw new HttpError(402, 'Deneme süreniz bitti. Devam etmek için Kalem Pro aboneliği gerekiyor.', 'payment_required');
+  }
+
+  function mapAiError(e: AiError): HttpError {
+    switch (e.code) {
+      case 'refusal':
+        return new HttpError(422, e.message, 'refusal');
+      case 'bad_output':
+        return new HttpError(502, e.message, 'bad_output');
+      case 'rate':
+        return new HttpError(503, 'Yapay zeka hizmeti şu an yoğun. Biraz sonra tekrar deneyin.', 'upstream_rate');
+      default:
+        return new HttpError(502, 'Yapay zeka hizmetine şu an ulaşılamıyor.', 'upstream');
+    }
+  }
+
+  async function route(req: IncomingMessage, res: ServerResponse, cors: Record<string, string>): Promise<{ status: number; uid?: string }> {
+    const url = new URL(req.url ?? '/', 'http://kalem.local');
+    const path = url.pathname;
+    const method = req.method ?? 'GET';
+
+    if (method === 'OPTIONS') {
+      send(res, 204, null, cors);
+      return { status: 204 };
+    }
+    if (path === '/health') {
+      if (method !== 'GET') throw new HttpError(405, 'İzin verilmeyen yöntem.', 'method');
+      send(res, 200, { ok: true }, cors);
+      return { status: 200 };
+    }
+
+    if (path === '/v1/webhooks/revenuecat') {
+      if (method !== 'POST') throw new HttpError(405, 'İzin verilmeyen yöntem.', 'method');
+      if (!limiter.hit(`ip:${clientIp(req)}`, cfg.ipPerMinute, 60_000, now())) throw new HttpError(429, 'Çok fazla istek.', 'rate');
+      const auth = req.headers.authorization ?? '';
+      if (!cfg.webhookAuth || !safeEqual(auth, cfg.webhookAuth)) throw new HttpError(401, 'Yetkisiz.', 'auth');
+      const parsed = WebhookSchema.safeParse(await readJson(req, 256 * 1024));
+      if (!parsed.success) throw new HttpError(400, 'Geçersiz olay.', 'bad_request');
+      const ev = parsed.data.event as Record<string, unknown> & { environment?: string };
+      if (ev.environment === 'SANDBOX' && !cfg.allowSandbox) {
+        send(res, 200, { ok: true, ignored: 'sandbox' });
+        return { status: 200 };
+      }
+      const ids = userIdsFromEvent(ev, isUuid);
+      // Olay icerigine guvenilmez: her kullanici icin durum RevenueCat'ten yeniden sorulur.
+      for (const id of ids) await refreshPro(id);
+      send(res, 200, { ok: true, users: ids.length });
+      return { status: 200 };
+    }
+
+    const knownGet = path === '/v1/me';
+    const knownPost = ['/v1/analyze', '/v1/answer', '/v1/subscription/refresh'].includes(path);
+    const knownDelete = path === '/v1/account';
+    if (!knownGet && !knownPost && !knownDelete) throw new HttpError(404, 'Bulunamadı.', 'not_found');
+    if ((knownGet && method !== 'GET') || (knownPost && method !== 'POST') || (knownDelete && method !== 'DELETE')) {
+      throw new HttpError(405, 'İzin verilmeyen yöntem.', 'method');
+    }
+
+    const user = await authenticate(req);
+
+    if (path === '/v1/me') {
+      rate(user, 'other');
+      send(res, 200, await entitlementOf(user.id), cors);
+      return { status: 200, uid: user.id };
+    }
+    if (path === '/v1/subscription/refresh') {
+      rate(user, 'other');
+      await refreshPro(user.id);
+      send(res, 200, await entitlementOf(user.id, true), cors);
+      return { status: 200, uid: user.id };
+    }
+    if (path === '/v1/account') {
+      rate(user, 'other');
+      if (!deps.admin) throw new HttpError(503, 'Hesap silme yapılandırılmamış.', 'admin_off');
+      // Yalnizca belirtecin sahibi olan hesap silinir; govdeden kimlik alinmaz.
+      await deps.admin.deleteUser(user.id);
+      entCache.delete(user.id);
+      send(res, 200, { ok: true }, cors);
+      return { status: 200, uid: user.id };
+    }
+    if (path === '/v1/analyze') {
+      rate(user, 'analyze');
+      await requireActive(user);
+      const parsed = AnalyzeSchema.safeParse(await readJson(req, cfg.maxBodyBytes));
+      if (!parsed.success) throw new HttpError(400, 'Eksik ya da geçersiz alanlar.', 'bad_request');
+      const out = await deps.ai.analyze({ ...parsed.data, model: cfg.model });
+      send(res, 200, out, cors);
+      return { status: 200, uid: user.id };
+    }
+    // /v1/answer
+    rate(user, 'answer');
+    await requireActive(user);
+    const parsed = AnswerSchema.safeParse(await readJson(req, 256 * 1024));
+    if (!parsed.success) throw new HttpError(400, 'Eksik ya da geçersiz alanlar.', 'bad_request');
+    const out = await deps.ai.answer({ ...parsed.data, model: cfg.model });
+    send(res, 200, out, cors);
+    return { status: 200, uid: user.id };
+  }
+
+  return async function handler(req: IncomingMessage, res: ServerResponse) {
+    const started = now();
+    const reqId = randomBytes(6).toString('hex');
+    res.setHeader('X-Request-Id', reqId);
+    const cors = corsHeaders(req);
+    let status = 500;
+    let uid: string | undefined;
+    try {
+      const r = await route(req, res, cors);
+      status = r.status;
+      uid = r.uid;
+    } catch (e) {
+      let err: HttpError;
+      if (e instanceof HttpError) err = e;
+      else if (e instanceof AiError) err = mapAiError(e);
+      else err = new HttpError(500, `Sunucu hatası (kayıt: ${reqId}).`, 'internal');
+      status = err.status;
+      if (status === 500) log({ level: 'error', reqId, error: e instanceof Error ? e.name : 'unknown' });
+      // Okunmamis govdeyi bosalt ki baglanti duzgun kapansin.
+      req.resume();
+      send(res, err.status, { error: err.message, code: err.code }, cors);
+    } finally {
+      log({
+        t: new Date(started).toISOString(),
+        reqId,
+        method: req.method,
+        path: (req.url ?? '').split('?')[0],
+        status,
+        ms: now() - started,
+        // Kullanici kimligi kayda acik yazilmaz.
+        user: uid ? createHash('sha256').update(uid).digest('hex').slice(0, 10) : null,
+      });
+    }
+  };
+}

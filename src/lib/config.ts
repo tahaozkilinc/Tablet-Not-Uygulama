@@ -1,0 +1,25 @@
+/**
+ * Derleme zamani yapilandirmasi (EXPO_PUBLIC_* degiskenleri derlemeye gomulur).
+ * Burada SADECE herkese acik degerler bulunur: Supabase "anon/publishable"
+ * anahtari ve RevenueCat "public SDK" anahtarlari tasarim geregi gizli degildir;
+ * asil yetki sunucuda ve veritabani kurallarinda (RLS) denetlenir.
+ * Gizli anahtarlar (Claude, Supabase service_role, RevenueCat secret) asla buraya konmaz.
+ *
+ * Hesap degiskenleri bos ise uygulama hesapsiz (kisisel / deneme) modda calisir.
+ */
+export const config = {
+  supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL ?? '',
+  supabaseAnonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '',
+  /** Kalem sunucusu (server/) adresi */
+  apiUrl: process.env.EXPO_PUBLIC_API_URL ?? '',
+  revenueCatIosKey: process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY ?? '',
+  revenueCatAndroidKey: process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY ?? '',
+  /** Kullanicinin kendi API anahtarini girmesine izin ver (yalnizca gelistirme / kisisel kullanim). */
+  allowByok: process.env.EXPO_PUBLIC_ALLOW_BYOK === '1',
+  privacyUrl: process.env.EXPO_PUBLIC_PRIVACY_URL ?? '',
+  termsUrl: process.env.EXPO_PUBLIC_TERMS_URL ?? '',
+  supportEmail: process.env.EXPO_PUBLIC_SUPPORT_EMAIL ?? '',
+};
+
+/** Giris, profil ve ucretli uyelik acik mi? */
+export const accountsEnabled = !!(config.supabaseUrl && config.supabaseAnonKey && config.apiUrl);

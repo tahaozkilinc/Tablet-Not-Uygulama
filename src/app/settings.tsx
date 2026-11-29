@@ -11,6 +11,7 @@ import { ResearchSettings } from '@/components/ResearchSettings';
 import { font, useTheme } from '@/components/theme';
 import { Button, Field, IconButton, Row, Section, Segmented, Text } from '@/components/ui';
 import { calibrationProgress, removeCorrection, useCalibration } from '@/lib/calibration';
+import { accountsEnabled, config } from '@/lib/config';
 import { getApiKey, type ProviderId, setApiKey, updateSettings, useSettings } from '@/lib/settings';
 
 export default function SettingsScreen() {
@@ -60,6 +61,8 @@ export default function SettingsScreen() {
       <ScrollView
         contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40, maxWidth: 760, width: '100%', alignSelf: 'center' }}
         keyboardShouldPersistTaps="handled">
+        {(!accountsEnabled || config.allowByok) && (
+          <>
         <Section
           title="Yapay zeka (notu okuyan)"
           footer={
@@ -111,6 +114,8 @@ export default function SettingsScreen() {
             )}
           </View>
         </Section>
+          </>
+        )}
 
         <ResearchSettings />
 

@@ -7,8 +7,13 @@ import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { LoginScreen } from '@/components/LoginScreen';
 import { useTheme } from '@/components/theme';
+import { loadProfile } from '@/lib/account';
+import { useSession } from '@/lib/auth';
 import { loadCalibration } from '@/lib/calibration';
+import { accountsEnabled } from '@/lib/config';
+import { initPurchases } from '@/lib/purchases';
 import { initNotifications } from '@/lib/reminders';
 import { loadSettings } from '@/lib/settings';
 import { loadSkia } from '@/lib/skiaReady';
@@ -19,6 +24,15 @@ initNotifications();
 export default function RootLayout() {
   const t = useTheme();
   const [ready, setReady] = useState(false);
+  const { session, ready: authReady } = useSession();
+  const userId = session?.user.id ?? null;
+
+  // Giris yapilinca profili (deneme / abonelik) ve odeme sistemini hazirla.
+  useEffect(() => {
+    if (!userId) return;
+    void loadProfile().catch(() => {});
+    void initPurchases(userId).catch(() => {});
+  }, [userId]);
 
   useEffect(() => {
     void Promise.all([loadSettings(), loadCalibration(), loadSkia()]).finally(() => {
@@ -37,12 +51,15 @@ export default function RootLayout() {
     return () => sub.remove();
   }, []);
 
-  if (!ready) return null;
+  if (!ready || (accountsEnabled && !authReady)) return null;
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.background }}>
       <SafeAreaProvider>
         <StatusBar style="auto" />
+        {accountsEnabled && !session ? (
+          <LoginScreen />
+        ) : (
         <Stack
           screenOptions={{
             headerShown: false,
@@ -54,7 +71,10 @@ export default function RootLayout() {
           <Stack.Screen name="calibration" options={{ presentation: 'fullScreenModal' }} />
           <Stack.Screen name="calendar" />
           <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="profile" />
+          <Stack.Screen name="paywall" options={{ presentation: 'modal' }} />
         </Stack>
+        )}
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

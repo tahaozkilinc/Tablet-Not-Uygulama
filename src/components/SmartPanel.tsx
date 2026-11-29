@@ -151,6 +151,15 @@ function StatusLine({ readState, note, hasNewInk, aiReady }: { readState: ReadSt
     );
   }
   if (readState.state === 'error') {
+    if (readState.code === 'payment') {
+      return (
+        <Pressable onPress={() => router.push('/paywall')}>
+          <Text variant="footnote" color={t.accent} numberOfLines={3}>
+            {readState.message} Kalem Pro planlarını görün.
+          </Text>
+        </Pressable>
+      );
+    }
     return (
       <Text variant="footnote" color={t.danger} numberOfLines={3}>
         {readState.message}
