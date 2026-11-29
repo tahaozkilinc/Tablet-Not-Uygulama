@@ -1,0 +1,76 @@
+# Android APK'sini GitHub'in bulut makinelerinde derler ve
+# "kalem-android" surumune (Releases) yukler. Telefondan ya da tabletten
+# o sayfadaki Kalem.apk dosyasi indirilip kurulur.
+#
+# Not: APK, Expo'nun hazir hata ayiklama anahtariyla imzalanir; kisisel
+# kullanim ve deneme icindir. Google Play'e koymak icin kendi imza
+# anahtarinizla derleme gerekir (rehberin 9. bolumu).
+name: Android APK
+
+# Simdilik yalnizca elle baslatilir (GitHub > Actions > Android APK > Run workflow).
+# Kullanici onaylarsa her guncellemede otomatik derleme icin "push" tetikleyicisi eklenecek.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Bagimliliklar
+        run: npm ci
+
+      - name: Android projesini olustur
+        run: npx expo prebuild --platform android --no-install
+        env:
+          CI: 1
+
+      - name: APK derle
+        working-directory: android
+        # Son 8-10 yilin telefon ve tabletleri arm64; derleme suresi ve dosya boyutu icin yalnizca bu mimari.
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
+
+      - name: Dosyayi adlandir
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk Kalem.apk
+          ls -lh Kalem.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kalem-apk
+          path: Kalem.apk
+
+      - name: Indirme sayfasina yukle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=kalem-android
+          NOTES="Kalem uygulamasinin Android surumu (deneme). Telefondan ya da tabletten Kalem.apk dosyasini indirip kurun.
+          Derleme: ${GITHUB_SHA::7} (${GITHUB_REF_NAME}), $(date -u '+%Y-%m-%d %H:%M') UTC"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes "$NOTES"
+          else
+            gh release create "$TAG" --prerelease --title "Kalem - Android (deneme)" --notes "$NOTES" --target "$GITHUB_SHA"
+          fi
+          gh release upload "$TAG" Kalem.apk --clobber
