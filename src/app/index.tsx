@@ -1,0 +1,210 @@
+/** Notlar: tum notlar ayri ayri kartlar halinde. */
+import { router } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { isConfigured } from '@/ai';
+import { Header } from '@/components/Header';
+import { Icon } from '@/components/Icon';
+import { font, useTheme } from '@/components/theme';
+import { Button, EmptyState, IconButton, Pill, Text } from '@/components/ui';
+import { calibrationProgress, useCalibration } from '@/lib/calibration';
+import { confirm } from '@/lib/confirm';
+import { formatRelative } from '@/lib/dates';
+import { findCurrentMeeting } from '@/lib/meeting';
+import { createNote, deleteNote, loadAllNotes, useNoteList } from '@/lib/notes';
+import { useSettings } from '@/lib/settings';
+import type { Note, NoteMeta } from '@/lib/types';
+
+export default function NotesScreen() {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const list = useNoteList();
+  const settings = useSettings();
+  const calibration = useCalibration();
+  const progress = calibrationProgress(calibration);
+  const [query, setQuery] = useState('');
+  const [full, setFull] = useState<Note[] | null>(null);
+  const [aiReady, setAiReady] = useState(true);
+  const [creating, setCreating] = useState(false);
+
+  useEffect(() => {
+    void isConfigured().then(setAiReady);
+  }, [settings]);
+
+  // Arama yapilirken notlarin tam metnini de tara.
+  useEffect(() => {
+    if (query && !full) void loadAllNotes().then(setFull);
+  }, [query, full]);
+  useEffect(() => setFull(null), [list]);
+
+  const filtered = useMemo(() => {
+    if (!list) return [];
+    const q = query.trim().toLocaleLowerCase('tr');
+    if (!q) return list;
+    const byId = new Map(full?.map((n) => [n.id, n]) ?? []);
+    return list.filter((m) => {
+      const n = byId.get(m.id);
+      const hay = [m.title, m.preview, n?.analysis?.text ?? '', ...(n?.insights.map((i) => i.text + ' ' + (i.answer ?? '')) ?? [])]
+        .join(' ')
+        .toLocaleLowerCase('tr');
+      return hay.includes(q);
+    });
+  }, [list, query, full]);
+
+  const columns = width >= 1100 ? 4 : width >= 760 ? 3 : width >= 520 ? 2 : 1;
+  const cardWidth = (width - 24 - 12 * (columns - 1)) / columns;
+
+  const newNote = async () => {
+    if (creating) return;
+    setCreating(true);
+    try {
+      const meeting = settings.meetingAutofill ? await findCurrentMeeting() : null;
+      const note = await createNote(meeting);
+      router.push({ pathname: '/note/[id]', params: { id: note.id } });
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const remove = async (m: NoteMeta) => {
+    if (await confirm('Not silinsin mi?', `"${m.title}" kalıcı olarak silinecek.`)) await deleteNote(m.id);
+  };
+
+  return (
+    <View style={{ flex: 1, backgroundColor: t.background }}>
+      <Header
+        title="Notlar"
+        right={
+          <>
+            <IconButton name="list" label="Görevler" onPress={() => router.push('/tasks')} color={t.accent} />
+            <IconButton name="settings" label="Ayarlar" onPress={() => router.push('/settings')} color={t.accent} />
+            <Button title="Yeni not" icon="pen" small onPress={newNote} loading={creating} style={{ marginLeft: 6 }} />
+          </>
+        }
+      />
+      <View style={[styles.search, { backgroundColor: t.fill }]}>
+        <Icon name="search" size={18} color={t.secondary} />
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Notlarda ara"
+          placeholderTextColor={t.secondary}
+          style={[styles.searchInput, { color: t.label, fontFamily: font }]}
+          clearButtonMode="while-editing"
+        />
+      </View>
+
+      {(progress < 1 || !aiReady) && (
+        <View style={styles.banners}>
+          {progress < 1 && (
+            <Pressable onPress={() => router.push('/calibration')} style={[styles.banner, { backgroundColor: t.surface }]}>
+              <View style={[styles.bannerIcon, { backgroundColor: t.accentSoft }]}>
+                <Icon name="pen" color={t.accent} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text variant="headline">El yazınızı tanıtın</Text>
+                <Text variant="footnote" color={t.secondary}>
+                  {progress === 0
+                    ? 'Alfabeyi bir kez kendi elinizle yazın; Kalem notlarınızı çok daha doğru okusun. Yaklaşık 5 dakika.'
+                    : `Yüzde ${Math.round(progress * 100)} tamamlandı. Kaldığınız yerden devam edin.`}
+                </Text>
+              </View>
+              <Icon name="chevronRight" color={t.tertiary} size={18} />
+            </Pressable>
+          )}
+          {!aiReady && (
+            <Pressable onPress={() => router.push('/settings')} style={[styles.banner, { backgroundColor: t.surface }]}>
+              <View style={[styles.bannerIcon, { backgroundColor: 'rgba(255,149,0,0.14)' }]}>
+                <Icon name="sparkle" color={t.warning} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text variant="headline">Yapay zekayı bağlayın</Text>
+                <Text variant="footnote" color={t.secondary}>
+                  Notları okumak, soruları cevaplamak ve görevleri çıkarmak için Claude ya da ChatGPT bağlantısı gerekir.
+                </Text>
+              </View>
+              <Icon name="chevronRight" color={t.tertiary} size={18} />
+            </Pressable>
+          )}
+        </View>
+      )}
+
+      {list && list.length === 0 ? (
+        <EmptyState
+          icon="doc"
+          title="Henüz not yok"
+          message="Toplantıya girdiğinizde yeni bir not açın ve kaleminizle yazın. Sorularınızı ? ile bitirin; Kalem cevabını bulup yanına yazsın."
+          action={<Button title="İlk notu aç" icon="pen" onPress={newNote} loading={creating} />}
+        />
+      ) : (
+        <FlatList
+          key={columns}
+          data={filtered}
+          numColumns={columns}
+          keyExtractor={(m) => m.id}
+          contentContainerStyle={{ padding: 12, paddingBottom: insets.bottom + 24 }}
+          columnWrapperStyle={columns > 1 ? { gap: 12 } : undefined}
+          ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
+          ListEmptyComponent={
+            query ? (
+              <Text variant="callout" color={t.secondary} style={{ textAlign: 'center', marginTop: 40 }}>
+                "{query}" için sonuç yok
+              </Text>
+            ) : undefined
+          }
+          renderItem={({ item }) => (
+            <View style={{ width: cardWidth }}>
+              <NoteCard meta={item} onPress={() => router.push({ pathname: '/note/[id]', params: { id: item.id } })} onLongPress={() => remove(item)} />
+            </View>
+          )}
+        />
+      )}
+    </View>
+  );
+}
+
+function NoteCard({ meta, onPress, onLongPress }: { meta: NoteMeta; onPress: () => void; onLongPress: () => void }) {
+  const t = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      onLongPress={onLongPress}
+      style={({ pressed }) => [styles.card, { backgroundColor: t.surface, opacity: pressed ? 0.75 : 1 }]}>
+      <Text variant="headline" numberOfLines={1}>
+        {meta.title}
+      </Text>
+      <Text variant="footnote" color={t.secondary} style={{ marginTop: 2 }}>
+        {formatRelative(new Date(meta.updatedAt))}
+      </Text>
+      <Text variant="subhead" color={meta.preview ? t.label : t.tertiary} numberOfLines={4} style={{ marginTop: 10, minHeight: 80 }}>
+        {meta.preview || (meta.strokeCount ? 'Henüz okunmadı' : 'Boş not')}
+      </Text>
+      <View style={styles.cardFoot}>
+        {meta.meeting && <Pill label="Toplantı" color={t.accent} bg={t.accentSoft} />}
+        {meta.openItems > 0 && <Pill label={`${meta.openItems} açık öğe`} color={t.warning} bg="rgba(255,149,0,0.14)" />}
+      </View>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 20,
+    marginBottom: 8,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    height: 38,
+  },
+  searchInput: { flex: 1, fontSize: 17, paddingVertical: 0, outlineStyle: 'none' } as object,
+  banners: { paddingHorizontal: 12, gap: 10, marginTop: 4 },
+  banner: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 14 },
+  bannerIcon: { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  card: { padding: 16, borderRadius: 16, minHeight: 170 },
+  cardFoot: { flexDirection: 'row', gap: 6, marginTop: 'auto', paddingTop: 10 },
+});

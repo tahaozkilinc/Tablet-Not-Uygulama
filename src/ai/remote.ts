@@ -1,0 +1,36 @@
+/**
+ * Kendi sunucunuz (server/ klasoru) uzerinden calisma. Uygulamayi baskalarina
+ * actiginizda API anahtari uygulamanin icinde olmaz; sunucuda durur.
+ */
+import { AiError } from './claude';
+import type { AnalysisResult, AnalyzeInput, AnswerInput, AnswerResult } from './schema';
+
+async function post<T>(baseUrl: string, token: string, path: string, body: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(baseUrl.replace(/\/$/, '') + path, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new AiError('Sunucuya bağlanılamadı. Adresi ve internet bağlantısını kontrol edin.', 'network');
+  }
+  const json = (await res.json().catch(() => null)) as { error?: string; code?: AiError['code'] } | T | null;
+  if (!res.ok) {
+    const e = json as { error?: string; code?: AiError['code'] } | null;
+    throw new AiError(e?.error || `Sunucu hatası (${res.status})`, e?.code || (res.status === 401 ? 'auth' : 'other'));
+  }
+  return json as T;
+}
+
+export function analyzeRemote(baseUrl: string, token: string, input: AnalyzeInput): Promise<AnalysisResult> {
+  return post<AnalysisResult>(baseUrl, token, '/v1/analyze', input);
+}
+
+export function answerRemote(baseUrl: string, token: string, input: AnswerInput): Promise<AnswerResult> {
+  return post<AnswerResult>(baseUrl, token, '/v1/answer', input);
+}

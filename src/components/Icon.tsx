@@ -1,0 +1,188 @@
+/** Uygulamanin sade cizgi ikonlari (24x24, yuvarlak uclu). */
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
+
+export type IconName =
+  | 'plus'
+  | 'x'
+  | 'check'
+  | 'checkCircle'
+  | 'circle'
+  | 'chevronRight'
+  | 'chevronLeft'
+  | 'search'
+  | 'pen'
+  | 'eraser'
+  | 'undo'
+  | 'redo'
+  | 'sparkle'
+  | 'settings'
+  | 'trash'
+  | 'share'
+  | 'bell'
+  | 'calendar'
+  | 'doc'
+  | 'refresh'
+  | 'list'
+  | 'copy'
+  | 'mail'
+  | 'panel'
+  | 'globe'
+  | 'question'
+  | 'more'
+  | 'hand';
+
+interface Props {
+  name: IconName;
+  size?: number;
+  color?: string;
+  strokeWidth?: number;
+}
+
+export function Icon({ name, size = 22, color = '#1C1C1E', strokeWidth = 1.8 }: Props) {
+  const p = { stroke: color, strokeWidth, fill: 'none', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+  const body = (() => {
+    switch (name) {
+      case 'plus':
+        return <Path d="M12 5v14M5 12h14" {...p} />;
+      case 'x':
+        return <Path d="M6 6l12 12M18 6L6 18" {...p} />;
+      case 'check':
+        return <Path d="M5 12.5l4.5 4.5L19 7.5" {...p} />;
+      case 'checkCircle':
+        return (
+          <>
+            <Circle cx={12} cy={12} r={9} fill={color} stroke={color} strokeWidth={strokeWidth} />
+            <Path d="M8 12.3l2.8 2.8L16.2 9.5" {...p} stroke="#FFFFFF" />
+          </>
+        );
+      case 'circle':
+        return <Circle cx={12} cy={12} r={9} {...p} />;
+      case 'chevronRight':
+        return <Path d="M9 6l6 6-6 6" {...p} />;
+      case 'chevronLeft':
+        return <Path d="M15 6l-6 6 6 6" {...p} />;
+      case 'search':
+        return (
+          <>
+            <Circle cx={11} cy={11} r={6.5} {...p} />
+            <Path d="M16 16l4 4" {...p} />
+          </>
+        );
+      case 'pen':
+        return (
+          <>
+            <Path d="M4 20l4.2-1L18.6 8.6a2 2 0 0 0 0-2.8l-.4-.4a2 2 0 0 0-2.8 0L5 15.8 4 20z" {...p} />
+            <Path d="M13.5 7.5l3 3" {...p} />
+          </>
+        );
+      case 'eraser':
+        return (
+          <>
+            <Path d="M5.3 15.3l8.5-8.5a1.8 1.8 0 0 1 2.5 0l2.9 2.9a1.8 1.8 0 0 1 0 2.5L12 19.4H8.9z" {...p} />
+            <Path d="M9.5 10.9l4.6 4.6M12 19.4h8" {...p} />
+          </>
+        );
+      case 'undo':
+        return <Path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" {...p} />;
+      case 'redo':
+        return <Path d="M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" {...p} />;
+      case 'sparkle':
+        return (
+          <>
+            <Path d="M11 3.5l1.9 5.1L18 10.5l-5.1 1.9L11 17.5l-1.9-5.1L4 10.5l5.1-1.9z" {...p} />
+            <Path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" {...p} strokeWidth={strokeWidth * 0.8} />
+          </>
+        );
+      case 'settings':
+        return (
+          <>
+            <Path d="M4 7h9M19 7h1M4 17h3M13 17h7" {...p} />
+            <Circle cx={16} cy={7} r={2.5} {...p} />
+            <Circle cx={10} cy={17} r={2.5} {...p} />
+          </>
+        );
+      case 'trash':
+        return <Path d="M5 7h14M10 7V5h4v2M7 7l1 12.5h8L17 7M10.5 11v5M13.5 11v5" {...p} />;
+      case 'share':
+        return <Path d="M12 15V4M8 8l4-4 4 4M6 11v8.5h12V11" {...p} />;
+      case 'bell':
+        return <Path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" {...p} />;
+      case 'calendar':
+        return (
+          <>
+            <Rect x={4} y={5} width={16} height={15} rx={2.5} {...p} />
+            <Path d="M4 10h16M8.5 3v4M15.5 3v4" {...p} />
+          </>
+        );
+      case 'doc':
+        return <Path d="M6.5 3h7.5l4.5 4.5V21h-12zM14 3v4.5h4.5M9.5 12h5M9.5 16h5" {...p} />;
+      case 'refresh':
+        return <Path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M20 4v5h-5" {...p} />;
+      case 'list':
+        return (
+          <>
+            <Path d="M9.5 6.5h10M9.5 12h10M9.5 17.5h10" {...p} />
+            <Circle cx={5} cy={6.5} r={1.1} fill={color} stroke="none" />
+            <Circle cx={5} cy={12} r={1.1} fill={color} stroke="none" />
+            <Circle cx={5} cy={17.5} r={1.1} fill={color} stroke="none" />
+          </>
+        );
+      case 'copy':
+        return (
+          <>
+            <Rect x={8.5} y={8.5} width={11.5} height={11.5} rx={2} {...p} />
+            <Path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5" {...p} />
+          </>
+        );
+      case 'mail':
+        return (
+          <>
+            <Rect x={3.5} y={5.5} width={17} height={13} rx={2} {...p} />
+            <Path d="M4 7.5l8 5.5 8-5.5" {...p} />
+          </>
+        );
+      case 'panel':
+        return (
+          <>
+            <Rect x={3.5} y={4.5} width={17} height={15} rx={2.5} {...p} />
+            <Path d="M14.5 4.5v15" {...p} />
+          </>
+        );
+      case 'globe':
+        return (
+          <>
+            <Circle cx={12} cy={12} r={8.5} {...p} />
+            <Path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z" {...p} />
+          </>
+        );
+      case 'question':
+        return (
+          <>
+            <Circle cx={12} cy={12} r={8.5} {...p} />
+            <Path d="M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.4" {...p} />
+            <Circle cx={12} cy={16.6} r={0.9} fill={color} stroke="none" />
+          </>
+        );
+      case 'more':
+        return (
+          <>
+            <Circle cx={6} cy={12} r={1.4} fill={color} stroke="none" />
+            <Circle cx={12} cy={12} r={1.4} fill={color} stroke="none" />
+            <Circle cx={18} cy={12} r={1.4} fill={color} stroke="none" />
+          </>
+        );
+      case 'hand':
+        return (
+          <Path
+            d="M8 12V6.5a1.5 1.5 0 0 1 3 0V11M11 10.5V5a1.5 1.5 0 0 1 3 0v5.5M14 10.5V6.5a1.5 1.5 0 0 1 3 0V14a6 6 0 0 1-6 6h-.5a5.5 5.5 0 0 1-4.6-2.5L4 14.5a1.5 1.5 0 0 1 2.4-1.8L8 14.5"
+            {...p}
+          />
+        );
+    }
+  })();
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      {body}
+    </Svg>
+  );
+}

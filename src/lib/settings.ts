@@ -1,0 +1,130 @@
+/**
+ * Uygulama ayarlari. Gizli anahtarlar haric her sey AsyncStorage'da tutulur.
+ */
+import { useSyncExternalStore } from 'react';
+
+import { getJson, setJson } from './kv';
+import { getSecret, setSecret } from './secrets';
+
+export type ProviderId = 'claude' | 'openai' | 'server';
+
+export interface McpServer {
+  id: string;
+  name: string;
+  url: string;
+  /** Erisim belirteci varsa guvenli depoda `mcp.<id>` anahtariyla saklanir (SecureStore sadece harf, rakam, nokta, tire ve alt cizgi kabul eder). */
+  hasToken: boolean;
+  enabled: boolean;
+}
+
+export interface Settings {
+  provider: ProviderId;
+  claudeModel: string;
+  openaiModel: string;
+  /** Kendi sunucunuz (server/ klasoru) kullanilacaksa adresi. */
+  serverUrl: string;
+  /** Yazmayi biraktiktan kac saniye sonra otomatik okusun. 0 = kapali. */
+  autoAnalyzeSeconds: number;
+  /** Sorulari ve arastirma maddelerini otomatik cevaplasin mi. */
+  autoAnswer: boolean;
+  webSearch: boolean;
+  /** Gorevleri cihazin Hatirlaticilar / Takvim uygulamasina da eklesin mi. */
+  systemReminders: boolean;
+  /** Yeni not acarken takvimdeki guncel toplantiyi baslik olarak kullansin mi. */
+  meetingAutofill: boolean;
+  /** Hatirlaticinin teslim zamanindan kac dakika once calacagi. */
+  reminderLeadMinutes: number;
+  profile: {
+    name: string;
+    role: string;
+    about: string;
+  };
+  /** Kisisel sozluk: isimler, kisaltmalar, sik kullanilan terimler. */
+  glossary: string[];
+  mcpServers: McpServer[];
+  penColor: string;
+  penWidth: number;
+  /** Acikken parmak yalnizca kaydirir, sadece kalem yazar (avuc reddi). */
+  pencilOnly: boolean;
+  onboarded: boolean;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  provider: 'claude',
+  claudeModel: 'claude-opus-5-5',
+  openaiModel: 'gpt-5.5',
+  serverUrl: '',
+  autoAnalyzeSeconds: 6,
+  autoAnswer: true,
+  webSearch: true,
+  systemReminders: true,
+  meetingAutofill: true,
+  reminderLeadMinutes: 0,
+  profile: { name: '', role: '', about: '' },
+  glossary: [],
+  mcpServers: [],
+  penColor: '#1C1C1E',
+  penWidth: 2.6,
+  pencilOnly: false,
+  onboarded: false,
+};
+
+const KEY = 'settings:v1';
+let current: Settings = DEFAULT_SETTINGS;
+let loaded = false;
+const listeners = new Set<() => void>();
+
+export async function loadSettings(): Promise<Settings> {
+  if (loaded) return current;
+  const stored = await getJson<Partial<Settings>>(KEY, {});
+  current = {
+    ...DEFAULT_SETTINGS,
+    ...stored,
+    profile: { ...DEFAULT_SETTINGS.profile, ...(stored.profile ?? {}) },
+  };
+  loaded = true;
+  listeners.forEach((l) => l());
+  return current;
+}
+
+export function getSettings(): Settings {
+  return current;
+}
+
+export async function updateSettings(patch: Partial<Settings>): Promise<void> {
+  current = { ...current, ...patch };
+  listeners.forEach((l) => l());
+  await setJson(KEY, current);
+}
+
+export function useSettings(): Settings {
+  return useSyncExternalStore(
+    (cb) => {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+    () => current,
+  );
+}
+
+export const SECRET_KEYS = {
+  claude: 'key.anthropic',
+  openai: 'key.openai',
+  server: 'key.server',
+} as const;
+
+export function getApiKey(provider: ProviderId): Promise<string> {
+  return getSecret(SECRET_KEYS[provider]);
+}
+
+export function setApiKey(provider: ProviderId, value: string): Promise<void> {
+  return setSecret(SECRET_KEYS[provider], value.trim());
+}
+
+export function getMcpToken(id: string): Promise<string> {
+  return getSecret(`mcp.${id}`);
+}
+
+export function setMcpToken(id: string, value: string): Promise<void> {
+  return setSecret(`mcp.${id}`, value.trim());
+}

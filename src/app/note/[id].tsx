@@ -1,0 +1,358 @@
+/**
+ * Not ekrani: solda yazi sayfasi, sagda akilli panel.
+ * Dar ekranlarda (telefon, dikey tablet) panel bir dugmeyle acilir.
+ */
+import { router, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { isConfigured, readNote, useReadState } from '@/ai';
+import { InkCanvas, type InkTool } from '@/components/InkCanvas';
+import { SmartPanel } from '@/components/SmartPanel';
+import { font, PEN_COLORS, PEN_WIDTHS, useTheme } from '@/components/theme';
+import { Button, IconButton, Text } from '@/components/ui';
+import { confirm, notify } from '@/lib/confirm';
+import { copyNote, emailNote, sharePdf } from '@/lib/export';
+import { flushNote, updateNote, useNote } from '@/lib/notes';
+import { updateSettings, useSettings } from '@/lib/settings';
+import type { Stroke } from '@/lib/types';
+
+type Op = { kind: 'add'; strokes: Stroke[] } | { kind: 'erase'; strokes: Stroke[] };
+
+export default function NoteScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const note = useNote(id);
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const settings = useSettings();
+  const readState = useReadState(id);
+
+  const wide = width >= 900;
+  // Tum araclar tek satira sigiyorsa ust cubukta, sigmiyorsa ikinci satirda kaydirilabilir.
+  const wideBar = width >= 1000;
+  const [panelOpen, setPanelOpen] = useState(wide);
+  const [tool, setTool] = useState<InkTool>('pen');
+  const [shareOpen, setShareOpen] = useState(false);
+  const [aiReady, setAiReady] = useState(true);
+  const undoStack = useRef<Op[]>([]);
+  const redoStack = useRef<Op[]>([]);
+  const [, force] = useState(0);
+  const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => setPanelOpen(wide), [wide]);
+  useEffect(() => {
+    void isConfigured().then(setAiReady);
+  }, [settings]);
+
+  const hasNewInk = !!note && note.strokes.length > 0 && (!note.analysis || note.strokes.some((s) => s.t > note.analysis!.strokesUntil));
+
+  const noteRef = useRef(note);
+  noteRef.current = note;
+
+  const scheduleRead = useCallback(() => {
+    if (idleTimer.current) clearTimeout(idleTimer.current);
+    const secs = settings.autoAnalyzeSeconds;
+    if (!secs || !aiReady) return;
+    // Maliyet ve hiz icin: sadece birkac yeni cizgi varsa (tek kelime, bir isaret)
+    // biraz daha bekle ve toplu oku; bir satir ve fazlasi yazildiysa hemen oku.
+    const n = noteRef.current;
+    const since = n?.analysis?.strokesUntil ?? 0;
+    const fresh = n ? n.strokes.filter((st) => st.t > since).length : 0;
+    const delay = fresh >= 12 || !n?.analysis ? secs : Math.max(secs, 25);
+    idleTimer.current = setTimeout(() => {
+      void flushNote(id).then(() => readNote(id));
+    }, delay * 1000);
+  }, [id, settings.autoAnalyzeSeconds, aiReady]);
+
+  useEffect(
+    () => () => {
+      if (idleTimer.current) clearTimeout(idleTimer.current);
+    },
+    [],
+  );
+
+  const onActivity = useCallback(() => {
+    // Yazarken zamanlayiciyi ertele; kalem kalkinca yeniden kurulur.
+    if (idleTimer.current) clearTimeout(idleTimer.current);
+  }, []);
+
+  const onAddStroke = useCallback(
+    (s: Stroke) => {
+      updateNote(id, (n) => ({ strokes: [...n.strokes, s] }));
+      undoStack.current.push({ kind: 'add', strokes: [s] });
+      redoStack.current = [];
+      force((x) => x + 1);
+      scheduleRead();
+    },
+    [id, scheduleRead],
+  );
+
+  // Bir silgi hareketinde silinenler tek bir "geri al" adiminda toplanir.
+  const eraseOp = useRef<Op | null>(null);
+  const onErase = useCallback(
+    (ids: string[]) => {
+      const set = new Set(ids);
+      let removed: Stroke[] = [];
+      updateNote(id, (n) => {
+        removed = n.strokes.filter((s) => set.has(s.id));
+        return { strokes: n.strokes.filter((s) => !set.has(s.id)) };
+      });
+      if (removed.length) {
+        if (eraseOp.current) {
+          eraseOp.current.strokes.push(...removed);
+        } else {
+          eraseOp.current = { kind: 'erase', strokes: removed };
+          undoStack.current.push(eraseOp.current);
+        }
+        redoStack.current = [];
+        force((x) => x + 1);
+        // Silmek de icerigi degistirir: analiz zamanini sifirla ki yeniden okunsun.
+        updateNote(id, (n) => (n.analysis ? { analysis: { ...n.analysis, strokesUntil: 0 } } : {}));
+        scheduleRead();
+      }
+    },
+    [id, scheduleRead],
+  );
+
+  const apply = (op: Op, reverse: boolean) => {
+    const adding = (op.kind === 'add') !== reverse;
+    const ids = new Set(op.strokes.map((s) => s.id));
+    updateNote(id, (n) => ({
+      strokes: adding ? [...n.strokes, ...op.strokes].sort((a, b) => a.t - b.t) : n.strokes.filter((s) => !ids.has(s.id)),
+      analysis: n.analysis ? { ...n.analysis, strokesUntil: 0 } : null,
+    }));
+    scheduleRead();
+  };
+  const undo = () => {
+    const op = undoStack.current.pop();
+    if (!op) return;
+    apply(op, true);
+    redoStack.current.push(op);
+    force((x) => x + 1);
+  };
+  const redo = () => {
+    const op = redoStack.current.pop();
+    if (!op) return;
+    apply(op, false);
+    undoStack.current.push(op);
+    force((x) => x + 1);
+  };
+
+  const goBack = async () => {
+    if (idleTimer.current) clearTimeout(idleTimer.current);
+    await flushNote(id);
+    // Okunmamis yazi kaldiysa arka planda oku.
+    if (hasNewInk && aiReady) void readNote(id);
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  };
+
+  if (note === undefined) {
+    return (
+      <View style={[styles.center, { backgroundColor: t.background }]}>
+        <ActivityIndicator />
+      </View>
+    );
+  }
+  if (note === null) {
+    return (
+      <View style={[styles.center, { backgroundColor: t.background }]}>
+        <Text variant="headline">Not bulunamadı</Text>
+        <Button title="Notlara dön" kind="plain" onPress={() => router.replace('/')} />
+      </View>
+    );
+  }
+
+  const share = async (what: 'pdf' | 'mail' | 'copy') => {
+    setShareOpen(false);
+    await flushNote(id);
+    try {
+      if (what === 'pdf') await sharePdf(note);
+      if (what === 'copy') {
+        await copyNote(note);
+        notify('Kopyalandı', 'Notun metni, görevleri ve cevaplar panoya kopyalandı.');
+      }
+      if (what === 'mail' && !(await emailNote(note))) notify('E-posta', 'Bu cihazda e-posta hesabı ayarlı değil.');
+    } catch (e) {
+      notify('Paylaşılamadı', e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const clearPage = async () => {
+    if (!note.strokes.length) return;
+    if (await confirm('Sayfa temizlensin mi?', 'Bu nottaki tüm el yazısı silinecek. Geri al ile geri getirebilirsiniz.', 'Temizle')) {
+      undoStack.current.push({ kind: 'erase', strokes: note.strokes });
+      updateNote(id, { strokes: [] });
+      force((x) => x + 1);
+    }
+  };
+
+  const toolbar = (
+    <View style={styles.tools}>
+      <IconButton name="pen" label="Kalem" active={tool === 'pen'} onPress={() => setTool('pen')} />
+      <IconButton name="eraser" label="Silgi" active={tool === 'eraser'} onPress={() => setTool('eraser')} />
+      <View style={[styles.divider, { backgroundColor: t.separator }]} />
+      {PEN_COLORS.map((c) => (
+        <Pressable
+          key={c}
+          accessibilityLabel="Kalem rengi"
+          onPress={() => {
+            setTool('pen');
+            void updateSettings({ penColor: c });
+          }}
+          style={[styles.colorDot, { borderColor: settings.penColor === c && tool === 'pen' ? t.accent : 'transparent' }]}>
+          <View style={[styles.colorInner, { backgroundColor: c }]} />
+        </Pressable>
+      ))}
+      <View style={[styles.divider, { backgroundColor: t.separator }]} />
+      {PEN_WIDTHS.map((w) => (
+        <Pressable
+          key={w}
+          accessibilityLabel="Kalem kalınlığı"
+          onPress={() => void updateSettings({ penWidth: w })}
+          style={[styles.widthBtn, settings.penWidth === w && { backgroundColor: t.accentSoft }]}>
+          <View style={{ width: 16, height: w + 0.5, borderRadius: 3, backgroundColor: t.label }} />
+        </Pressable>
+      ))}
+      <View style={[styles.divider, { backgroundColor: t.separator }]} />
+      <IconButton name="undo" label="Geri al" onPress={undo} disabled={undoStack.current.length === 0} />
+      <IconButton name="redo" label="Yinele" onPress={redo} disabled={redoStack.current.length === 0} />
+      <IconButton
+        name="hand"
+        label="Yalnızca kalemle yaz"
+        active={settings.pencilOnly}
+        onPress={() => void updateSettings({ pencilOnly: !settings.pencilOnly })}
+      />
+    </View>
+  );
+
+  return (
+    <View style={{ flex: 1, backgroundColor: t.background }}>
+      {/* Ust cubuk */}
+      <View style={[styles.topBar, { paddingTop: insets.top + 4, backgroundColor: t.surface, borderBottomColor: t.separator }]}>
+        <IconButton name="chevronLeft" label="Notlar" onPress={goBack} color={t.accent} size={26} />
+        <TextInput
+          value={note.title}
+          onChangeText={(title) => updateNote(id, { title })}
+          style={[styles.title, { color: t.label, fontFamily: font }]}
+          placeholder="Başlık"
+          placeholderTextColor={t.tertiary}
+        />
+        {wideBar && toolbar}
+        <View style={styles.rightTools}>
+          <IconButton name="share" label="Paylaş" onPress={() => setShareOpen((s) => !s)} color={t.accent} />
+          <IconButton name="panel" label="Akıllı panel" active={panelOpen} onPress={() => setPanelOpen((p) => !p)} color={t.accent} />
+        </View>
+      </View>
+
+      {!wideBar && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[styles.toolRow, { backgroundColor: t.surface, borderBottomColor: t.separator }]} contentContainerStyle={{ paddingHorizontal: 8 }}>
+          {toolbar}
+        </ScrollView>
+      )}
+
+      {shareOpen && (
+        <View style={[styles.menu, { top: insets.top + (wideBar ? 56 : 104), backgroundColor: t.surface, shadowColor: '#000' }]}>
+          <MenuItem icon="doc" label="PDF olarak paylaş (Drive, Dosyalar...)" onPress={() => share('pdf')} />
+          <MenuItem icon="mail" label="E-posta ile gönder" onPress={() => share('mail')} />
+          <MenuItem icon="copy" label="Metni kopyala" onPress={() => share('copy')} />
+          <MenuItem icon="trash" label="Sayfayı temizle" danger onPress={() => { setShareOpen(false); void clearPage(); }} />
+        </View>
+      )}
+
+      <View style={styles.body}>
+        <View style={{ flex: 1, backgroundColor: t.paper }}>
+          <InkCanvas
+            strokes={note.strokes}
+            height={note.height}
+            tool={tool}
+            color={settings.penColor}
+            width={settings.penWidth}
+            pencilOnly={settings.pencilOnly}
+            onAddStroke={onAddStroke}
+            onEraseStrokes={onErase}
+            onEraseEnd={() => {
+              eraseOp.current = null;
+            }}
+            onGrow={(h) => updateNote(id, { height: Math.max(note.height, h) })}
+            onActivity={onActivity}
+          />
+          {note.meeting && (
+            <View style={[styles.meetingTag, { backgroundColor: t.accentSoft }]} pointerEvents="none">
+              <Text variant="caption" color={t.accent} style={{ fontWeight: '600' }} numberOfLines={1}>
+                {note.meeting.attendees.length ? `Toplantı · ${note.meeting.attendees.slice(0, 4).join(', ')}` : 'Toplantı notu'}
+              </Text>
+            </View>
+          )}
+        </View>
+        {panelOpen && (
+          <View style={wide ? { width: Math.min(420, Math.max(340, width * 0.32)) } : [StyleSheet.absoluteFill, { left: Math.max(0, width - 420) }]}>
+            <SmartPanel
+              note={note}
+              readState={readState}
+              hasNewInk={hasNewInk}
+              aiReady={aiReady}
+              onRead={() => {
+                if (!aiReady) {
+                  router.push('/settings');
+                  return;
+                }
+                if (idleTimer.current) clearTimeout(idleTimer.current);
+                void flushNote(id).then(() => readNote(id));
+              }}
+            />
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
+function MenuItem({ icon, label, onPress, danger }: { icon: 'doc' | 'mail' | 'copy' | 'trash'; label: string; onPress: () => void; danger?: boolean }) {
+  const t = useTheme();
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.menuItem, pressed && { backgroundColor: t.fill }]}>
+      <IconButton name={icon} label={label} color={danger ? t.danger : t.accent} size={20} onPress={onPress} />
+      <Text variant="body" color={danger ? t.danger : t.label}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingBottom: 6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 4,
+  },
+  title: { fontSize: 17, fontWeight: '600', minWidth: 140, flexShrink: 1, flexGrow: 1, maxWidth: 360, paddingVertical: 6, outlineStyle: 'none' } as object,
+  tools: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  toolRow: { flexGrow: 0, paddingVertical: 4, borderBottomWidth: StyleSheet.hairlineWidth },
+  rightTools: { flexDirection: 'row', alignItems: 'center', gap: 2, marginLeft: 'auto' },
+  divider: { width: StyleSheet.hairlineWidth, height: 22, marginHorizontal: 6 },
+  colorDot: { width: 30, height: 30, borderRadius: 15, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  colorInner: { width: 20, height: 20, borderRadius: 10 },
+  widthBtn: { width: 34, height: 34, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  body: { flex: 1, flexDirection: 'row' },
+  meetingTag: { position: 'absolute', top: 10, left: 12, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, maxWidth: '70%' },
+  menu: {
+    position: 'absolute',
+    right: 12,
+    zIndex: 10,
+    borderRadius: 14,
+    paddingVertical: 6,
+    minWidth: 300,
+    shadowOpacity: 0.18,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 8,
+  },
+  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingRight: 16 },
+});

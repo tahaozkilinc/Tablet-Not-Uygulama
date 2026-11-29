@@ -1,0 +1,218 @@
+/**
+ * Not deposu: notlari olusturur, okur, kaydeder ve liste ekrani icin hafif bir
+ * dizin (NoteMeta) tutar. Dinleyiciler degisikliklerde haberdar edilir.
+ */
+import { useEffect, useState, useSyncExternalStore } from 'react';
+
+import { uid } from './ink';
+import { getJson, setJson } from './kv';
+import { deleteNoteFile, listNoteFileIds, readNoteFile, writeNoteFile } from './noteFiles';
+import { type MeetingInfo, type Note, type NoteMeta, toMeta } from './types';
+
+const INDEX_KEY = 'notes:index:v1';
+
+let index: NoteMeta[] | null = null;
+const cache = new Map<string, Note>();
+const listeners = new Set<() => void>();
+const noteListeners = new Map<string, Set<() => void>>();
+const pendingWrites = new Map<string, ReturnType<typeof setTimeout>>();
+
+function emit() {
+  for (const l of listeners) l();
+}
+function emitNote(id: string) {
+  noteListeners.get(id)?.forEach((l) => l());
+}
+
+async function loadIndex(): Promise<NoteMeta[]> {
+  if (index) return index;
+  const stored = await getJson<NoteMeta[] | null>(INDEX_KEY, null);
+  if (stored) {
+    index = stored;
+  } else {
+    // Dizin yoksa dosyalardan yeniden olustur.
+    const ids = await listNoteFileIds();
+    const metas: NoteMeta[] = [];
+    for (const id of ids) {
+      const n = await readNoteFile(id);
+      if (n) metas.push(toMeta(n));
+    }
+    index = metas;
+    await setJson(INDEX_KEY, index);
+  }
+  index.sort((a, b) => b.updatedAt - a.updatedAt);
+  return index;
+}
+
+async function persistIndex() {
+  if (index) await setJson(INDEX_KEY, index);
+}
+
+export async function listNotes(): Promise<NoteMeta[]> {
+  return [...(await loadIndex())];
+}
+
+export async function getNote(id: string): Promise<Note | null> {
+  const c = cache.get(id);
+  if (c) return c;
+  const n = await readNoteFile(id);
+  if (n) {
+    // Eski surumlerden gelen eksik alanlari tamamla.
+    n.insights ??= [];
+    n.strokes ??= [];
+    n.textEdited ??= false;
+    cache.set(id, n);
+  }
+  return n;
+}
+
+export function defaultTitle(now = new Date()): string {
+  const d = now.getDate();
+  const months = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+  const h = now.getHours().toString().padStart(2, '0');
+  const m = now.getMinutes().toString().padStart(2, '0');
+  return `Not, ${d} ${months[now.getMonth()]} ${h}:${m}`;
+}
+
+export async function createNote(meeting: MeetingInfo | null = null): Promise<Note> {
+  const now = Date.now();
+  const note: Note = {
+    id: uid('n'),
+    title: meeting?.eventTitle || defaultTitle(new Date(now)),
+    createdAt: now,
+    updatedAt: now,
+    height: 1600,
+    strokes: [],
+    analysis: null,
+    insights: [],
+    meeting,
+    textEdited: false,
+  };
+  cache.set(note.id, note);
+  await writeNoteFile(note);
+  const idx = await loadIndex();
+  idx.unshift(toMeta(note));
+  await persistIndex();
+  emit();
+  return note;
+}
+
+/**
+ * Notu gunceller. Disk yazimi kisa bir gecikmeyle birlestirilir; boylece her
+ * kalem darbesinde dosya yeniden yazilmaz.
+ */
+export function updateNote(id: string, patch: Partial<Note> | ((n: Note) => Partial<Note>)) {
+  const cur = cache.get(id);
+  if (!cur) return;
+  const p = typeof patch === 'function' ? patch(cur) : patch;
+  const next: Note = { ...cur, ...p, updatedAt: Date.now() };
+  cache.set(id, next);
+  emitNote(id);
+  scheduleWrite(id);
+}
+
+function scheduleWrite(id: string) {
+  const prev = pendingWrites.get(id);
+  if (prev) clearTimeout(prev);
+  pendingWrites.set(
+    id,
+    setTimeout(() => {
+      pendingWrites.delete(id);
+      void flushNote(id);
+    }, 600),
+  );
+}
+
+export async function flushNote(id: string): Promise<void> {
+  const prev = pendingWrites.get(id);
+  if (prev) {
+    clearTimeout(prev);
+    pendingWrites.delete(id);
+  }
+  const n = cache.get(id);
+  if (!n) return;
+  await writeNoteFile(n);
+  const idx = await loadIndex();
+  const meta = toMeta(n);
+  const i = idx.findIndex((m) => m.id === id);
+  if (i >= 0) idx.splice(i, 1);
+  idx.unshift(meta);
+  idx.sort((a, b) => b.updatedAt - a.updatedAt);
+  await persistIndex();
+  emit();
+}
+
+export async function deleteNote(id: string): Promise<void> {
+  const prev = pendingWrites.get(id);
+  if (prev) clearTimeout(prev);
+  pendingWrites.delete(id);
+  cache.delete(id);
+  await deleteNoteFile(id);
+  const idx = await loadIndex();
+  const i = idx.findIndex((m) => m.id === id);
+  if (i >= 0) idx.splice(i, 1);
+  await persistIndex();
+  emit();
+}
+
+/** Tum notlari (darbeleriyle) yukler: gorev listesi ve arama icin. */
+export async function loadAllNotes(): Promise<Note[]> {
+  const idx = await loadIndex();
+  const out: Note[] = [];
+  for (const m of idx) {
+    const n = await getNote(m.id);
+    if (n) out.push(n);
+  }
+  return out;
+}
+
+export function subscribeNotes(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** Liste ekrani icin React kancasi. */
+export function useNoteList(): NoteMeta[] | null {
+  const [list, setList] = useState<NoteMeta[] | null>(index ? [...index] : null);
+  useEffect(() => {
+    let alive = true;
+    const refresh = () => {
+      void listNotes().then((l) => alive && setList(l));
+    };
+    refresh();
+    const unsub = subscribeNotes(refresh);
+    return () => {
+      alive = false;
+      unsub();
+    };
+  }, []);
+  return list;
+}
+
+/** Tek bir notu izleyen React kancasi. */
+export function useNote(id: string): Note | null | undefined {
+  const [loaded, setLoaded] = useState(cache.has(id));
+  useEffect(() => {
+    let alive = true;
+    if (!cache.has(id)) {
+      void getNote(id).then(() => alive && setLoaded(true));
+    }
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+  const note = useSyncExternalStore(
+    (cb) => {
+      let set = noteListeners.get(id);
+      if (!set) {
+        set = new Set();
+        noteListeners.set(id, set);
+      }
+      set.add(cb);
+      return () => set!.delete(cb);
+    },
+    () => cache.get(id) ?? null,
+  );
+  if (!loaded && !note) return undefined;
+  return note;
+}

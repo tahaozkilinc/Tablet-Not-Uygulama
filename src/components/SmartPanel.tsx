@@ -1,0 +1,425 @@
+/**
+ * Akilli panel: notun yaninda durur. Sorularin cevaplari, gorevler, kararlar,
+ * ozet ve okunan temiz metin burada gorunur.
+ */
+import * as Clipboard from 'expo-clipboard';
+import * as WebBrowser from 'expo-web-browser';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+
+import { answerInsight, learnFromEdit, patchInsight, type ReadState, setupReminder } from '@/ai';
+import { formatRelative, formatTime, parseIso, toLocalIso } from '@/lib/dates';
+import { isAnswerable, KIND_LABEL } from '@/lib/insights';
+import { getNote } from '@/lib/notes';
+import { cancelReminder } from '@/lib/reminders';
+import type { Insight, Note } from '@/lib/types';
+
+import { Icon } from './Icon';
+import { font, useTheme } from './theme';
+import { Button, IconButton, Segmented, Text } from './ui';
+
+type Tab = 'items' | 'text';
+
+export function SmartPanel({
+  note,
+  readState,
+  onRead,
+  hasNewInk,
+  aiReady,
+}: {
+  note: Note;
+  readState: ReadState;
+  onRead: () => void;
+  hasNewInk: boolean;
+  aiReady: boolean;
+}) {
+  const t = useTheme();
+  const [tab, setTab] = useState<Tab>('items');
+  const a = note.analysis;
+  const questions = note.insights.filter(isAnswerable);
+  const tasks = note.insights.filter((i) => i.kind === 'task' || i.kind === 'reminder');
+  const others = note.insights.filter((i) => i.kind === 'decision' || i.kind === 'note');
+
+  return (
+    <View style={[styles.panel, { backgroundColor: t.background, borderLeftColor: t.separator }]}>
+      <View style={styles.top}>
+        <View style={{ flex: 1 }}>
+          <StatusLine readState={readState} note={note} hasNewInk={hasNewInk} aiReady={aiReady} />
+        </View>
+        <Button
+          title={a ? 'Yeniden oku' : 'Oku'}
+          icon="sparkle"
+          small
+          kind="tinted"
+          onPress={onRead}
+          loading={readState.state === 'reading'}
+          disabled={note.strokes.length === 0}
+        />
+      </View>
+      <Segmented
+        style={{ marginHorizontal: 16, marginBottom: 8 }}
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'items', label: 'Akıllı özet' },
+          { value: 'text', label: 'Metin' },
+        ]}
+      />
+      {tab === 'items' ? (
+        <ScrollView contentContainerStyle={styles.scroll}>
+          {!a && note.insights.length === 0 ? (
+            <View style={styles.hint}>
+              <Text variant="headline" style={{ marginBottom: 6 }}>
+                Yazmaya başlayın
+              </Text>
+              <Text variant="subhead" color={t.secondary}>
+                Kalem siz yazmayı bıraktığınızda notu kendisi okur.{'\n\n'}
+                Bir şeyin sonuna <Text variant="subhead" style={{ fontWeight: '700' }}>?</Text> koyarsanız cevabını araştırıp buraya yazar.{'\n\n'}
+                "Önümüzdeki haftaya kadar bitsin" gibi son tarihli işleri görev yapar ve hatırlatıcı kurar.
+              </Text>
+            </View>
+          ) : null}
+
+          {questions.length > 0 && (
+            <Group title="Sorular ve araştırmalar">
+              {questions.map((q) => (
+                <QuestionCard key={q.id} noteId={note.id} insight={q} />
+              ))}
+            </Group>
+          )}
+
+          {tasks.length > 0 && (
+            <Group title="Görevler">
+              <View style={[styles.card, { backgroundColor: t.surface, paddingVertical: 4 }]}>
+                {tasks.map((task, i) => (
+                  <TaskRow key={task.id} note={note} insight={task} last={i === tasks.length - 1} />
+                ))}
+              </View>
+            </Group>
+          )}
+
+          {others.length > 0 && (
+            <Group title="Kararlar ve önemli noktalar">
+              <View style={[styles.card, { backgroundColor: t.surface }]}>
+                {others.map((o) => (
+                  <View key={o.id} style={styles.bulletRow}>
+                    <Text variant="caption" color={o.kind === 'decision' ? t.success : t.accent} style={styles.kind}>
+                      {KIND_LABEL[o.kind]}
+                    </Text>
+                    <Text variant="subhead" style={{ flex: 1 }}>
+                      {o.text}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            </Group>
+          )}
+
+          {a?.summary ? (
+            <Group title="Özet">
+              <View style={[styles.card, { backgroundColor: t.surface }]}>
+                <Text variant="subhead">{a.summary}</Text>
+              </View>
+            </Group>
+          ) : null}
+        </ScrollView>
+      ) : (
+        <TextTab note={note} />
+      )}
+    </View>
+  );
+}
+
+function StatusLine({ readState, note, hasNewInk, aiReady }: { readState: ReadState; note: Note; hasNewInk: boolean; aiReady: boolean }) {
+  const t = useTheme();
+  if (!aiReady) {
+    return (
+      <Text variant="footnote" color={t.warning}>
+        Yapay zeka bağlı değil (Ayarlar)
+      </Text>
+    );
+  }
+  if (readState.state === 'reading') {
+    return (
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <ActivityIndicator size="small" color={t.secondary} />
+        <Text variant="footnote" color={t.secondary}>
+          Okunuyor
+        </Text>
+      </View>
+    );
+  }
+  if (readState.state === 'error') {
+    return (
+      <Text variant="footnote" color={t.danger} numberOfLines={3}>
+        {readState.message}
+      </Text>
+    );
+  }
+  if (note.analysis) {
+    return (
+      <Text variant="footnote" color={t.secondary}>
+        {hasNewInk ? 'Yeni yazılar var, birazdan okunacak' : `Okundu ${formatTime(new Date(note.analysis.analyzedAt))}`}
+      </Text>
+    );
+  }
+  return (
+    <Text variant="footnote" color={t.secondary}>
+      {note.strokes.length ? 'Yazmayı bıraktığınızda okunacak' : 'Boş sayfa'}
+    </Text>
+  );
+}
+
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
+  const t = useTheme();
+  return (
+    <View style={{ marginBottom: 18 }}>
+      <Text variant="footnote" color={t.secondary} style={{ marginLeft: 4, marginBottom: 6 }}>
+        {title.toLocaleUpperCase('tr')}
+      </Text>
+      <View style={{ gap: 8 }}>{children}</View>
+    </View>
+  );
+}
+
+function QuestionCard({ noteId, insight }: { noteId: string; insight: Insight }) {
+  const t = useTheme();
+  const [open, setOpen] = useState(true);
+  const answering = insight.status === 'answering';
+  return (
+    <View style={[styles.card, { backgroundColor: t.surface }]}>
+      <Pressable onPress={() => setOpen((o) => !o)} style={{ flexDirection: 'row', gap: 10 }}>
+        <Icon name={insight.kind === 'research' ? 'search' : 'question'} size={20} color={t.accent} />
+        <Text variant="headline" style={{ flex: 1, fontSize: 16 }}>
+          {insight.text}
+        </Text>
+      </Pressable>
+      {open && (
+        <View style={{ marginTop: 8, marginLeft: 30 }}>
+          {answering ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <ActivityIndicator size="small" color={t.secondary} />
+              <Text variant="subhead" color={t.secondary}>
+                Araştırılıyor
+              </Text>
+            </View>
+          ) : insight.status === 'answered' && insight.answer ? (
+            <>
+              <Text variant="subhead" selectable style={{ lineHeight: 21 }}>
+                {insight.answer}
+              </Text>
+              {insight.sources && insight.sources.length > 0 && (
+                <View style={{ marginTop: 8, gap: 4 }}>
+                  {insight.sources.map((s) => (
+                    <Pressable key={s.url} onPress={() => WebBrowser.openBrowserAsync(s.url)} style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                      <Icon name="globe" size={14} color={t.accent} />
+                      <Text variant="footnote" color={t.accent} numberOfLines={1} style={{ flex: 1 }}>
+                        {s.title}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+            </>
+          ) : insight.status === 'error' ? (
+            <Text variant="footnote" color={t.danger}>
+              {insight.answer || 'Cevaplanamadı.'}
+            </Text>
+          ) : (
+            <Text variant="footnote" color={t.secondary}>
+              Henüz cevaplanmadı.
+            </Text>
+          )}
+          <View style={styles.actions}>
+            {!answering && (
+              <Button
+                small
+                kind="plain"
+                icon="refresh"
+                title={insight.status === 'answered' ? 'Tekrar sor' : 'Cevapla'}
+                onPress={() => void answerInsight(noteId, insight.id)}
+                style={{ paddingHorizontal: 0 }}
+              />
+            )}
+            {insight.answer && insight.status === 'answered' ? (
+              <IconButton name="copy" label="Kopyala" size={18} color={t.secondary} onPress={() => Clipboard.setStringAsync(`${insight.text}\n\n${insight.answer}`)} />
+            ) : null}
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
+
+function quickDueOptions(now = new Date()): { label: string; date: Date }[] {
+  const at = (days: number, h: number) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, h, 0, 0, 0);
+    return d;
+  };
+  const friday = (5 - now.getDay() + 7) % 7 || 7;
+  const opts = [
+    { label: 'Bugün 17:00', date: at(0, 17) },
+    { label: 'Yarın 09:00', date: at(1, 9) },
+    { label: 'Cuma 17:00', date: at(friday, 17) },
+    { label: 'Gelecek hafta', date: at(((1 - now.getDay() + 7) % 7 || 7), 9) },
+  ];
+  return opts.filter((o) => o.date.getTime() > now.getTime());
+}
+
+function TaskRow({ note, insight, last }: { note: Note; insight: Insight; last: boolean }) {
+  const t = useTheme();
+  const [choosing, setChoosing] = useState(false);
+  const due = parseIso(insight.due);
+  const done = insight.status === 'done';
+  const overdue = due && !done && due.getTime() < Date.now();
+
+  const toggleDone = async () => {
+    if (!done) await cancelReminder(insight.notificationId);
+    patchInsight(note.id, insight.id, { status: done ? 'open' : 'done', notificationId: done ? insight.notificationId : undefined });
+    if (done && insight.due) {
+      const fresh = await getNote(note.id);
+      if (fresh) await setupReminder(fresh, insight.id);
+    }
+  };
+
+  const setDue = async (d: Date | null) => {
+    setChoosing(false);
+    patchInsight(note.id, insight.id, { due: d ? toLocalIso(d) : null });
+    const fresh = await getNote(note.id);
+    if (!fresh) return;
+    if (d) await setupReminder(fresh, insight.id);
+    else await cancelReminder(insight.notificationId);
+  };
+
+  return (
+    <View style={[styles.taskRow, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.separator }]}>
+      <Pressable onPress={toggleDone} hitSlop={8} style={{ paddingTop: 1 }}>
+        <Icon name={done ? 'checkCircle' : 'circle'} size={22} color={done ? t.success : t.tertiary} />
+      </Pressable>
+      <View style={{ flex: 1 }}>
+        <Text variant="subhead" color={done ? t.secondary : t.label} style={done ? { textDecorationLine: 'line-through' } : undefined}>
+          {insight.text}
+        </Text>
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 3, flexWrap: 'wrap' }}>
+          {due && (
+            <Text variant="footnote" color={overdue ? t.danger : t.accent}>
+              {formatRelative(due)}
+            </Text>
+          )}
+          {insight.assignee && (
+            <Text variant="footnote" color={t.secondary}>
+              {insight.assignee}
+            </Text>
+          )}
+          {insight.notificationId && (
+            <Text variant="footnote" color={t.secondary}>
+              Hatırlatıcı kurulu
+            </Text>
+          )}
+        </View>
+        {choosing && (
+          <View style={styles.chips}>
+            {quickDueOptions().map((o) => (
+              <Pressable key={o.label} onPress={() => setDue(o.date)} style={[styles.chip, { backgroundColor: t.accentSoft }]}>
+                <Text variant="footnote" color={t.accent} style={{ fontWeight: '600' }}>
+                  {o.label}
+                </Text>
+              </Pressable>
+            ))}
+            {due && (
+              <Pressable onPress={() => setDue(null)} style={[styles.chip, { backgroundColor: t.fill }]}>
+                <Text variant="footnote" color={t.secondary} style={{ fontWeight: '600' }}>
+                  Tarihi kaldır
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+      </View>
+      {!done && <IconButton name="bell" label="Hatırlatma zamanı" size={18} color={due ? t.accent : t.tertiary} onPress={() => setChoosing((c) => !c)} />}
+    </View>
+  );
+}
+
+function TextTab({ note }: { note: Note }) {
+  const t = useTheme();
+  const original = note.analysis?.text ?? '';
+  const [text, setText] = useState(original);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => setText(original), [original]);
+  const dirty = text !== original;
+
+  if (!note.analysis) {
+    return (
+      <View style={styles.hint}>
+        <Text variant="subhead" color={t.secondary}>
+          Not okunduğunda temiz metin burada görünecek. Yanlış okunan kelimeleri burada düzeltebilirsiniz; Kalem düzeltmelerinizden öğrenir ve el yazınızı her seferinde daha iyi okur.
+        </Text>
+      </View>
+    );
+  }
+  return (
+    <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+      <View style={[styles.card, { backgroundColor: t.surface, padding: 0 }]}>
+        <TextInput
+          value={text}
+          onChangeText={setText}
+          multiline
+          scrollEnabled={false}
+          style={[styles.textInput, { color: t.label, fontFamily: font }]}
+        />
+      </View>
+      {dirty && (
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+          <Button
+            title="Düzeltmeyi kaydet"
+            small
+            icon="check"
+            loading={saving}
+            onPress={async () => {
+              setSaving(true);
+              await learnFromEdit(note.id, text);
+              setSaving(false);
+            }}
+          />
+          <Button title="Vazgeç" small kind="plain" onPress={() => setText(original)} />
+        </View>
+      )}
+      {note.analysis.uncertain.length > 0 && (
+        <View style={{ marginTop: 16 }}>
+          <Text variant="footnote" color={t.secondary} style={{ marginBottom: 6 }}>
+            EMİN OLUNAMAYAN KELİMELER
+          </Text>
+          <View style={[styles.card, { backgroundColor: t.surface }]}>
+            {note.analysis.uncertain.map((u, i) => (
+              <Text key={i} variant="subhead" style={{ marginVertical: 2 }}>
+                <Text variant="subhead" style={{ fontWeight: '600' }}>
+                  {u.read}
+                </Text>
+                {u.alternatives.length ? <Text variant="subhead" color={t.secondary}>{`  ya da  ${u.alternatives.join(', ')}`}</Text> : null}
+              </Text>
+            ))}
+          </View>
+        </View>
+      )}
+      <Text variant="footnote" color={t.secondary} style={{ marginTop: 14 }}>
+        Düzelttiğiniz kelimeler kişisel sözlüğünüze eklenir ve sonraki okumalarda kullanılır.
+      </Text>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  panel: { flex: 1, borderLeftWidth: StyleSheet.hairlineWidth },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10 },
+  scroll: { padding: 14, paddingBottom: 60 },
+  hint: { padding: 18 },
+  card: { borderRadius: 14, padding: 14 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
+  bulletRow: { flexDirection: 'row', gap: 8, paddingVertical: 4, alignItems: 'flex-start' },
+  kind: { fontWeight: '700', marginTop: 2, width: 58 },
+  taskRow: { flexDirection: 'row', gap: 10, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'flex-start' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
+  chip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
+  textInput: { fontSize: 16, lineHeight: 24, padding: 14, minHeight: 240, textAlignVertical: 'top', outlineStyle: 'none' } as object,
+});
