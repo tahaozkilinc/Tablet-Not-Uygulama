@@ -1,4 +1,4 @@
-/** Ayarlar: yapay zeka baglantisi, okuma, hatirlaticilar, kisisellestirme, MCP. */
+/** Ayarlar: yapay zeka baglantisi, arastirma (MCP), okuma, hatirlaticilar, kisisellestirme. */
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -7,39 +7,32 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { testConnection } from '@/ai';
 import { Header } from '@/components/Header';
+import { ResearchSettings } from '@/components/ResearchSettings';
 import { font, useTheme } from '@/components/theme';
 import { Button, Field, IconButton, Row, Section, Segmented, Text } from '@/components/ui';
 import { calibrationProgress, removeCorrection, useCalibration } from '@/lib/calibration';
-import { uid } from '@/lib/ink';
-import {
-  getApiKey,
-  type McpServer,
-  type ProviderId,
-  setApiKey,
-  setMcpToken,
-  updateSettings,
-  useSettings,
-} from '@/lib/settings';
+import { getApiKey, type ProviderId, setApiKey, updateSettings, useSettings } from '@/lib/settings';
 
 export default function SettingsScreen() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const s = useSettings();
   const calibration = useCalibration();
-  const [key, setKey] = useState('');
-  const [keyLoaded, setKeyLoaded] = useState(false);
-  const [testMsg, setTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  // Anahtar ve test sonucu, hangi saglayiciya ait olduklariyla birlikte tutulur.
+  const [keyState, setKeyState] = useState<{ provider: ProviderId; key: string } | null>(null);
+  const keyLoaded = keyState?.provider === s.provider;
+  const key = keyLoaded ? keyState.key : '';
+  const setKey = (k: string) => setKeyState({ provider: s.provider, key: k });
+  const [testState, setTestState] = useState<{ provider: ProviderId; ok: boolean; text: string } | null>(null);
+  const testMsg = testState?.provider === s.provider ? testState : null;
+  const setTestMsg = (m: { ok: boolean; text: string } | null) => setTestState(m ? { provider: s.provider, ...m } : null);
   const [testing, setTesting] = useState(false);
   const [glossary, setGlossary] = useState(s.glossary.join(', '));
   const [showCorrections, setShowCorrections] = useState(false);
 
   useEffect(() => {
-    setKeyLoaded(false);
-    setTestMsg(null);
-    void getApiKey(s.provider).then((k) => {
-      setKey(k);
-      setKeyLoaded(true);
-    });
+    const provider = s.provider;
+    void getApiKey(provider).then((k) => setKeyState({ provider, key: k }));
   }, [s.provider]);
 
   const saveKey = async () => {
@@ -68,7 +61,7 @@ export default function SettingsScreen() {
         contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40, maxWidth: 760, width: '100%', alignSelf: 'center' }}
         keyboardShouldPersistTaps="handled">
         <Section
-          title="Yapay zeka"
+          title="Yapay zeka (notu okuyan)"
           footer={
             s.provider === 'server'
               ? 'Uygulamayı başkalarına açtığınızda önerilen yol: API anahtarı sizin sunucunuzda durur, uygulamada bulunmaz. Kurulum için rehbere bakın.'
@@ -119,7 +112,9 @@ export default function SettingsScreen() {
           </View>
         </Section>
 
-        <Section title="Okuma" footer="Kalem siz yazmayı bıraktıktan bu kadar süre sonra notu okur. Sorular arka planda araştırılır ve cevap not panelinde görünür.">
+        <ResearchSettings />
+
+        <Section title="Okuma" footer="Kalem siz yazmayı bıraktıktan bu kadar süre sonra el yazınızı okur ve temiz metne çevirir.">
           <View style={{ padding: 12, gap: 8 }}>
             <Text variant="subhead" color={t.secondary}>
               Otomatik okuma
@@ -135,8 +130,6 @@ export default function SettingsScreen() {
               ]}
             />
           </View>
-          <Row title="Soruları otomatik cevapla" switchValue={s.autoAnswer} onSwitch={(autoAnswer) => void updateSettings({ autoAnswer })} />
-          <Row title="Cevaplarken internette ara" switchValue={s.webSearch} onSwitch={(webSearch) => void updateSettings({ webSearch })} last />
         </Section>
 
         <Section
@@ -239,73 +232,10 @@ export default function SettingsScreen() {
           </View>
         </Section>
 
-        <McpSection />
-
         <Section title="Hakkında">
           <Row title="Sürüm" value={Constants.expoConfig?.version ?? '1.0.0'} last />
         </Section>
       </ScrollView>
     </View>
-  );
-}
-
-function McpSection() {
-  const t = useTheme();
-  const s = useSettings();
-  const [adding, setAdding] = useState(false);
-  const [name, setName] = useState('');
-  const [url, setUrl] = useState('');
-  const [token, setToken] = useState('');
-
-  const add = async () => {
-    if (!name.trim() || !/^https:\/\//.test(url.trim())) return;
-    const server: McpServer = { id: uid('m'), name: name.trim(), url: url.trim(), hasToken: !!token.trim(), enabled: true };
-    if (token.trim()) await setMcpToken(server.id, token);
-    await updateSettings({ mcpServers: [...s.mcpServers, server] });
-    setName('');
-    setUrl('');
-    setToken('');
-    setAdding(false);
-  };
-
-  return (
-    <Section
-      title="Bağlantılar (MCP)"
-      footer="Gmail, Google Drive, Notion, Slack, Jira gibi servislerin uzak MCP sunucularını ekleyin. Kalem bir soruyu cevaplarken bu servislere bakabilir (örneğin: 'Ahmet'in son e-postasında teklif tutarı neydi?'). Adres https ile başlamalıdır.">
-      {s.mcpServers.map((m) => (
-        <Row
-          key={m.id}
-          title={m.name}
-          subtitle={m.url}
-          switchValue={m.enabled}
-          onSwitch={(enabled) => void updateSettings({ mcpServers: s.mcpServers.map((x) => (x.id === m.id ? { ...x, enabled } : x)) })}
-          right={
-            <IconButton
-              name="trash"
-              label="Kaldır"
-              size={18}
-              color={t.danger}
-              onPress={() => {
-                void setMcpToken(m.id, '');
-                void updateSettings({ mcpServers: s.mcpServers.filter((x) => x.id !== m.id) });
-              }}
-            />
-          }
-        />
-      ))}
-      {adding ? (
-        <>
-          <Field label="Ad" value={name} onChangeText={setName} placeholder="ör. gmail" />
-          <Field label="Sunucu adresi" value={url} onChangeText={setUrl} placeholder="https://.../mcp" keyboardType="url" />
-          <Field label="Erişim belirteci (isteğe bağlı)" value={token} onChangeText={setToken} secureTextEntry last />
-          <View style={{ flexDirection: 'row', gap: 10, padding: 12 }}>
-            <Button title="Ekle" small onPress={add} disabled={!name.trim() || !/^https:\/\//.test(url.trim())} />
-            <Button title="Vazgeç" small kind="plain" onPress={() => setAdding(false)} />
-          </View>
-        </>
-      ) : (
-        <Row title="MCP sunucusu ekle" icon="plus" onPress={() => setAdding(true)} last />
-      )}
-    </Section>
   );
 }

@@ -7,11 +7,14 @@ import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
-import { answerInsight, learnFromEdit, patchInsight, type ReadState, setupReminder } from '@/ai';
+import { router } from 'expo-router';
+
+import { answerInsight, isResearchConfigured, learnFromEdit, patchInsight, type ReadState, researcherLabel, setupReminder } from '@/ai';
 import { formatRelative, formatTime, parseIso, toLocalIso } from '@/lib/dates';
 import { isAnswerable, KIND_LABEL } from '@/lib/insights';
 import { getNote } from '@/lib/notes';
 import { cancelReminder } from '@/lib/reminders';
+import { useSettings } from '@/lib/settings';
 import type { Insight, Note } from '@/lib/types';
 
 import { Icon } from './Icon';
@@ -75,7 +78,7 @@ export function SmartPanel({
               <Text variant="subhead" color={t.secondary}>
                 Kalem siz yazmayı bıraktığınızda notu kendisi okur.{'\n\n'}
                 Bir şeyin sonuna <Text variant="subhead" style={{ fontWeight: '700' }}>?</Text> koyarsanız cevabını araştırıp buraya yazar.{'\n\n'}
-                "Önümüzdeki haftaya kadar bitsin" gibi son tarihli işleri görev yapar ve hatırlatıcı kurar.
+                {'"Önümüzdeki haftaya kadar bitsin" gibi son tarihli işleri görev yapar ve hatırlatıcı kurar.'}
               </Text>
             </View>
           ) : null}
@@ -124,7 +127,7 @@ export function SmartPanel({
           ) : null}
         </ScrollView>
       ) : (
-        <TextTab note={note} />
+        <TextTab key={note.analysis?.text ?? ''} note={note} />
       )}
     </View>
   );
@@ -182,9 +185,20 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
+/** Arastirma baglantisi hazir mi (ayarlar degistikce yeniden bakilir). */
+function useResearchReady(): boolean {
+  const settings = useSettings();
+  const [ready, setReady] = useState(true);
+  useEffect(() => {
+    void isResearchConfigured().then(setReady);
+  }, [settings]);
+  return ready;
+}
+
 function QuestionCard({ noteId, insight }: { noteId: string; insight: Insight }) {
   const t = useTheme();
   const [open, setOpen] = useState(true);
+  const researchReady = useResearchReady();
   const answering = insight.status === 'answering';
   return (
     <View style={[styles.card, { backgroundColor: t.surface }]}>
@@ -200,7 +214,7 @@ function QuestionCard({ noteId, insight }: { noteId: string; insight: Insight })
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <ActivityIndicator size="small" color={t.secondary} />
               <Text variant="subhead" color={t.secondary}>
-                Araştırılıyor
+                {researcherLabel()} araştırıyor
               </Text>
             </View>
           ) : insight.status === 'answered' && insight.answer ? (
@@ -220,18 +234,29 @@ function QuestionCard({ noteId, insight }: { noteId: string; insight: Insight })
                   ))}
                 </View>
               )}
+              {insight.answeredBy ? (
+                <Text variant="caption" color={t.tertiary} style={{ marginTop: 8 }}>
+                  Cevaplayan: {insight.answeredBy}
+                </Text>
+              ) : null}
             </>
           ) : insight.status === 'error' ? (
             <Text variant="footnote" color={t.danger}>
               {insight.answer || 'Cevaplanamadı.'}
             </Text>
-          ) : (
+          ) : researchReady ? (
             <Text variant="footnote" color={t.secondary}>
               Henüz cevaplanmadı.
             </Text>
+          ) : (
+            <Pressable onPress={() => router.push('/settings')}>
+              <Text variant="footnote" color={t.warning}>
+                Araştırma bağlantısı yok. Soruyu yapay zekanıza göndermek için Ayarlar &gt; Araştırma bölümünden bir MCP bağlantısı ekleyin.
+              </Text>
+            </Pressable>
           )}
           <View style={styles.actions}>
-            {!answering && (
+            {!answering && researchReady && (
               <Button
                 small
                 kind="plain"
@@ -271,7 +296,8 @@ function TaskRow({ note, insight, last }: { note: Note; insight: Insight; last: 
   const [choosing, setChoosing] = useState(false);
   const due = parseIso(insight.due);
   const done = insight.status === 'done';
-  const overdue = due && !done && due.getTime() < Date.now();
+  const [renderedAt] = useState(() => Date.now());
+  const overdue = due && !done && due.getTime() < renderedAt;
 
   const toggleDone = async () => {
     if (!done) await cancelReminder(insight.notificationId);
@@ -344,9 +370,9 @@ function TaskRow({ note, insight, last }: { note: Note; insight: Insight; last: 
 function TextTab({ note }: { note: Note }) {
   const t = useTheme();
   const original = note.analysis?.text ?? '';
+  // Okunan metin degisince bilesen "key" ile yeniden kurulur (SmartPanel'e bakin).
   const [text, setText] = useState(original);
   const [saving, setSaving] = useState(false);
-  useEffect(() => setText(original), [original]);
   const dirty = text !== original;
 
   if (!note.analysis) {

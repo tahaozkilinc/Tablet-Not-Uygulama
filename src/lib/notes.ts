@@ -52,6 +52,11 @@ export async function listNotes(): Promise<NoteMeta[]> {
   return [...(await loadIndex())];
 }
 
+/** Bellekte yuklu notu senkron okur (yoksa null). */
+export function peekNote(id: string): Note | null {
+  return cache.get(id) ?? null;
+}
+
 export async function getNote(id: string): Promise<Note | null> {
   const c = cache.get(id);
   if (c) return c;

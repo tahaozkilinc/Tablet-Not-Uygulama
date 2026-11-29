@@ -43,6 +43,8 @@ export interface Insight {
   /** Soru ve arastirma ogeleri icin cevap. */
   answer?: string;
   sources?: { title: string; url: string }[];
+  /** Cevabi kim verdi (ornegin MCP sunucusu ve araci). */
+  answeredBy?: string;
   /** Planlanan yerel bildirim kimligi. */
   notificationId?: string;
   /** Cihaz takvimine / Hatirlaticilara eklenen kaydin kimligi. */

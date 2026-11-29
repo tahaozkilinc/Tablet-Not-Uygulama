@@ -7,6 +7,8 @@
  */
 import * as Calendar from 'expo-calendar';
 import * as Notifications from 'expo-notifications';
+// Enum adli olarak alinir: eslint-plugin-import ad alanindan erisimi cozemiyor.
+import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 
 import { parseIso } from './dates';
@@ -31,7 +33,7 @@ async function ensureChannel() {
   if (channelReady || Platform.OS !== 'android') return;
   await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
     name: 'Hatırlatıcılar',
-    importance: Notifications.AndroidImportance.HIGH,
+    importance: AndroidImportance.HIGH,
   });
   channelReady = true;
 }

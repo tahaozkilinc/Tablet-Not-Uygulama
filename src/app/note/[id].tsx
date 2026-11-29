@@ -14,7 +14,7 @@ import { font, PEN_COLORS, PEN_WIDTHS, useTheme } from '@/components/theme';
 import { Button, IconButton, Text } from '@/components/ui';
 import { confirm, notify } from '@/lib/confirm';
 import { copyNote, emailNote, sharePdf } from '@/lib/export';
-import { flushNote, updateNote, useNote } from '@/lib/notes';
+import { flushNote, peekNote, updateNote, useNote } from '@/lib/notes';
 import { updateSettings, useSettings } from '@/lib/settings';
 import type { Stroke } from '@/lib/types';
 
@@ -30,26 +30,27 @@ export default function NoteScreen() {
   const readState = useReadState(id);
 
   const wide = width >= 900;
+  // Panel varsayilan olarak genis ekranda acik; kullanici degistirirse o ekran genisligi icin hatirlanir.
+  const [panelChoice, setPanelChoice] = useState<{ wide: boolean; open: boolean } | null>(null);
+  const panelOpen = panelChoice && panelChoice.wide === wide ? panelChoice.open : wide;
+  const setPanelOpen = (fn: (open: boolean) => boolean) => setPanelChoice({ wide, open: fn(panelOpen) });
   // Tum araclar tek satira sigiyorsa ust cubukta, sigmiyorsa ikinci satirda kaydirilabilir.
   const wideBar = width >= 1000;
-  const [panelOpen, setPanelOpen] = useState(wide);
   const [tool, setTool] = useState<InkTool>('pen');
   const [shareOpen, setShareOpen] = useState(false);
   const [aiReady, setAiReady] = useState(true);
   const undoStack = useRef<Op[]>([]);
   const redoStack = useRef<Op[]>([]);
-  const [, force] = useState(0);
+  // Geri al / yinele dugmeleri icin yigin boyutlari (ref'ler render sirasinda okunmaz).
+  const [hist, setHist] = useState({ undo: 0, redo: 0 });
+  const syncHist = () => setHist({ undo: undoStack.current.length, redo: redoStack.current.length });
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => setPanelOpen(wide), [wide]);
   useEffect(() => {
     void isConfigured().then(setAiReady);
   }, [settings]);
 
   const hasNewInk = !!note && note.strokes.length > 0 && (!note.analysis || note.strokes.some((s) => s.t > note.analysis!.strokesUntil));
-
-  const noteRef = useRef(note);
-  noteRef.current = note;
 
   const scheduleRead = useCallback(() => {
     if (idleTimer.current) clearTimeout(idleTimer.current);
@@ -57,7 +58,7 @@ export default function NoteScreen() {
     if (!secs || !aiReady) return;
     // Maliyet ve hiz icin: sadece birkac yeni cizgi varsa (tek kelime, bir isaret)
     // biraz daha bekle ve toplu oku; bir satir ve fazlasi yazildiysa hemen oku.
-    const n = noteRef.current;
+    const n = peekNote(id);
     const since = n?.analysis?.strokesUntil ?? 0;
     const fresh = n ? n.strokes.filter((st) => st.t > since).length : 0;
     const delay = fresh >= 12 || !n?.analysis ? secs : Math.max(secs, 25);
@@ -83,7 +84,7 @@ export default function NoteScreen() {
       updateNote(id, (n) => ({ strokes: [...n.strokes, s] }));
       undoStack.current.push({ kind: 'add', strokes: [s] });
       redoStack.current = [];
-      force((x) => x + 1);
+      syncHist();
       scheduleRead();
     },
     [id, scheduleRead],
@@ -107,7 +108,7 @@ export default function NoteScreen() {
           undoStack.current.push(eraseOp.current);
         }
         redoStack.current = [];
-        force((x) => x + 1);
+        syncHist();
         // Silmek de icerigi degistirir: analiz zamanini sifirla ki yeniden okunsun.
         updateNote(id, (n) => (n.analysis ? { analysis: { ...n.analysis, strokesUntil: 0 } } : {}));
         scheduleRead();
@@ -130,14 +131,14 @@ export default function NoteScreen() {
     if (!op) return;
     apply(op, true);
     redoStack.current.push(op);
-    force((x) => x + 1);
+    syncHist();
   };
   const redo = () => {
     const op = redoStack.current.pop();
     if (!op) return;
     apply(op, false);
     undoStack.current.push(op);
-    force((x) => x + 1);
+    syncHist();
   };
 
   const goBack = async () => {
@@ -185,7 +186,7 @@ export default function NoteScreen() {
     if (await confirm('Sayfa temizlensin mi?', 'Bu nottaki tüm el yazısı silinecek. Geri al ile geri getirebilirsiniz.', 'Temizle')) {
       undoStack.current.push({ kind: 'erase', strokes: note.strokes });
       updateNote(id, { strokes: [] });
-      force((x) => x + 1);
+      syncHist();
     }
   };
 
@@ -217,8 +218,8 @@ export default function NoteScreen() {
         </Pressable>
       ))}
       <View style={[styles.divider, { backgroundColor: t.separator }]} />
-      <IconButton name="undo" label="Geri al" onPress={undo} disabled={undoStack.current.length === 0} />
-      <IconButton name="redo" label="Yinele" onPress={redo} disabled={redoStack.current.length === 0} />
+      <IconButton name="undo" label="Geri al" onPress={undo} disabled={hist.undo === 0} />
+      <IconButton name="redo" label="Yinele" onPress={redo} disabled={hist.redo === 0} />
       <IconButton
         name="hand"
         label="Yalnızca kalemle yaz"

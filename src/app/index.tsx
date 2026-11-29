@@ -26,7 +26,9 @@ export default function NotesScreen() {
   const calibration = useCalibration();
   const progress = calibrationProgress(calibration);
   const [query, setQuery] = useState('');
-  const [full, setFull] = useState<Note[] | null>(null);
+  // Arama icin yuklenen tam notlar; hangi listeye gore yuklendigi de saklanir.
+  const [fullFor, setFullFor] = useState<{ list: NoteMeta[] | null; notes: Note[] } | null>(null);
+  const full = fullFor && fullFor.list === list ? fullFor.notes : null;
   const [aiReady, setAiReady] = useState(true);
   const [creating, setCreating] = useState(false);
 
@@ -36,9 +38,8 @@ export default function NotesScreen() {
 
   // Arama yapilirken notlarin tam metnini de tara.
   useEffect(() => {
-    if (query && !full) void loadAllNotes().then(setFull);
-  }, [query, full]);
-  useEffect(() => setFull(null), [list]);
+    if (query && !full) void loadAllNotes().then((notes) => setFullFor({ list, notes }));
+  }, [query, full, list]);
 
   const filtered = useMemo(() => {
     if (!list) return [];
@@ -151,7 +152,7 @@ export default function NotesScreen() {
           ListEmptyComponent={
             query ? (
               <Text variant="callout" color={t.secondary} style={{ textAlign: 'center', marginTop: 40 }}>
-                "{query}" için sonuç yok
+                {`"${query}" için sonuç yok`}
               </Text>
             ) : undefined
           }

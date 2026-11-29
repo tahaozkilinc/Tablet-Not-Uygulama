@@ -194,7 +194,7 @@ export function InkCanvas({
       }
       if (mode.value === 2) {
         const next = Math.min(maxScroll.value, Math.max(0, scrollY.value - e.changeY));
-        scrollY.value = next;
+        scrollY.set(next);
         return;
       }
       if (mode.value !== 1) return;

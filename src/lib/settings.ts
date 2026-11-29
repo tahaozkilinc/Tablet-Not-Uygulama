@@ -3,6 +3,8 @@
  */
 import { useSyncExternalStore } from 'react';
 
+import type { McpToolInfo } from '@/ai/mcpClient';
+
 import { getJson, setJson } from './kv';
 import { getSecret, setSecret } from './secrets';
 
@@ -14,7 +16,26 @@ export interface McpServer {
   url: string;
   /** Erisim belirteci varsa guvenli depoda `mcp.<id>` anahtariyla saklanir (SecureStore sadece harf, rakam, nokta, tire ve alt cizgi kabul eder). */
   hasToken: boolean;
+  /** "Kalem'in yapay zekasi" modunda bu sunucu cevaplarken kullanilsin mi. */
   enabled: boolean;
+  /** Sunucudan en son alinan arac listesi (onbellek). */
+  tools?: McpToolInfo[];
+}
+
+/**
+ * Soru isaretli satirlari kim arastirsin?
+ * - mcp: kullanicinin MCP ile bagladigi yapay zeka (varsayilan). Kalem soruyu ve
+ *   baglami o araca gonderir, cevabi getirip nota yazar; kendisi arastirmaz.
+ * - builtin: notu okuyan yapay zeka (Claude / ChatGPT) web aramasiyla cevaplar.
+ */
+export interface ResearchSettings {
+  mode: 'mcp' | 'builtin';
+  serverId: string | null;
+  tool: string | null;
+  /** Sorunun yazilacagi arac alani; bos ise otomatik bulunur. */
+  argName: string;
+  /** Not metni ve "Sizi tanisin" bilgileri de gonderilsin mi. */
+  sendContext: boolean;
 }
 
 export interface Settings {
@@ -42,6 +63,7 @@ export interface Settings {
   /** Kisisel sozluk: isimler, kisaltmalar, sik kullanilan terimler. */
   glossary: string[];
   mcpServers: McpServer[];
+  research: ResearchSettings;
   penColor: string;
   penWidth: number;
   /** Acikken parmak yalnizca kaydirir, sadece kalem yazar (avuc reddi). */
@@ -63,6 +85,7 @@ export const DEFAULT_SETTINGS: Settings = {
   profile: { name: '', role: '', about: '' },
   glossary: [],
   mcpServers: [],
+  research: { mode: 'mcp', serverId: null, tool: null, argName: '', sendContext: true },
   penColor: '#1C1C1E',
   penWidth: 2.6,
   pencilOnly: false,
@@ -81,6 +104,7 @@ export async function loadSettings(): Promise<Settings> {
     ...DEFAULT_SETTINGS,
     ...stored,
     profile: { ...DEFAULT_SETTINGS.profile, ...(stored.profile ?? {}) },
+    research: { ...DEFAULT_SETTINGS.research, ...(stored.research ?? {}) },
   };
   loaded = true;
   listeners.forEach((l) => l());

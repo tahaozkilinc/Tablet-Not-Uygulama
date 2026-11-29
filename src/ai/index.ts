@@ -5,7 +5,11 @@
  *     -> temiz metin, ozet, sorular, gorevler, tarihler
  *     -> hatirlaticilar kurulur, sorular arka planda cevaplanir
  *
- * Saglayici ayarlardan secilir: Claude (varsayilan), ChatGPT ya da kendi sunucunuz.
+ * Okuma saglayicisi ayarlardan secilir: Claude (varsayilan), ChatGPT ya da kendi sunucunuz.
+ *
+ * Arastirma (soru isaretli satirlar) varsayilan olarak Kalem tarafindan yapilmaz:
+ * soru, kullanicinin MCP ile bagladigi yapay zekaya gonderilir; o arastirir,
+ * Kalem cevabi getirip nota yazar (bkz. research.ts, mcpClient.ts).
  */
 import { useSyncExternalStore } from 'react';
 
@@ -15,13 +19,15 @@ import { isActionable, isAnswerable, mergeGlossary, mergeInsights } from '@/lib/
 import { flushNote, getNote, updateNote } from '@/lib/notes';
 import { addToSystem, cancelReminder, scheduleReminder } from '@/lib/reminders';
 import { renderCalibrationSheet, renderNoteImages } from '@/lib/render';
-import { getApiKey, getMcpToken, getSettings, updateSettings } from '@/lib/settings';
+import { getApiKey, getMcpToken, getSettings, type McpServer, updateSettings } from '@/lib/settings';
 import { diffWords } from '@/lib/textdiff';
 import type { Insight, Note } from '@/lib/types';
 
 import { AiError, analyzeWithClaude, answerWithClaude, makeClaudeClient } from './claude';
 import { analyzeWithOpenAi, answerWithOpenAi, makeOpenAiClient } from './openai';
+import { McpClient, McpError, type McpToolInfo } from './mcpClient';
 import { analyzeRemote, answerRemote } from './remote';
+import { buildArguments, buildResearchPrompt, extractAnswer, pickDefaultTool } from './research';
 import type { AnalysisResult, AnalyzeInput, AnswerInput, AnswerResult, PersonalContext } from './schema';
 
 export { AiError };
@@ -124,6 +130,105 @@ export async function testConnection(): Promise<string> {
   } catch (e) {
     throw new AiError(e instanceof Error ? e.message : String(e), 'auth');
   }
+}
+
+// ---------------------------------------------------------------- arastirma (MCP)
+
+const mcpClients = new Map<string, { key: string; client: McpClient }>();
+
+async function clientFor(server: McpServer): Promise<McpClient> {
+  const token = server.hasToken ? await getMcpToken(server.id) : '';
+  const key = `${server.url}|${token}`;
+  const cached = mcpClients.get(server.id);
+  if (cached && cached.key === key) return cached.client;
+  const client = new McpClient({ url: server.url, token: token || undefined });
+  mcpClients.set(server.id, { key, client });
+  return client;
+}
+
+function researchServer(): McpServer | null {
+  const r = getSettings().research;
+  return getSettings().mcpServers.find((m) => m.id === r.serverId) ?? null;
+}
+
+/** Sorular cevaplanabilir durumda mi (secili moda gore)? */
+export async function isResearchConfigured(): Promise<boolean> {
+  const r = getSettings().research;
+  if (r.mode === 'builtin') return isConfigured();
+  return !!researchServer() && !!r.tool;
+}
+
+/** Panelde "Cevaplayan: ..." olarak gosterilen ad. */
+export function researcherLabel(): string {
+  const s = getSettings();
+  if (s.research.mode === 'builtin') return s.provider === 'openai' ? 'ChatGPT' : 'Claude';
+  const srv = researchServer();
+  return srv ? `${srv.name}${s.research.tool ? ` (${s.research.tool})` : ''}` : 'MCP';
+}
+
+/**
+ * MCP sunucusuna baglanir, araclarini getirir ve ayarlara kaydeder. Bu sunucu
+ * arastirma icin seciliyse ve henuz arac secilmediyse en uygun araci secer.
+ */
+export async function refreshMcpTools(serverId: string): Promise<McpToolInfo[]> {
+  const server = getSettings().mcpServers.find((m) => m.id === serverId);
+  if (!server) throw new McpError('Sunucu bulunamadı.', 'protocol');
+  mcpClients.delete(serverId);
+  const client = await clientFor(server);
+  await client.initialize();
+  const tools = await client.listTools();
+  const s = getSettings();
+  const patch: Partial<typeof s> = {
+    mcpServers: s.mcpServers.map((m) => (m.id === serverId ? { ...m, tools } : m)),
+  };
+  if (s.research.serverId === serverId && (!s.research.tool || !tools.some((t) => t.name === s.research.tool))) {
+    patch.research = { ...s.research, tool: pickDefaultTool(tools) };
+  }
+  await updateSettings(patch);
+  return tools;
+}
+
+interface ResearchRequest {
+  question: string;
+  kind: 'question' | 'research';
+  noteTitle: string;
+  noteText: string;
+}
+
+/** Soruyu secili MCP aracina (kullanicinin yapay zekasina) gonderir. */
+async function researchViaMcp(req: ResearchRequest): Promise<AnswerResult> {
+  const s = getSettings();
+  const server = researchServer();
+  if (!server) {
+    throw new AiError('Araştırma için bir MCP bağlantısı seçilmedi. Ayarlar > Araştırma bölümünden ekleyin.', 'auth');
+  }
+  if (!s.research.tool) {
+    throw new AiError(`"${server.name}" için araç seçilmedi. Ayarlar > Araştırma > Araçları getir.`, 'auth');
+  }
+  const tool = server.tools?.find((t) => t.name === s.research.tool);
+  const prompt = buildResearchPrompt({
+    ...req,
+    now: nowContext(),
+    profile: s.profile,
+    glossary: s.glossary,
+    sendContext: s.research.sendContext,
+  });
+  const client = await clientFor(server);
+  try {
+    const result = await client.callTool(s.research.tool, buildArguments(tool?.inputSchema, prompt, s.research.argName));
+    return extractAnswer(result);
+  } catch (e) {
+    if (e instanceof McpError) throw new AiError(e.message, e.code === 'auth' ? 'auth' : e.code === 'network' ? 'network' : 'other');
+    throw new AiError(e instanceof Error ? e.message : String(e), 'other');
+  }
+}
+
+/** Ayarlar ekranindaki "Deneme sorusu gonder". */
+export async function testResearch(question = 'KDV ne demek?'): Promise<AnswerResult> {
+  const req: ResearchRequest = { question, kind: 'question', noteTitle: 'Deneme', noteText: '' };
+  if (getSettings().research.mode === 'mcp') return researchViaMcp(req);
+  const s = getSettings();
+  return callAnswer({ ...req, now: nowContext(), webSearch: s.webSearch, profile: s.profile });
 }
 
 // ---------------------------------------------------------------- kisisellestirme
@@ -237,7 +342,7 @@ async function applyAnalysis(noteId: string, result: AnalysisResult, strokesUnti
   for (const ins of [...merged.added, ...merged.rescheduled]) {
     if (isActionable(ins) && ins.due) await setupReminder(fresh, ins.id);
   }
-  if (settings.autoAnswer) {
+  if (settings.autoAnswer && (await isResearchConfigured())) {
     for (const ins of merged.added) {
       if (isAnswerable(ins)) void answerInsight(noteId, ins.id);
     }
@@ -277,16 +382,23 @@ export async function answerInsight(noteId: string, insightId: string): Promise<
   patchInsight(noteId, insightId, { status: 'answering' });
   try {
     const s = getSettings();
-    const res = await callAnswer({
+    const req: ResearchRequest = {
       question: ins.text,
       kind: ins.kind === 'research' ? 'research' : 'question',
       noteText: note.analysis?.text ?? '',
       noteTitle: note.title,
-      now: nowContext(),
-      webSearch: s.webSearch,
-      profile: s.profile,
+    };
+    // Varsayilan: Kalem arastirmaz, soruyu kullanicinin MCP ile bagladigi yapay zekaya iletir.
+    const res =
+      s.research.mode === 'mcp'
+        ? await researchViaMcp(req)
+        : await callAnswer({ ...req, now: nowContext(), webSearch: s.webSearch, profile: s.profile });
+    patchInsight(noteId, insightId, {
+      status: 'answered',
+      answer: res.answer,
+      sources: res.sources,
+      answeredBy: researcherLabel(),
     });
-    patchInsight(noteId, insightId, { status: 'answered', answer: res.answer, sources: res.sources });
   } catch (err) {
     patchInsight(noteId, insightId, {
       status: 'error',

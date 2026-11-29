@@ -162,7 +162,7 @@ export default function CalibrationScreen() {
           <Button title={index === CALIBRATION_STEPS.length - 1 ? 'Bitir' : 'Kaydet ve devam'} onPress={next} loading={saving} />
         </View>
         <Text variant="footnote" color={t.secondary} style={{ marginTop: 14 }}>
-          Kutuyu tam doldurmanız gerekmez; harfi normal boyutunuzda yazın. Bir kutuyu yanlış yazarsanız "Geri al" son çizgiyi siler.
+          {'Kutuyu tam doldurmanız gerekmez; harfi normal boyutunuzda yazın. Bir kutuyu yanlış yazarsanız "Geri al" son çizgiyi siler.'}
         </Text>
       </ScrollView>
     </View>
