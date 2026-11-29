@@ -7,9 +7,17 @@
 # anahtarinizla derleme gerekir (rehberin 9. bolumu).
 name: Android APK
 
-# Simdilik yalnizca elle baslatilir (GitHub > Actions > Android APK > Run workflow).
-# Kullanici onaylarsa her guncellemede otomatik derleme icin "push" tetikleyicisi eklenecek.
+# Uygulama koduna her guncelleme gonderildiginde kendiliginden derlenir; istenirse
+# GitHub > Actions > Android APK > Run workflow ile elle de baslatilabilir.
+# Yalnizca belge degisikliklerinde (docs, .md) derleme yapilmaz.
 on:
+  push:
+    branches:
+      - main
+      - claude/gallant-galileo-tfd58y
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
   workflow_dispatch:
 
 permissions:
