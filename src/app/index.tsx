@@ -80,7 +80,7 @@ export default function NotesScreen() {
         title="Notlar"
         right={
           <>
-            <IconButton name="list" label="Görevler" onPress={() => router.push('/tasks')} color={t.accent} />
+            <IconButton name="calendar" label="Takvim" onPress={() => router.push('/calendar')} color={t.accent} />
             <IconButton name="settings" label="Ayarlar" onPress={() => router.push('/settings')} color={t.accent} />
             <Button title="Yeni not" icon="pen" small onPress={newNote} loading={creating} style={{ marginLeft: 6 }} />
           </>

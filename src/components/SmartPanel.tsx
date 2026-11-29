@@ -9,11 +9,9 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View }
 
 import { router } from 'expo-router';
 
-import { answerInsight, isResearchConfigured, learnFromEdit, patchInsight, type ReadState, researcherLabel, setupReminder } from '@/ai';
-import { formatRelative, formatTime, parseIso, toLocalIso } from '@/lib/dates';
+import { answerInsight, isResearchConfigured, learnFromEdit, type ReadState, researcherLabel, setInsightDue, toggleInsightDone } from '@/ai';
+import { formatRelative, formatTime, parseIso, quickDueOptions } from '@/lib/dates';
 import { isAnswerable, KIND_LABEL } from '@/lib/insights';
-import { getNote } from '@/lib/notes';
-import { cancelReminder } from '@/lib/reminders';
 import { useSettings } from '@/lib/settings';
 import type { Insight, Note } from '@/lib/types';
 
@@ -276,21 +274,6 @@ function QuestionCard({ noteId, insight }: { noteId: string; insight: Insight })
   );
 }
 
-function quickDueOptions(now = new Date()): { label: string; date: Date }[] {
-  const at = (days: number, h: number) => {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, h, 0, 0, 0);
-    return d;
-  };
-  const friday = (5 - now.getDay() + 7) % 7 || 7;
-  const opts = [
-    { label: 'Bugün 17:00', date: at(0, 17) },
-    { label: 'Yarın 09:00', date: at(1, 9) },
-    { label: 'Cuma 17:00', date: at(friday, 17) },
-    { label: 'Gelecek hafta', date: at(((1 - now.getDay() + 7) % 7 || 7), 9) },
-  ];
-  return opts.filter((o) => o.date.getTime() > now.getTime());
-}
-
 function TaskRow({ note, insight, last }: { note: Note; insight: Insight; last: boolean }) {
   const t = useTheme();
   const [choosing, setChoosing] = useState(false);
@@ -299,22 +282,11 @@ function TaskRow({ note, insight, last }: { note: Note; insight: Insight; last: 
   const [renderedAt] = useState(() => Date.now());
   const overdue = due && !done && due.getTime() < renderedAt;
 
-  const toggleDone = async () => {
-    if (!done) await cancelReminder(insight.notificationId);
-    patchInsight(note.id, insight.id, { status: done ? 'open' : 'done', notificationId: done ? insight.notificationId : undefined });
-    if (done && insight.due) {
-      const fresh = await getNote(note.id);
-      if (fresh) await setupReminder(fresh, insight.id);
-    }
-  };
+  const toggleDone = () => void toggleInsightDone(note.id, insight.id);
 
   const setDue = async (d: Date | null) => {
     setChoosing(false);
-    patchInsight(note.id, insight.id, { due: d ? toLocalIso(d) : null });
-    const fresh = await getNote(note.id);
-    if (!fresh) return;
-    if (d) await setupReminder(fresh, insight.id);
-    else await cancelReminder(insight.notificationId);
+    await setInsightDue(note.id, insight.id, d);
   };
 
   return (

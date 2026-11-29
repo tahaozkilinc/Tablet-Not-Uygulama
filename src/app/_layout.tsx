@@ -52,7 +52,7 @@ export default function RootLayout() {
           <Stack.Screen name="index" />
           <Stack.Screen name="note/[id]" options={{ gestureEnabled: false }} />
           <Stack.Screen name="calibration" options={{ presentation: 'fullScreenModal' }} />
-          <Stack.Screen name="tasks" />
+          <Stack.Screen name="calendar" />
           <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
         </Stack>
       </SafeAreaProvider>

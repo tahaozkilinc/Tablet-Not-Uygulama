@@ -133,14 +133,12 @@ export default function SettingsScreen() {
         </Section>
 
         <Section
-          title="Hatırlatıcılar ve takvim"
-          footer={
-            Platform.OS === 'ios'
-              ? 'Görevler Hatırlatıcılar uygulamasına da eklenir; iPhone, iPad ve Mac arasında eşitlenir.'
-              : 'Son tarihli görevler cihazınızın takvimine de eklenir (Google Takvim ile eşitlenir).'
-          }>
+          title="Takvim ve hatırlatmalar"
+          footer={`Görevler Kalem'in kendi takvimine eklenir ve hatırlatmayı Kalem kurar; bildirimde işin ne olduğu ve hangi toplantıdan geldiği yazar. İsterseniz ${
+            Platform.OS === 'ios' ? 'Hatırlatıcılar uygulamasına' : 'telefonun takvimine'
+          } de kopyası eklenir.`}>
           <Row
-            title={Platform.OS === 'ios' ? 'Hatırlatıcılar uygulamasına ekle' : 'Takvime ekle'}
+            title={Platform.OS === 'ios' ? 'Hatırlatıcılar uygulamasına da ekle' : 'Telefonun takvimine de ekle'}
             switchValue={s.systemReminders}
             onSwitch={(systemReminders) => void updateSettings({ systemReminders })}
           />

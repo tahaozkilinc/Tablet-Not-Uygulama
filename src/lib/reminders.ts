@@ -1,7 +1,8 @@
 /**
  * Hatirlaticilar:
- * 1) Uygulama icinden yerel bildirim (her zaman).
- * 2) Istege bagli olarak cihazin kendi uygulamalarina kayit:
+ * 1) Kalem'in kendi takvimi ve kendi bildirimi (her zaman). Bildirim, isin ne
+ *    oldugunu ve hangi toplantiya istinaden oldugunu yazar.
+ * 2) Istege bagli (varsayilan kapali) olarak cihazin kendi uygulamalarina kayit:
  *    - iOS: Hatirlaticilar (Reminders) uygulamasi
  *    - Android: Takvim uygulamasi (Android'de ortak bir hatirlatici API'si yok)
  */
@@ -11,6 +12,7 @@ import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 
+import { reminderContent } from './agenda';
 import { parseIso } from './dates';
 import type { Insight, Note } from './types';
 
@@ -60,11 +62,12 @@ export async function scheduleReminder(note: Note, insight: Insight, leadMinutes
   if (!at || at.getTime() < Date.now() + 30_000) return null;
   if (!(await ensureNotificationPermission())) return null;
   await ensureChannel();
+  // Bildirim ne oldugunu (baslik) ve hangi toplantidan geldigini (govde) yazar.
+  const { title, body } = reminderContent(note, insight);
   return Notifications.scheduleNotificationAsync({
     content: {
-      title: insight.kind === 'reminder' ? 'Hatırlatma' : 'Görev zamanı',
-      body: insight.text,
-      subtitle: note.title,
+      title,
+      body,
       data: { noteId: note.id, insightId: insight.id },
     },
     trigger: {
@@ -97,7 +100,7 @@ async function writableCalendar(entity: Calendar.EntityTypes): Promise<Calendar.
 export async function addToSystem(note: Note, insight: Insight, leadMinutes: number): Promise<string | null> {
   if (Platform.OS === 'web') return null;
   const due = parseIso(insight.due);
-  const notes = `Not: ${note.title}${insight.original && insight.original !== insight.text ? `\nYazılan: ${insight.original}` : ''}`;
+  const notes = `${reminderContent(note, insight).body}${insight.original && insight.original !== insight.text ? `\nYazılan: ${insight.original}` : ''}\nKalem uygulamasından eklendi.`;
   try {
     if (Platform.OS === 'ios') {
       const perm = await Calendar.requestRemindersPermissions();

@@ -49,7 +49,7 @@ export interface Settings {
   /** Sorulari ve arastirma maddelerini otomatik cevaplasin mi. */
   autoAnswer: boolean;
   webSearch: boolean;
-  /** Gorevleri cihazin Hatirlaticilar / Takvim uygulamasina da eklesin mi. */
+  /** Gorevleri cihazin Hatirlaticilar / Takvim uygulamasina da eklesin mi (Kalem'in kendi takvimine her zaman eklenir). */
   systemReminders: boolean;
   /** Yeni not acarken takvimdeki guncel toplantiyi baslik olarak kullansin mi. */
   meetingAutofill: boolean;
@@ -79,7 +79,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoAnalyzeSeconds: 6,
   autoAnswer: true,
   webSearch: true,
-  systemReminders: true,
+  systemReminders: false,
   meetingAutofill: true,
   reminderLeadMinutes: 0,
   profile: { name: '', role: '', about: '' },

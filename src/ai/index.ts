@@ -14,7 +14,7 @@
 import { useSyncExternalStore } from 'react';
 
 import { addCorrections, correctionHints, getCalibration, loadCalibration, setSheet } from '@/lib/calibration';
-import { nowContext } from '@/lib/dates';
+import { nowContext, toLocalIso } from '@/lib/dates';
 import { isActionable, isAnswerable, mergeGlossary, mergeInsights } from '@/lib/insights';
 import { flushNote, getNote, updateNote } from '@/lib/notes';
 import { addToSystem, cancelReminder, scheduleReminder } from '@/lib/reminders';
@@ -369,6 +369,33 @@ export async function setupReminder(note: Note, insightId: string) {
     calendarItemId = (await addToSystem(note, ins, s.reminderLeadMinutes)) ?? undefined;
   }
   patchInsight(note.id, insightId, { notificationId, calendarItemId });
+}
+
+/** Gorevi bitir / yeniden ac. Bitince hatirlatmasi iptal edilir, acilinca yeniden kurulur. */
+export async function toggleInsightDone(noteId: string, insightId: string) {
+  const note = await getNote(noteId);
+  const ins = note?.insights.find((i) => i.id === insightId);
+  if (!note || !ins) return;
+  const done = ins.status === 'done';
+  if (!done) await cancelReminder(ins.notificationId);
+  patchInsight(noteId, insightId, { status: done ? 'open' : 'done', notificationId: done ? ins.notificationId : undefined });
+  if (done && ins.due) {
+    const fresh = await getNote(noteId);
+    if (fresh) await setupReminder(fresh, insightId);
+  }
+  await flushNote(noteId);
+}
+
+/** Goreve tarih ver (Kalem'in takvimine dusurur ve hatirlatmayi kurar) ya da tarihi kaldir. */
+export async function setInsightDue(noteId: string, insightId: string, date: Date | null) {
+  const note = await getNote(noteId);
+  const ins = note?.insights.find((i) => i.id === insightId);
+  if (!note || !ins) return;
+  await cancelReminder(ins.notificationId);
+  patchInsight(noteId, insightId, { due: date ? toLocalIso(date) : null, notificationId: undefined });
+  const fresh = await getNote(noteId);
+  if (fresh && date) await setupReminder(fresh, insightId);
+  await flushNote(noteId);
 }
 
 const answering = new Set<string>();

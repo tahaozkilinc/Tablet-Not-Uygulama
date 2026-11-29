@@ -4,7 +4,7 @@
  * (yapay zeka tarih vermediginde ya da cevrimdisiyken) kullanilir.
  */
 
-const MONTHS = [
+export const MONTHS = [
   'Ocak',
   'Şubat',
   'Mart',
@@ -18,7 +18,7 @@ const MONTHS = [
   'Kasım',
   'Aralık',
 ];
-const DAYS = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+export const DAYS = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
 
 const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`);
 
@@ -138,4 +138,41 @@ export function parseTurkishDue(text: string, now = new Date()): Date | null {
     }
   }
   return date;
+}
+
+/** Pazartesiden baslayan kisa gun adlari (takvim basligi). */
+export const WEEKDAYS_SHORT = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+
+/** "29 Kasım" */
+export function formatDayMonth(d: Date): string {
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+}
+
+/** Yerel tarihe gore gun anahtari: "2026-11-29". */
+export function dayKey(d: Date): string {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/**
+ * Ay gorunumu icin 6 haftalik (42 gun) izgara; hafta pazartesi baslar.
+ * month: 0-11
+ */
+export function monthGrid(year: number, month: number): Date[] {
+  const first = new Date(year, month, 1);
+  const offset = (first.getDay() + 6) % 7; // pazartesi = 0
+  const start = new Date(year, month, 1 - offset);
+  return Array.from({ length: 42 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+}
+
+/** Gorevlere hizli tarih verme secenekleri (gecmis olanlar elenir). */
+export function quickDueOptions(now = new Date()): { label: string; date: Date }[] {
+  const at = (days: number, h: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, h, 0, 0, 0);
+  const friday = (5 - now.getDay() + 7) % 7 || 7;
+  const monday = (1 - now.getDay() + 7) % 7 || 7;
+  return [
+    { label: 'Bugün 17:00', date: at(0, 17) },
+    { label: 'Yarın 09:00', date: at(1, 9) },
+    { label: 'Cuma 17:00', date: at(friday, 17) },
+    { label: 'Gelecek hafta', date: at(monday, 9) },
+  ].filter((o) => o.date.getTime() > now.getTime());
 }
