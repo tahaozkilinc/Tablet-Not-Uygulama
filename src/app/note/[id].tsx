@@ -13,12 +13,14 @@ import { SmartPanel } from '@/components/SmartPanel';
 import { fonts, PEN_COLORS, PEN_WIDTHS, useTheme } from '@/components/theme';
 import { Tip } from '@/components/Tip';
 import { Button, IconButton, Text } from '@/components/ui';
+import { Icon } from '@/components/Icon';
 import { featuresActive } from '@/lib/account';
+import { isAnswerable } from '@/lib/insights';
 import { confirm, notify } from '@/lib/confirm';
 import { copyNote, emailNote, sharePdf } from '@/lib/export';
 import { flushNoteSafe, peekNote, updateNote, useNote } from '@/lib/notes';
 import { updateSettings, useSettings } from '@/lib/settings';
-import type { Stroke } from '@/lib/types';
+import type { Insight, Stroke } from '@/lib/types';
 import { friendlyMessage } from '@/lib/errors';
 import { tx } from '@/i18n';
 
@@ -27,6 +29,9 @@ const BAR = 55;
 const ROW = 53;
 
 type Op = { kind: 'add'; strokes: Stroke[] } | { kind: 'erase'; strokes: Stroke[] };
+
+/** Bir cevabin kimligi: ayni soru tekrar sorulup yeni cevap gelince yeni sayilir. */
+const answerKey = (i: Insight) => `${i.id}\u0000${i.answer ?? ''}`;
 
 export default function NoteScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -60,6 +65,26 @@ export default function NoteScreen() {
   useEffect(() => {
     void isConfigured().then(setAiReady);
   }, [settings]);
+
+  // Cevaplar: panel kapaliyken gelen cevap ekranda belli edilir (telefonda panel kapalidir).
+  // Not acildiginda var olan cevaplar "gorulmus" sayilir; panel kapaninca yeniler de gorulmus olur.
+  const answered = note ? note.insights.filter((i) => isAnswerable(i) && i.status === 'answered' && !!i.answer && !i.reported) : [];
+  const answeringCount = note ? note.insights.filter((i) => isAnswerable(i) && i.status === 'answering').length : 0;
+  const [seen, setSeen] = useState<ReadonlySet<string> | null>(null);
+  if (note && seen === null) setSeen(new Set(answered.map(answerKey)));
+  const unseen = seen ? answered.filter((i) => !seen.has(answerKey(i))) : [];
+  const newAnswers = new Set(unseen.map((i) => i.id));
+  const unseenSig = unseen.map(answerKey).join('|');
+  // Panel acikken yeni cevaplar bir sure "Yeni cevap" diye isaretli kalir, sonra gorulmus sayilir.
+  useEffect(() => {
+    if (!panelOpen || !unseenSig) return;
+    const timer = setTimeout(() => setSeen((prev) => new Set([...(prev ?? []), ...unseenSig.split('|')])), 20_000);
+    return () => clearTimeout(timer);
+  }, [panelOpen, unseenSig]);
+  const togglePanel = () => {
+    if (panelOpen) setSeen((prev) => new Set([...(prev ?? []), ...unseen.map(answerKey)]));
+    setPanelOpen((p) => !p);
+  };
 
   const hasNewInk = !!note && note.strokes.length > 0 && (!note.analysis || note.strokes.some((s) => s.t > note.analysis!.strokesUntil));
 
@@ -281,7 +306,22 @@ export default function NoteScreen() {
         {wideBar && toolbar}
         <View style={styles.rightTools}>
           <IconButton name="share" label={tx('Paylaş')} onPress={() => setShareOpen((s) => !s)} color={t.accent} />
-          <IconButton name="panel" label={tx('Akıllı panel')} active={panelOpen} onPress={() => setPanelOpen((p) => !p)} color={t.accent} />
+          <View>
+            <IconButton
+              name="panel"
+              label={unseen.length && !panelOpen ? tx('Akıllı panel, {0} yeni cevap', unseen.length) : tx('Akıllı panel')}
+              active={panelOpen}
+              onPress={togglePanel}
+              color={t.accent}
+            />
+            {unseen.length > 0 && !panelOpen ? (
+              <View style={[styles.badge, { backgroundColor: t.success, borderColor: t.surface }]} pointerEvents="none">
+                <Text variant="caption" color="#FFFFFF" style={{ fontWeight: '700', fontSize: 11, lineHeight: 14 }}>
+                  {unseen.length}
+                </Text>
+              </View>
+            ) : null}
+          </View>
         </View>
       </View>
 
@@ -350,6 +390,42 @@ export default function NoteScreen() {
           {!note.sample && panelOpen && wide && (
             <Tip id="editor-panel" after="editor-write" arrow="right" text={tx('Okunan metin, sorular, cevaplar ve görevler bu panelde görünür.')} style={{ top: 18, right: 18 }} />
           )}
+          {!panelOpen && (unseen.length > 0 || answeringCount > 0 || readState.state !== 'idle') ? (
+            <View style={[styles.pillWrap, { bottom: insets.bottom + 18 }]} pointerEvents="box-none">
+              {unseen.length > 0 ? (
+                <Pressable
+                  onPress={togglePanel}
+                  accessibilityRole="button"
+                  accessibilityLiveRegion="polite"
+                  style={({ pressed }) => [styles.pill, { backgroundColor: t.success, opacity: pressed ? 0.85 : 1 }]}>
+                  <Icon name="check" size={20} color="#FFFFFF" strokeWidth={2.4} />
+                  <Text variant="subhead" color="#FFFFFF" style={{ fontWeight: '600' }}>
+                    {unseen.length === 1 ? tx('Sorunuzun cevabı geldi') : tx('{0} sorunun cevabı geldi', unseen.length)}
+                  </Text>
+                  <Text variant="subhead" color="#FFFFFF" style={{ fontWeight: '700', textDecorationLine: 'underline' }}>
+                    {tx('Göster')}
+                  </Text>
+                </Pressable>
+              ) : readState.state === 'error' ? (
+                <Pressable onPress={togglePanel} accessibilityRole="button" accessibilityLiveRegion="polite" style={[styles.pill, { backgroundColor: t.danger }]}>
+                  <Icon name="alert" size={18} color="#FFFFFF" />
+                  <Text variant="subhead" color="#FFFFFF" style={{ fontWeight: '600' }}>
+                    {tx('Okunamadı')}
+                  </Text>
+                  <Text variant="subhead" color="#FFFFFF" style={{ fontWeight: '700', textDecorationLine: 'underline' }}>
+                    {tx('Ayrıntı')}
+                  </Text>
+                </Pressable>
+              ) : (
+                <View style={[styles.pill, { backgroundColor: t.surface, borderColor: t.border, borderWidth: StyleSheet.hairlineWidth }]} accessibilityLiveRegion="polite">
+                  <ActivityIndicator size="small" color={t.accent} />
+                  <Text variant="subhead" color={t.label}>
+                    {answeringCount > 0 ? (answeringCount === 1 ? tx('Sorunuz cevaplanıyor…') : tx('{0} soru cevaplanıyor…', answeringCount)) : tx('Not okunuyor…')}
+                  </Text>
+                </View>
+              )}
+            </View>
+          ) : null}
           {note.meeting && (
             <View style={[styles.meetingTag, { backgroundColor: t.accentSoft }]} pointerEvents="none">
               <Text variant="caption" color={t.accent} style={{ fontWeight: '600' }} numberOfLines={1}>
@@ -365,6 +441,7 @@ export default function NoteScreen() {
               readState={readState}
               hasNewInk={hasNewInk}
               aiReady={aiReady}
+              newAnswers={newAnswers}
               onRead={() => {
                 if (!aiReady) {
                   router.push({ pathname: '/settings/[section]', params: { section: 'ai' } });
@@ -429,6 +506,32 @@ const styles = StyleSheet.create({
   },
   paletteRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 2 },
   body: { flex: 1, flexDirection: 'row' },
+  pillWrap: { position: 'absolute', left: 12, right: 12, alignItems: 'center', zIndex: 5 },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 44,
+    paddingHorizontal: 16,
+    borderRadius: 22,
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
+  badge: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   meetingTag: { position: 'absolute', top: 10, left: 12, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, maxWidth: '70%' },
   menu: {
     position: 'absolute',

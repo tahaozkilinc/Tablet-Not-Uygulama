@@ -12,11 +12,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isConfigured } from '@/ai';
 import { Header } from '@/components/Header';
 import { Icon } from '@/components/Icon';
+import { askSignOut } from '@/components/settings/account';
 import { isSettingsSection, sectionSummary, SettingsPage, type SettingsSection, settingsGroups, settingsPages } from '@/components/settings/pages';
 import { radius, useTheme } from '@/components/theme';
 import { Row, Section, Text } from '@/components/ui';
 import { tx } from '@/i18n';
+import { useProfile } from '@/lib/account';
+import { accountsEnabled } from '@/lib/config';
 import { useSettings } from '@/lib/settings';
+import { goBack } from '@/lib/nav';
 
 export default function SettingsScreen() {
   const t = useTheme();
@@ -29,6 +33,9 @@ export default function SettingsScreen() {
   const [aiReady, setAiReady] = useState(true);
   const groups = settingsGroups();
   const pages = settingsPages();
+  const profile = useProfile();
+  // Hesap satirinin altinda kim olarak giris yapildigi gorunur.
+  const accountLine = profile ? [profile.fullName, profile.email].filter(Boolean).join(' · ') : undefined;
 
   useEffect(() => {
     void isConfigured().then(setAiReady);
@@ -37,7 +44,7 @@ export default function SettingsScreen() {
   if (!wide) {
     return (
       <View style={{ flex: 1, backgroundColor: t.background }}>
-        <Header title={tx('Ayarlar')} onBack={() => router.back()} />
+        <Header title={tx('Ayarlar')} onBack={() => goBack()} />
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40 }}>
           {groups.map((g, gi) => (
             <Section key={gi} title={g.title}>
@@ -45,6 +52,7 @@ export default function SettingsScreen() {
                 <Row
                   key={section}
                   title={pages[section].title}
+                  subtitle={section === 'account' ? accountLine : undefined}
                   icon={pages[section].icon}
                   value={sectionSummary(section, s, aiReady)}
                   chevron
@@ -54,6 +62,11 @@ export default function SettingsScreen() {
               ))}
             </Section>
           ))}
+          {accountsEnabled && (
+            <Section>
+              <Row title={tx('Çıkış yap')} icon="logout" iconColor={t.danger} destructive onPress={() => void askSignOut()} last />
+            </Section>
+          )}
         </ScrollView>
       </View>
     );
@@ -61,7 +74,7 @@ export default function SettingsScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: t.background }}>
-      <Header title={tx('Ayarlar')} onBack={() => router.back()} maxWidth={1100} />
+      <Header title={tx('Ayarlar')} onBack={() => goBack()} maxWidth={1100} />
       <View style={styles.columns}>
         {/* Kenar menu */}
         <ScrollView style={[styles.sidebar, { borderRightColor: t.separator }]} contentContainerStyle={{ paddingVertical: 16, paddingBottom: insets.bottom + 24 }}>
@@ -94,6 +107,24 @@ export default function SettingsScreen() {
               })}
             </View>
           ))}
+          {accountsEnabled && (
+            <Pressable
+              onPress={() => void askSignOut()}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.item, { marginTop: 8, backgroundColor: pressed ? t.fill : 'transparent' }]}>
+              <Icon name="logout" size={19} color={t.danger} />
+              <View style={{ flex: 1 }}>
+                <Text variant="body" color={t.danger} numberOfLines={1}>
+                  {tx('Çıkış yap')}
+                </Text>
+                {profile?.email ? (
+                  <Text variant="caption" color={t.tertiary} numberOfLines={1}>
+                    {profile.email}
+                  </Text>
+                ) : null}
+              </View>
+            </Pressable>
+          )}
         </ScrollView>
 
         {/* Secili sayfa */}

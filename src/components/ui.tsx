@@ -179,7 +179,11 @@ export function Row({
 }) {
   const t = useTheme();
   return (
-    <Pressable onPress={onPress} disabled={!onPress} style={({ pressed }) => [styles.row, { backgroundColor: pressed ? t.fill : 'transparent' }]}>
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
+      style={({ pressed }) => [styles.row, { backgroundColor: pressed ? t.fill : 'transparent' }]}>
       {icon && (
         <View style={styles.rowIcon}>
           <Icon name={icon} size={20} color={iconColor ?? t.label} />

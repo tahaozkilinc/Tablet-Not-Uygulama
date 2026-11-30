@@ -18,6 +18,7 @@ import { dayKey, days, formatDayMonth, formatTime, monthGrid, months, quickDueOp
 import { loadAllNotes, useNoteList } from '@/lib/notes';
 import type { Note } from '@/lib/types';
 import { getLang, tx } from '@/i18n';
+import { goBack } from '@/lib/nav';
 
 export default function CalendarScreen() {
   const t = useTheme();
@@ -187,7 +188,7 @@ export default function CalendarScreen() {
     <View style={{ flex: 1, backgroundColor: t.background }}>
       <Header
         title={tx('Takvim')}
-        onBack={() => router.back()}
+        onBack={() => goBack()}
         maxWidth={1100}
         right={selected !== todayKey || month.m !== today.getMonth() ? <Button title={tx('Bugün')} small kind="plain" onPress={goToday} /> : null}
       />

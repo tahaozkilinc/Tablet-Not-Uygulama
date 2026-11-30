@@ -1,5 +1,4 @@
 /** Hatt Pro abonelik ekrani (App Store / Google Play odemesi). */
-import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,6 +14,7 @@ import { openLegal } from '@/lib/legal';
 import { buy, getPlanOptions, type PlanOption, purchasesAvailable, restore } from '@/lib/purchases';
 import { friendlyMessage } from '@/lib/errors';
 import { tx } from '@/i18n';
+import { goBack } from '@/lib/nav';
 
 /** Pro'nun faydalari (dil degisince yeniden olusturulur). */
 const benefits = () => [
@@ -60,7 +60,7 @@ export default function PaywallScreen() {
       if (await buy(opt)) {
         await refreshSubscription();
         notify(tx('Teşekkürler'), tx('Hatt Pro aboneliğiniz başladı.'));
-        router.back();
+        goBack();
       }
     } catch (e) {
       notify(tx('Satın alma'), friendlyMessage(e));
@@ -87,7 +87,7 @@ export default function PaywallScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: t.background }}>
       <View style={[styles.close, { top: insets.top + 8 }]}>
-        <IconButton name="x" label={tx('Kapat')} onPress={() => router.back()} color={t.secondary} />
+        <IconButton name="x" label={tx('Kapat')} onPress={() => goBack()} color={t.secondary} />
       </View>
       <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 56, paddingBottom: insets.bottom + 30 }]}>
         <View style={styles.badge}>

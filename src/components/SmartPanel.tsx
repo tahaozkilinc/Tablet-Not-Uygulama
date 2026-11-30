@@ -10,7 +10,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View }
 
 import { router } from 'expo-router';
 
-import { answerInsight, isResearchConfigured, learnFromEdit, patchInsight, type ReadState, researcherLabel, setInsightDue, toggleInsightDone } from '@/ai';
+import { answerInsight, isResearchConfigured, learnFromEdit, patchInsight, type ReadState, setInsightDue, toggleInsightDone } from '@/ai';
 import { accountsEnabled, serverEnabled } from '@/lib/config';
 import { notify } from '@/lib/confirm';
 import { formatRelative, formatTime, parseIso, quickDueOptions } from '@/lib/dates';
@@ -35,12 +35,15 @@ export function SmartPanel({
   onRead,
   hasNewInk,
   aiReady,
+  newAnswers,
 }: {
   note: Note;
   readState: ReadState;
   onRead: () => void;
   hasNewInk: boolean;
   aiReady: boolean;
+  /** Panel kapaliyken gelen cevaplar: kartlarinda "Yeni cevap" yazar. */
+  newAnswers?: ReadonlySet<string>;
 }) {
   const t = useTheme();
   const [tab, setTab] = useState<Tab>('questions');
@@ -99,7 +102,7 @@ export function SmartPanel({
             (questions.length > 0 ? (
               <View style={{ gap: 8 }}>
                 {questions.map((q) => (
-                  <QuestionCard key={q.id} noteId={note.id} insight={q} />
+                  <QuestionCard key={q.id} noteId={note.id} insight={q} fresh={!!newAnswers?.has(q.id)} />
                 ))}
               </View>
             ) : (
@@ -225,7 +228,7 @@ function StatusLine({ readState, note, hasNewInk, aiReady }: { readState: ReadSt
       <Text variant="footnote" color={t.secondary}>
         {hasNewInk
           ? tx('Yeni yazılar var, birazdan okunacak')
-          : tx('Okundu {0}', formatTime(new Date(note.analysis.analyzedAt))) + (note.analysis.readBy ? ` · ${note.analysis.readBy}` : '')}
+          : tx('Okundu {0}', formatTime(new Date(note.analysis.analyzedAt)))}
       </Text>
     );
   }
@@ -258,7 +261,7 @@ function useResearchReady(): boolean {
   return ready;
 }
 
-function QuestionCard({ noteId, insight }: { noteId: string; insight: Insight }) {
+function QuestionCard({ noteId, insight, fresh }: { noteId: string; insight: Insight; fresh?: boolean }) {
   const t = useTheme();
   const [open, setOpen] = useState(true);
   const [reporting, setReporting] = useState(false);
@@ -278,10 +281,16 @@ function QuestionCard({ noteId, insight }: { noteId: string; insight: Insight })
     }
   };
   const researchReady = useResearchReady();
-  const settings = useSettings();
   const answering = insight.status === 'answering';
   return (
-    <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
+    <View style={[styles.card, { backgroundColor: t.surface, borderColor: fresh ? t.success : t.border }, fresh && { borderWidth: 1.5 }]}>
+      {fresh ? (
+        <View style={[styles.freshTag, { backgroundColor: t.success }]}>
+          <Text variant="caption" color="#FFFFFF" style={{ fontWeight: '700' }}>
+            {tx('Yeni cevap')}
+          </Text>
+        </View>
+      ) : null}
       <Pressable onPress={() => setOpen((o) => !o)} style={{ flexDirection: 'row', gap: 10 }}>
         <Icon name={insight.kind === 'research' ? 'search' : 'question'} size={20} color={t.accent} />
         <Text variant="headline" style={{ flex: 1, fontSize: 16 }}>
@@ -294,7 +303,7 @@ function QuestionCard({ noteId, insight }: { noteId: string; insight: Insight })
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <ActivityIndicator size="small" color={t.secondary} />
               <Text variant="subhead" color={t.secondary}>
-                {tx('{0} araştırıyor', researcherLabel(settings))}
+                {tx('Cevap hazırlanıyor…')}
               </Text>
             </View>
           ) : insight.status === 'answered' && insight.answer && insight.reported ? (
@@ -318,11 +327,6 @@ function QuestionCard({ noteId, insight }: { noteId: string; insight: Insight })
                   ))}
                 </View>
               )}
-              {insight.answeredBy ? (
-                <Text variant="caption" color={t.tertiary} style={{ marginTop: 8 }}>
-                  {tx('Cevaplayan:')} {insight.answeredBy}
-                </Text>
-              ) : null}
             </>
           ) : insight.status === 'error' ? (
             <Text variant="footnote" color={t.danger}>
@@ -527,6 +531,7 @@ const styles = StyleSheet.create({
   scroll: { padding: 14, paddingBottom: 60 },
   hint: { padding: 18 },
   card: { borderRadius: 10, padding: 14, borderWidth: StyleSheet.hairlineWidth },
+  freshTag: { alignSelf: 'flex-start', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2, marginBottom: 8 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
   bulletRow: { flexDirection: 'row', gap: 8, paddingVertical: 4, alignItems: 'flex-start' },
   kind: { fontWeight: '700', marginTop: 2, width: 58 },

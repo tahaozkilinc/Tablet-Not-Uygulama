@@ -43,6 +43,8 @@ export interface ServerConfig {
   entitlementId: string;
   /** Kisisel modda (sabit belirtec) false: deneme/abonelik kontrolu yapilmaz. */
   requireEntitlement: boolean;
+  /** false: kullanici hesabini API ile kendisi silemez (silme talep formuyla istenir). */
+  allowSelfDelete?: boolean;
   trustProxy: boolean;
 }
 
@@ -305,6 +307,7 @@ export function createHandler(deps: Deps) {
     }
     if (path === '/v1/account') {
       await rate(user, 'other');
+      if (cfg.allowSelfDelete === false) throw new HttpError(403, 'Hesap silme talebi web sayfasından yapılır.', 'self_delete_off');
       if (!deps.admin) throw new HttpError(503, 'Hesap silme yapılandırılmamış.', 'admin_off');
       // Yalnizca belirtecin sahibi olan hesap silinir; govdeden kimlik alinmaz.
       await deps.admin.deleteUser(user.id);

@@ -2,7 +2,6 @@
  * El yazisi kalibrasyonu: harfler, rakamlar, isaretler ve birkac ornek kelime
  * kutulara tek tek yazdirilir. Sonunda kisisel "referans sayfasi" olusur.
  */
-import { router } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,6 +24,7 @@ import { useSettings } from '@/lib/settings';
 import { PAGE_WIDTH, type Stroke } from '@/lib/types';
 import { friendlyMessage } from '@/lib/errors';
 import { tx } from '@/i18n';
+import { goBack } from '@/lib/nav';
 
 export default function CalibrationScreen() {
   const t = useTheme();
@@ -109,13 +109,13 @@ export default function CalibrationScreen() {
   };
 
   if (done) {
-    return <Finished onClose={() => router.back()} onRestart={() => setIndex(0)} />;
+    return <Finished onClose={() => goBack()} onRestart={() => setIndex(0)} />;
   }
 
   return (
     <View style={{ flex: 1, backgroundColor: t.background, paddingTop: insets.top + 6 }}>
       <View style={styles.head}>
-        <IconButton name="x" label={tx('Kapat')} onPress={() => router.back()} color={t.accent} />
+        <IconButton name="x" label={tx('Kapat')} onPress={() => goBack()} color={t.accent} />
         <View style={{ flex: 1, alignItems: 'center' }}>
           <Text variant="headline">{tx('El yazınızı tanıtın')}</Text>
           <Text variant="footnote" color={t.secondary}>

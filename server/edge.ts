@@ -65,6 +65,8 @@ const handler = createHandler({
     allowSandbox: env('ALLOW_SANDBOX') === '1',
     entitlementId: env('REVENUECAT_ENTITLEMENT') || 'pro',
     requireEntitlement: true,
+    // Hesap uygulamadan ya da API'den silinmez; silme talep formuyla istenir.
+    allowSelfDelete: false,
     trustProxy: true,
   },
   verify: createSupabaseVerifier({ supabaseUrl }),

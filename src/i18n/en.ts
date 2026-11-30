@@ -589,4 +589,17 @@ export const EN: Record<string, string> = {
   "Üyelik tamamlanamadı": "Couldn't create the account",
   "Şifreyi gizle": "Hide password",
   "Şifreyi göster": "Show password",
+  // Telefonda cevap gostergesi, hesap sayfasi
+  "Akıllı panel, {0} yeni cevap": "Smart panel, {0} new answer|Smart panel, {0} new answers",
+  "Ayrıntı": "Details",
+  "Cevap hazırlanıyor…": "Preparing the answer…",
+  "Not okunuyor…": "Reading the note…",
+  "Okunamadı": "Couldn't read",
+  "Ortak kullanılan bir cihazdaysanız: notlarınız, ayarlarınız ve hatırlatmalarınız bu cihazdan silinir, hesabınız kalır.": "For shared devices: your notes, settings and reminders are removed from this device; your account stays.",
+  "Sorunuz cevaplanıyor…": "Answering your question…",
+  "Sorunuzun cevabı geldi": "Your answer is ready",
+  "Yeni cevap": "New answer",
+  "{0} soru cevaplanıyor…": "Answering {0} questions…",
+  "{0} sorunun cevabı geldi": "{0} answers are ready",
+  "Hesap silme talebi web sayfasından yapılır.": "Account deletion is requested on the web page.",
 };

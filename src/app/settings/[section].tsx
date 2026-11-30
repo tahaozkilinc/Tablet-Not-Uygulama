@@ -1,5 +1,5 @@
 /** Tek bir sistem ayari sayfasi (Yapay zeka, Yazma ve okuma, Takvim, Gelismis). */
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -8,6 +8,7 @@ import { isSettingsSection, SettingsPage, settingsPages } from '@/components/set
 import { useTheme } from '@/components/theme';
 import { Text } from '@/components/ui';
 import { tx } from '@/i18n';
+import { goBack } from '@/lib/nav';
 
 export default function SettingsSectionScreen() {
   const t = useTheme();
@@ -17,7 +18,7 @@ export default function SettingsSectionScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: t.background }}>
-      <Header title={valid ? settingsPages()[section].title : tx('Ayarlar')} onBack={() => router.back()} maxWidth={760} />
+      <Header title={valid ? settingsPages()[section].title : tx('Ayarlar')} onBack={() => goBack('/settings')} maxWidth={760} />
       <ScrollView
         contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40, maxWidth: 760, width: '100%', alignSelf: 'center' }}
         keyboardShouldPersistTaps="handled">

@@ -369,6 +369,16 @@ describe('Edge Function surumu', () => {
   });
 });
 
+describe('hesap silme kapali (Edge Function ayari)', () => {
+  it('allowSelfDelete=false iken kullanici hesabini silemez', async () => {
+    await stop();
+    await start({ allowSelfDelete: false });
+    const r = await req('/v1/account', { method: 'DELETE', token: await token({ sub: B }) });
+    expect(r.status).toBe(403);
+    expect(calls.deleted).toEqual([]);
+  });
+});
+
 describe('girdi dogrulama', () => {
   it('JSON olmayan icerik 415', async () => {
     const r = await req('/v1/analyze', { token: await token(), raw: 'x', headers: { 'Content-Type': 'text/plain' }, method: 'POST' });

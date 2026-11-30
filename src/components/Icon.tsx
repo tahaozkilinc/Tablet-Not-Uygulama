@@ -38,7 +38,8 @@ export type IconName =
   | 'eye'
   | 'eyeOff'
   | 'alert'
-  | 'external';
+  | 'external'
+  | 'logout';
 
 interface Props {
   name: IconName;
@@ -218,6 +219,8 @@ export function Icon({ name, size = 22, color = '#1F1C17', strokeWidth = 1.8 }: 
             <Circle cx={12} cy={17} r={1.1} fill={color} stroke="none" />
           </>
         );
+      case 'logout':
+        return <Path d="M14 4.5H17.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H14M10 16.5L5.5 12 10 7.5M5.5 12H15" {...p} />;
       case 'external':
         return <Path d="M14 4.5h5.5V10M19.5 4.5L11 13M17 14.5v3.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 5 18V9a1.5 1.5 0 0 1 1.5-1.5H10" {...p} />;
       case 'flag':

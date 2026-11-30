@@ -12,7 +12,8 @@ import { accountsEnabled } from '@/lib/config';
 import { updateSettings, useSettings } from '@/lib/settings';
 
 import { font, radius, useTheme } from '../theme';
-import { Field, IconButton, Row, Section, Text } from '../ui';
+import { Button, Field, IconButton, Row, Section, Text } from '../ui';
+import { askSignOut } from './account';
 import { tx } from '@/i18n';
 
 export function ProfilePage() {
@@ -42,7 +43,7 @@ export function ProfilePage() {
             {initials}
           </Text>
         </View>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 190 }}>
           <Text variant="headline" style={{ fontSize: 18 }} numberOfLines={1}>
             {name || tx('Adınızı yazın')}
           </Text>
@@ -52,6 +53,7 @@ export function ProfilePage() {
               : [s.profile.role, tx('Bilgileriniz yalnızca bu cihazda saklanır')].filter(Boolean).join(' · ')}
           </Text>
         </View>
+        {accountsEnabled && account ? <Button title={tx('Çıkış yap')} icon="logout" kind="tinted" small onPress={() => void askSignOut()} /> : null}
       </View>
 
       <Section title={tx('Sizi tanısın')} footer={tx('Hatt isimleri, kısaltmaları ve konuları bu bilgilere göre daha doğru okur. Notlarda geçen yeni isimler sözlüğe kendiliğinden eklenir.')}>
@@ -113,6 +115,6 @@ export function ProfilePage() {
 }
 
 const styles = StyleSheet.create({
-  card: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, borderRadius: radius.md, marginBottom: 24, borderWidth: StyleSheet.hairlineWidth },
+  card: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 14, padding: 16, borderRadius: radius.md, marginBottom: 24, borderWidth: StyleSheet.hairlineWidth },
   avatar: { width: 56, height: 56, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
 });

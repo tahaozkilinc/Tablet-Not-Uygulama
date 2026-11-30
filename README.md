@@ -54,6 +54,17 @@ npx eas-cli@latest build --profile preview --platform ios        # Apple Develop
   kullanicinin kendi yapay zeka anahtarlari (Vault, sifreli), gunluk sayac, saklama sureleri
 - `public/legal` - gizlilik politikasi ve kullanim kosullari (GitHub Pages'te yayinlanir)
 
+## Hesap silme talepleri
+
+Kullanici hesabini uygulamadan silemez. Google Play'in istedigi silme sayfasi:
+`https://tahaozkilinc.github.io/Tablet-Not-Uygulama/legal/delete-account.html`
+(Play Console > Data safety > "Delete account URL" alanina bu adres yazilir).
+Gelen talepler Supabase > Table Editor > `account_deletion_requests` tablosuna
+duser. Talebi yapan adrese e-postayla dogrulama gonderin; dogrulaninca hesabi
+Authentication > Users bolumunden silin ve talebin `handled_at` alanini
+doldurun. Anahtarlar, sayaclar ve bildirimler hesapla birlikte kendiliginden
+silinir. Talepler en gec 30 gun icinde islenmelidir.
+
 ## Ucretsiz yapay zeka (Hatt'in Gemini anahtari)
 
 Ucretsiz planda notlari Hatt'in kendi Gemini anahtari okur; kullanici anahtar

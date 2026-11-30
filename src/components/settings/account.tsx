@@ -1,17 +1,17 @@
 /**
- * Ayarlar > Hesap ve uyelik: hesap karti, plan, abonelik, baglantilar, cikis.
+ * Ayarlar > Hesap ve uyelik: hesap karti (cikis dugmesi kartin icinde), plan,
+ * abonelik ve baglantilar. Cikis icin uygulamanin kendi onay penceresi acilir.
  *
- * Hesabi silme Google Play ve App Store kurali geregi uygulamanin icinde
- * bulunmak zorundadir; one cikarilmaz, sayfanin en altinda kucuk bir
- * baglantidir. Cikis ve silme icin uygulamanin kendi onay penceresi acilir.
+ * Hesap uygulamanin icinden silinmez. Silme talebi, Google Play'in istedigi
+ * web sayfasindan yapilir (public/legal/delete-account.html).
  */
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
 
 import { tx } from '@/i18n';
-import { deleteAccount, loadProfile, logout, refreshSubscription, updateName, useProfile } from '@/lib/account';
+import { loadProfile, logout, refreshSubscription, updateName, useProfile } from '@/lib/account';
 import { config } from '@/lib/config';
 import { confirm, notify } from '@/lib/confirm';
 import { formatDate } from '@/lib/dates';
@@ -23,6 +23,16 @@ import { font, radius, useTheme } from '../theme';
 import { Button, Row, Section, Text } from '../ui';
 
 const PROVIDER: Record<string, string> = { google: 'Google', azure: 'Microsoft', apple: 'Apple' };
+
+/** Onay sorup cikis yapar (Ayarlar listesi, kenar menu ve hesap karti ayni yolu kullanir). */
+export async function askSignOut(): Promise<void> {
+  if (!(await confirm(tx('Çıkış yapılsın mı?'), tx('Notlarınız bu cihazda kalır.'), tx('Çıkış yap'), false))) return;
+  try {
+    await logout(false);
+  } catch (e) {
+    notify(tx('İşlem tamamlanamadı'), friendlyMessage(e));
+  }
+}
 
 export function AccountPage() {
   const t = useTheme();
@@ -62,25 +72,10 @@ export function AccountPage() {
     }
   };
 
-  const signOut = async () => {
-    if (await confirm(tx('Çıkış yapılsın mı?'), tx('Notlarınız bu cihazda kalır.'), tx('Çıkış yap'), false)) {
-      await act('logout', () => logout(false));
-    }
-  };
-
   const signOutAndWipe = async () => {
     if (await confirm(tx('Bu cihazdaki veriler silinsin mi?'), tx('Notlarınız, ayarlarınız ve hatırlatmalarınız bu cihazdan kalıcı olarak silinir.'), tx('Sil ve çık'))) {
       await act('wipe', () => logout(true));
     }
-  };
-
-  const removeAccount = async () => {
-    const ok = await confirm(
-      tx('Hesap kalıcı olarak silinsin mi?'),
-      tx('Hesabınız ve bu cihazdaki tüm notlarınız silinir. Bu işlem geri alınamaz. Aktif aboneliğiniz varsa ayrıca mağazadan iptal etmeniz gerekir.'),
-      tx('Hesabı sil'),
-    );
-    if (ok) await act('delete', deleteAccount);
   };
 
   return (
@@ -91,7 +86,7 @@ export function AccountPage() {
             {initials}
           </Text>
         </View>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 190 }}>
           <TextInput
             value={nameDraft ?? profile.fullName}
             onChangeText={setNameDraft}
@@ -114,6 +109,7 @@ export function AccountPage() {
             </Text>
           ) : null}
         </View>
+        <Button title={tx('Çıkış yap')} icon="logout" kind="tinted" small onPress={() => void askSignOut()} />
       </View>
 
       <Section title={tx('Üyelik')}>
@@ -142,33 +138,15 @@ export function AccountPage() {
         {config.supportEmail ? <Row title={tx('Destek')} value={config.supportEmail} onPress={() => void Linking.openURL(`mailto:${config.supportEmail}`)} last /> : null}
       </Section>
 
-      <Button title={tx('Çıkış yap')} kind="tinted" onPress={() => void signOut()} loading={busy === 'logout'} style={{ alignSelf: 'flex-start' }} />
-
-      {/* Magaza kurali geregi burada; one cikarilmaz. */}
-      <View style={styles.quiet}>
-        <Pressable onPress={() => void signOutAndWipe()} accessibilityRole="button" style={styles.quietLink}>
-          <Text variant="footnote" color={t.tertiary}>
-            {tx('Çıkış yap ve bu cihazdaki verileri sil')}
-          </Text>
-        </Pressable>
-        <Pressable onPress={() => void removeAccount()} accessibilityRole="button" style={styles.quietLink}>
-          {busy === 'delete' ? (
-            <ActivityIndicator size="small" />
-          ) : (
-            <Text variant="footnote" color={t.tertiary}>
-              {tx('Hesabımı kalıcı olarak sil')}
-            </Text>
-          )}
-        </Pressable>
-      </View>
+      <Section footer={tx('Ortak kullanılan bir cihazdaysanız: notlarınız, ayarlarınız ve hatırlatmalarınız bu cihazdan silinir, hesabınız kalır.')}>
+        <Row title={tx('Çıkış yap ve bu cihazdaki verileri sil')} icon="trash" iconColor={t.danger} destructive onPress={() => void signOutAndWipe()} last />
+      </Section>
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 18, borderRadius: radius.md, marginBottom: 28, borderWidth: StyleSheet.hairlineWidth },
+  card: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 16, padding: 18, borderRadius: radius.md, marginBottom: 28, borderWidth: StyleSheet.hairlineWidth },
   avatar: { width: 64, height: 64, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
   name: { fontSize: 20, fontWeight: '600', paddingVertical: 2, outlineStyle: 'none' } as object,
-  quiet: { marginTop: 40, gap: 2, alignItems: 'flex-start' },
-  quietLink: { minHeight: 44, justifyContent: 'center' },
 });
