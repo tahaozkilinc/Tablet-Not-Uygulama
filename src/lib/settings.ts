@@ -98,7 +98,7 @@ export const DEFAULT_SETTINGS: Settings = {
   profile: { name: '', role: '', about: '' },
   glossary: [],
   mcpServers: [],
-  research: { mode: 'mcp', serverId: null, tool: null, argName: '', sendContext: true },
+  research: { mode: 'builtin', serverId: null, tool: null, argName: '', sendContext: true },
   penColor: '#1C1C1E',
   penWidth: 2.6,
   pencilOnly: false,

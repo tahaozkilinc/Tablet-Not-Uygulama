@@ -1,11 +1,15 @@
-/** Ayarlar: yapay zeka baglantisi, arastirma (MCP), okuma, hatirlaticilar, kisisellestirme. */
+/**
+ * Ayarlar: once herkesin ihtiyac duydugu kisa liste (yapay zeka, okuma ve
+ * sorular, hatirlaticilar, el yazisi, kisisellestirme). Sunucu, model adlari
+ * ve MCP gibi teknik secenekler kapali "Gelismis" bolumunde durur.
+ */
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { availableGeminiModels, testConnection } from '@/ai';
+import { availableGeminiModels, researcherLabel, testConnection } from '@/ai';
 import type { GeminiModelInfo } from '@/ai/gemini';
 import { cleanApiKey } from '@/ai/keys';
 import { AccountAiSection } from '@/components/AccountAiSection';
@@ -37,6 +41,8 @@ export default function SettingsScreen() {
   const [testing, setTesting] = useState(false);
   const [glossary, setGlossary] = useState(s.glossary.join(', '));
   const [showCorrections, setShowCorrections] = useState(false);
+  const [advanced, setAdvanced] = useState(false);
+  const byok = !accountsEnabled || config.allowByok || (isPro && s.useOwnAi);
 
   useEffect(() => {
     const provider = s.provider;
@@ -82,7 +88,7 @@ export default function SettingsScreen() {
         contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40, maxWidth: 760, width: '100%', alignSelf: 'center' }}
         keyboardShouldPersistTaps="handled">
         {accountsEnabled && <AccountAiSection />}
-        {(!accountsEnabled || config.allowByok || (isPro && s.useOwnAi)) && (
+        {byok && (
           <>
         <Section
           title="Yapay zeka (notu okuyan)"
@@ -101,7 +107,8 @@ export default function SettingsScreen() {
                 { value: 'gemini', label: 'Gemini (ücretsiz)' },
                 { value: 'claude', label: 'Claude' },
                 { value: 'openai', label: 'ChatGPT' },
-                { value: 'server', label: 'Sunucu' },
+                // Kendi sunucusu Gelismis bolumunden acilir; aciksa burada da gorunur.
+                ...(s.provider === 'server' ? [{ value: 'server' as const, label: 'Sunucu' }] : []),
               ]}
             />
           </View>
@@ -125,14 +132,6 @@ export default function SettingsScreen() {
             }
           />
           {s.provider === 'gemini' && <GeminiModelPicker />}
-          {(s.provider === 'claude' || s.provider === 'openai') && (
-            <Field
-              label="Model"
-              value={s.provider === 'claude' ? s.claudeModel : s.openaiModel}
-              onChangeText={(v) => void updateSettings(s.provider === 'claude' ? { claudeModel: v.trim() } : { openaiModel: v.trim() })}
-              last
-            />
-          )}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}>
             <Button title="Kaydet ve test et" small onPress={saveKey} loading={testing} />
             {testMsg && (
@@ -145,9 +144,15 @@ export default function SettingsScreen() {
           </>
         )}
 
-        <ResearchSettings />
-
-        <Section title="Okuma" footer="Hatt siz yazmayı bıraktıktan bu kadar süre sonra el yazınızı okur ve temiz metne çevirir.">
+        <Section
+          title="Okuma ve sorular"
+          footer="Hatt siz yazmayı bıraktıktan bu kadar süre sonra el yazınızı okur. Soru işaretiyle biten satırların cevabı, kaynağıyla birlikte notun yanına yazılır.">
+          <Row
+            title="Soruları otomatik cevapla"
+            subtitle={`Cevaplayan: ${researcherLabel(s)}`}
+            switchValue={s.autoAnswer}
+            onSwitch={(autoAnswer) => void updateSettings({ autoAnswer })}
+          />
           <View style={{ padding: 12, gap: 8 }}>
             <Text variant="subhead" color={t.secondary}>
               Otomatik okuma
@@ -262,6 +267,35 @@ export default function SettingsScreen() {
             />
           </View>
         </Section>
+
+        <Section footer={advanced ? undefined : 'Kendi sunucunuz, model adları ve MCP ile başka bir yapay zekaya soru gönderme.'}>
+          <Row title="Gelişmiş" icon="settings" value={advanced ? 'Gizle' : 'Göster'} onPress={() => setAdvanced((v) => !v)} last />
+        </Section>
+        {advanced && (
+          <>
+            {byok && (
+              <Section
+                title="Yapay zeka (gelişmiş)"
+                footer="Uygulamayı başkalarına açtığınızda önerilen yol kendi sunucunuzdur: API anahtarı sunucuda durur, uygulamada bulunmaz. Kurulum için rehbere bakın.">
+                <Row
+                  title="Kendi sunucumu kullan"
+                  switchValue={s.provider === 'server'}
+                  onSwitch={(on) => void updateSettings({ provider: on ? 'server' : 'gemini' })}
+                  last={s.provider !== 'claude' && s.provider !== 'openai'}
+                />
+                {(s.provider === 'claude' || s.provider === 'openai') && (
+                  <Field
+                    label="Model adı"
+                    value={s.provider === 'claude' ? s.claudeModel : s.openaiModel}
+                    onChangeText={(v) => void updateSettings(s.provider === 'claude' ? { claudeModel: v.trim() } : { openaiModel: v.trim() })}
+                    last
+                  />
+                )}
+              </Section>
+            )}
+            <ResearchSettings />
+          </>
+        )}
 
         <Section title="Hakkında">
           <Row

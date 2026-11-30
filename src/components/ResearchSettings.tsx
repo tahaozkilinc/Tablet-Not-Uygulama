@@ -1,12 +1,13 @@
 /**
- * Ayarlar > Arastirma: soru isaretli satirlari kim arastiracak?
- * Varsayilan: kullanicinin MCP ile bagladigi yapay zeka. Hatt soruyu ve
- * baglami oraya gonderir, cevabi getirip notun yanina yazar.
+ * Ayarlar > Gelismis > Arastirma: soru isaretli satirlari kim arastiracak?
+ * Varsayilan: notu okuyan yapay zeka, web aramasiyla. Istenirse soru MCP ile
+ * baglanan baska bir yapay zekaya gonderilir; baglanti ya da arac secilmemisse
+ * yine notu okuyan yapay zeka cevaplar (kullanici cevapsiz kalmaz).
  */
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
-import { refreshMcpTools, testResearch } from '@/ai';
+import { refreshMcpTools, researcherLabel, researchMode, testResearch } from '@/ai';
 import { detectArgName, isAllowedMcpUrl } from '@/ai/research';
 import { uid } from '@/lib/ink';
 import { type McpServer, setMcpToken, updateSettings, useSettings } from '@/lib/settings';
@@ -66,23 +67,24 @@ export function ResearchSettings() {
         title="Araştırma"
         footer={
           r.mode === 'mcp'
-            ? 'Hatt soru işaretli satırları kendisi araştırmaz: soruyu (ve isterseniz not bağlamını) sizin MCP ile bağladığınız yapay zekaya gönderir, onun bulduğu cevabı notun yanına yazar.'
-            : 'Soruları notu okuyan yapay zeka (Claude ya da ChatGPT) web aramasıyla cevaplar. Aşağıdaki MCP bağlantıları açıksa onlara da bakabilir.'
+            ? researchMode(s) === 'mcp'
+              ? 'Soru (ve isterseniz not bağlamı) MCP ile bağladığınız yapay zekaya gider; onun bulduğu cevap notun yanına yazılır.'
+              : 'Bir MCP bağlantısı ve aracı seçilene kadar soruları notu okuyan yapay zeka web aramasıyla cevaplar.'
+            : 'Soruları notu okuyan yapay zeka web aramasıyla cevaplar. Aşağıdaki MCP bağlantıları açıksa onlara da bakabilir.'
         }>
         <View style={{ padding: 12 }}>
           <Segmented
             value={r.mode}
             onChange={(mode) => void setResearch({ mode })}
             options={[
-              { value: 'mcp', label: 'Benim yapay zekam (MCP)' },
               { value: 'builtin', label: 'Hatt (web araması)' },
+              { value: 'mcp', label: 'Kendi yapay zekam (MCP)' },
             ]}
           />
         </View>
-        {r.mode === 'builtin' && (
+        {researchMode(s) === 'builtin' && (
           <Row title="Cevaplarken internette ara" switchValue={s.webSearch} onSwitch={(webSearch) => void updateSettings({ webSearch })} />
         )}
-        <Row title="Soruları otomatik gönder" subtitle="Not okununca sorular hemen araştırılır" switchValue={s.autoAnswer} onSwitch={(autoAnswer) => void updateSettings({ autoAnswer })} />
         <Row
           title="Not bağlamını da gönder"
           subtitle="Not metni ve 'Sizi tanısın' bilgileri; yapay zeka soruyu doğru anlasın"
@@ -177,7 +179,7 @@ export function ResearchSettings() {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}>
           <Button title="Deneme sorusu gönder" small kind="tinted" icon="question" onPress={runTest} loading={testing} />
           <Text variant="footnote" color={t.secondary} style={{ flex: 1 }}>
-            {'"KDV ne demek?" sorusunu seçili yapay zekaya gönderir.'}
+            {`"KDV ne demek?" sorusunu ${researcherLabel(s)} cevaplar.`}
           </Text>
         </View>
         {testMsg && (

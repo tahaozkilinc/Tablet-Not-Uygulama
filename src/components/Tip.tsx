@@ -25,7 +25,7 @@ export function Tip({ id, after, text, arrow = 'up-right', style }: { id: string
         <Text variant="callout" color={t.onInk}>
           {text}
         </Text>
-        <Pressable onPress={() => void dismissTip(id)} hitSlop={8} accessibilityRole="button" style={styles.ok}>
+        <Pressable onPress={() => void dismissTip(id)} accessibilityRole="button" style={styles.ok}>
           <Text variant="subhead" color={t.onInk} style={{ fontWeight: '600' }}>
             Anladım
           </Text>
@@ -39,5 +39,6 @@ const styles = StyleSheet.create({
   wrap: { position: 'absolute', zIndex: 20, maxWidth: 290 },
   bubble: { borderRadius: 10, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 10 },
   arrow: { position: 'absolute', width: 12, height: 12, transform: [{ rotate: '45deg' }], borderRadius: 2 },
-  ok: { alignSelf: 'flex-end', marginTop: 8 },
+  // Metin balonun sag kenarinda hizali kalir, dokunma alani 44 px olur.
+  ok: { alignSelf: 'flex-end', minHeight: 44, minWidth: 64, justifyContent: 'center', alignItems: 'flex-end', paddingHorizontal: 12, marginRight: -12, marginBottom: -8, marginTop: 2 },
 });

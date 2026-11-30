@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildArguments, buildResearchPrompt, cleanMarkdown, detectArgName, extractAnswer, pickDefaultTool } from '@/ai/research';
+import { buildArguments, buildResearchPrompt, cleanMarkdown, detectArgName, effectiveResearchMode, extractAnswer, pickDefaultTool } from '@/ai/research';
 
 describe('detectArgName / buildArguments', () => {
   it('uses a query field', () => {
@@ -95,5 +95,20 @@ describe('buildResearchPrompt', () => {
   it('does not repeat the instruction when the line already says araştır', () => {
     const p = buildResearchPrompt({ ...base, question: 'İstatistiki verileri araştır', kind: 'research', sendContext: false });
     expect(p.startsWith('İstatistiki verileri araştır')).toBe(true);
+  });
+});
+
+describe('effectiveResearchMode', () => {
+  const servers = [{ id: 'm1' }];
+  it('uses MCP only when a server and a tool are selected', () => {
+    expect(effectiveResearchMode({ mode: 'mcp', serverId: 'm1', tool: 'ask' }, servers)).toBe('mcp');
+  });
+  it('falls back to the reading AI when MCP is not set up', () => {
+    expect(effectiveResearchMode({ mode: 'mcp', serverId: null, tool: null }, servers)).toBe('builtin');
+    expect(effectiveResearchMode({ mode: 'mcp', serverId: 'm1', tool: null }, servers)).toBe('builtin');
+    expect(effectiveResearchMode({ mode: 'mcp', serverId: 'gone', tool: 'ask' }, servers)).toBe('builtin');
+  });
+  it('keeps builtin as builtin', () => {
+    expect(effectiveResearchMode({ mode: 'builtin', serverId: 'm1', tool: 'ask' }, servers)).toBe('builtin');
   });
 });

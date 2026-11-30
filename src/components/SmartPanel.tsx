@@ -231,6 +231,7 @@ function QuestionCard({ noteId, insight }: { noteId: string; insight: Insight })
   const t = useTheme();
   const [open, setOpen] = useState(true);
   const researchReady = useResearchReady();
+  const settings = useSettings();
   const answering = insight.status === 'answering';
   return (
     <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
@@ -246,7 +247,7 @@ function QuestionCard({ noteId, insight }: { noteId: string; insight: Insight })
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <ActivityIndicator size="small" color={t.secondary} />
               <Text variant="subhead" color={t.secondary}>
-                {researcherLabel()} araştırıyor
+                {researcherLabel(settings)} araştırıyor
               </Text>
             </View>
           ) : insight.status === 'answered' && insight.answer ? (
@@ -283,7 +284,7 @@ function QuestionCard({ noteId, insight }: { noteId: string; insight: Insight })
           ) : (
             <Pressable onPress={() => router.push('/settings')}>
               <Text variant="footnote" color={t.warning}>
-                Araştırma bağlantısı yok. Soruyu yapay zekanıza göndermek için Ayarlar &gt; Araştırma bölümünden bir MCP bağlantısı ekleyin.
+                Soruları cevaplamak için yapay zekayı bağlayın: Ayarlar &gt; Yapay zeka (ücretsiz Gemini anahtarı yeterli).
               </Text>
             </Pressable>
           )}

@@ -22,7 +22,7 @@ import { renderCalibrationSheet, renderNoteImages } from '@/lib/render';
 import { featuresActive, isPro } from '@/lib/account';
 import { accessToken } from '@/lib/auth';
 import { accountsEnabled, config } from '@/lib/config';
-import { getApiKey, getMcpToken, getSettings, type McpServer, updateSettings } from '@/lib/settings';
+import { getApiKey, getMcpToken, getSettings, type McpServer, type Settings, updateSettings } from '@/lib/settings';
 import { diffWords } from '@/lib/textdiff';
 import type { Insight, Note } from '@/lib/types';
 
@@ -32,7 +32,7 @@ import { modelLabel } from './models';
 import { analyzeWithOpenAi, answerWithOpenAi, makeOpenAiClient, toOpenAiError } from './openai';
 import { McpClient, McpError, type McpToolInfo } from './mcpClient';
 import { analyzeRemote, answerRemote, listModelsRemote } from './remote';
-import { buildArguments, buildResearchPrompt, extractAnswer, isAllowedMcpUrl, pickDefaultTool } from './research';
+import { buildArguments, buildResearchPrompt, effectiveResearchMode, extractAnswer, isAllowedMcpUrl, pickDefaultTool } from './research';
 import type { AnalysisResult, AnalyzeInput, AnswerInput, AnswerResult, PersonalContext } from './schema';
 
 export { AiError };
@@ -99,8 +99,8 @@ async function geminiModel(): Promise<string> {
 }
 
 /** Ekranda "Okundu · ..." yaninda gosterilen model adi. */
-export function readerLabel(): string {
-  const s = getSettings();
+/** Render icinde cagrilirken guncel ayarlar verilmeli (React Compiler degismeyen cagrilari onbellege alir). */
+export function readerLabel(s: Settings = getSettings()): string {
   if (!ownAi()) return 'Hatt';
   if (s.provider === 'gemini') return `${modelLabel('gemini', s.geminiModel)} · ücretsiz`;
   if (s.provider === 'claude') return modelLabel('claude', s.claudeModel);
@@ -240,18 +240,20 @@ function researchServer(): McpServer | null {
   return getSettings().mcpServers.find((m) => m.id === r.serverId) ?? null;
 }
 
-/** Sorular cevaplanabilir durumda mi (secili moda gore)? */
+/** MCP yalnizca baglanti ve arac seciliyse; aksi halde notu okuyan yapay zeka cevaplar. */
+export function researchMode(s: Settings = getSettings()): 'mcp' | 'builtin' {
+  return effectiveResearchMode(s.research, s.mcpServers);
+}
+
+/** Sorular cevaplanabilir durumda mi? */
 export async function isResearchConfigured(): Promise<boolean> {
-  const r = getSettings().research;
-  if (r.mode === 'builtin') return isConfigured();
-  return !!researchServer() && !!r.tool;
+  return researchMode() === 'mcp' || isConfigured();
 }
 
 /** Panelde "Cevaplayan: ..." olarak gosterilen ad. */
-export function researcherLabel(): string {
-  const s = getSettings();
-  if (s.research.mode === 'builtin') return readerLabel();
-  const srv = researchServer();
+export function researcherLabel(s: Settings = getSettings()): string {
+  if (researchMode(s) === 'builtin') return readerLabel(s);
+  const srv = s.mcpServers.find((m) => m.id === s.research.serverId);
   return srv ? `${srv.name}${s.research.tool ? ` (${s.research.tool})` : ''}` : 'MCP';
 }
 
@@ -322,7 +324,7 @@ async function researchViaMcp(req: ResearchRequest): Promise<AnswerResult> {
 /** Ayarlar ekranindaki "Deneme sorusu gonder". */
 export async function testResearch(question = 'KDV ne demek?'): Promise<AnswerResult> {
   const req: ResearchRequest = { question, kind: 'question', noteTitle: 'Deneme', noteText: '' };
-  if (getSettings().research.mode === 'mcp') return researchViaMcp(req);
+  if (researchMode() === 'mcp') return researchViaMcp(req);
   const s = getSettings();
   return callAnswer({ ...req, now: nowContext(), webSearch: s.webSearch, profile: s.profile });
 }
@@ -512,9 +514,10 @@ export async function answerInsight(noteId: string, insightId: string): Promise<
       noteText: note.analysis?.text ?? '',
       noteTitle: note.title,
     };
-    // Varsayilan: Hatt arastirmaz, soruyu kullanicinin MCP ile bagladigi yapay zekaya iletir.
+    // MCP baglantisi seciliyse soru kullanicinin kendi yapay zekasina gider;
+    // degilse notu okuyan yapay zeka web aramasiyla cevaplar.
     const res =
-      s.research.mode === 'mcp'
+      researchMode() === 'mcp'
         ? await researchViaMcp(req)
         : await callAnswer({ ...req, now: nowContext(), webSearch: s.webSearch, profile: s.profile });
     patchInsight(noteId, insightId, {

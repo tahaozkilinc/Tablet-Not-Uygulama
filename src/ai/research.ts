@@ -189,3 +189,16 @@ export function extractAnswer(result: McpCallResult): ResearchAnswer {
     sources: [...sources.entries()].slice(0, 8).map(([url, title]) => ({ url, title })),
   };
 }
+
+/**
+ * Sorulari kimin cevaplayacagi. MCP yalnizca bir baglanti ve araci gercekten
+ * secilmisse kullanilir; aksi halde notu okuyan yapay zeka web aramasiyla
+ * cevaplar. Boylece hicbir sey ayarlamayan kullanici da cevap alir.
+ */
+export function effectiveResearchMode(
+  research: { mode: 'mcp' | 'builtin'; serverId: string | null; tool: string | null },
+  servers: { id: string }[],
+): 'mcp' | 'builtin' {
+  if (research.mode !== 'mcp' || !research.tool) return 'builtin';
+  return servers.some((s) => s.id === research.serverId) ? 'mcp' : 'builtin';
+}

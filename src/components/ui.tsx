@@ -344,8 +344,9 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: 1,
   },
-  buttonSmall: { minHeight: 34, paddingHorizontal: 12, borderRadius: radius.sm + 2, gap: 6 },
-  iconButton: { width: 38, height: 38, borderRadius: radius.sm + 2, alignItems: 'center', justifyContent: 'center' },
+  // Dokunma alani en az 44 px (Apple ve Google'in onerdigi alt sinir).
+  buttonSmall: { minHeight: 44, paddingHorizontal: 14, borderRadius: radius.sm + 2, gap: 6 },
+  iconButton: { width: 44, height: 44, borderRadius: radius.sm + 2, alignItems: 'center', justifyContent: 'center' },
   sectionTitle: { marginLeft: 2, marginBottom: 8 },
   sectionFooter: { marginHorizontal: 2, marginTop: 8 },
   sectionBody: { borderRadius: radius.md, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth },
@@ -355,7 +356,7 @@ const styles = StyleSheet.create({
   field: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 4 },
   input: { borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 },
   tabs: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, gap: 18 },
-  tab: { paddingVertical: 9, borderBottomWidth: 2, marginBottom: -StyleSheet.hairlineWidth },
+  tab: { minHeight: 44, minWidth: 44, paddingHorizontal: 4, justifyContent: 'center', alignItems: 'center', borderBottomWidth: 2, marginBottom: -StyleSheet.hairlineWidth },
   pill: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 4, alignSelf: 'flex-start' },
   empty: { alignItems: 'center', justifyContent: 'center', padding: 40, flex: 1 },
 });

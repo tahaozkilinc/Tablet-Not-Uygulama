@@ -20,6 +20,10 @@ import { flushNote, peekNote, updateNote, useNote } from '@/lib/notes';
 import { updateSettings, useSettings } from '@/lib/settings';
 import type { Stroke } from '@/lib/types';
 
+/** Ust cubuk ve arac satiri yukseklikleri (acilir menulerin konumu icin): 44 px dugme + bosluklar. */
+const BAR = 55;
+const ROW = 53;
+
 type Op = { kind: 'add'; strokes: Stroke[] } | { kind: 'erase'; strokes: Stroke[] };
 
 export default function NoteScreen() {
@@ -38,6 +42,9 @@ export default function NoteScreen() {
   const setPanelOpen = (fn: (open: boolean) => boolean) => setPanelChoice({ wide, open: fn(panelOpen) });
   // Tum araclar tek satira sigiyorsa ust cubukta, sigmiyorsa ikinci satirda kaydirilabilir.
   const wideBar = width >= 1000;
+  // Telefonda (dar ekran) renkler ve kalinliklar tek dugmenin arkasinda: arac cubugu kaydirmadan sigar.
+  const compactBar = width < 640;
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [tool, setTool] = useState<InkTool>('pen');
   const [shareOpen, setShareOpen] = useState(false);
   const [aiReady, setAiReady] = useState(true);
@@ -192,34 +199,63 @@ export default function NoteScreen() {
     }
   };
 
+  const colorButtons = PEN_COLORS.map((c) => (
+    <Pressable
+      key={c}
+      accessibilityLabel="Kalem rengi"
+      accessibilityState={{ selected: settings.penColor === c }}
+      onPress={() => {
+        setTool('pen');
+        setPaletteOpen(false);
+        void updateSettings({ penColor: c });
+      }}
+      style={styles.hit}>
+      <View style={[styles.colorDot, { borderColor: settings.penColor === c && tool === 'pen' ? t.accent : 'transparent' }]}>
+        <View style={[styles.colorInner, { backgroundColor: c }]} />
+      </View>
+    </Pressable>
+  ));
+  const widthButtons = PEN_WIDTHS.map((w) => (
+    <Pressable
+      key={w}
+      accessibilityLabel="Kalem kalınlığı"
+      accessibilityState={{ selected: settings.penWidth === w }}
+      onPress={() => {
+        setPaletteOpen(false);
+        void updateSettings({ penWidth: w });
+      }}
+      style={styles.hit}>
+      <View style={[styles.widthBtn, settings.penWidth === w && { backgroundColor: t.accentSoft }]}>
+        <View style={{ width: 16, height: w + 0.5, borderRadius: 3, backgroundColor: t.label }} />
+      </View>
+    </Pressable>
+  ));
+  const divider = (key?: string) => <View key={key} style={[styles.divider, { backgroundColor: t.separator }]} />;
+
   const toolbar = (
     <View style={styles.tools}>
       <IconButton name="pen" label="Kalem" active={tool === 'pen'} onPress={() => setTool('pen')} />
       <IconButton name="eraser" label="Silgi" active={tool === 'eraser'} onPress={() => setTool('eraser')} />
-      <View style={[styles.divider, { backgroundColor: t.separator }]} />
-      {PEN_COLORS.map((c) => (
+      {divider()}
+      {compactBar ? (
+        // Telefonda renk ve kalinlik tek dugmede: dokununca kucuk bir palet acilir.
         <Pressable
-          key={c}
-          accessibilityLabel="Kalem rengi"
-          onPress={() => {
-            setTool('pen');
-            void updateSettings({ penColor: c });
-          }}
-          style={[styles.colorDot, { borderColor: settings.penColor === c && tool === 'pen' ? t.accent : 'transparent' }]}>
-          <View style={[styles.colorInner, { backgroundColor: c }]} />
+          accessibilityLabel="Renk ve kalınlık"
+          accessibilityState={{ expanded: paletteOpen }}
+          onPress={() => setPaletteOpen((o) => !o)}
+          style={[styles.hit, paletteOpen && { backgroundColor: t.accentSoft, borderRadius: 8 }]}>
+          <View style={[styles.colorDot, { borderColor: t.accent }]}>
+            <View style={[styles.colorInner, { backgroundColor: settings.penColor }]} />
+          </View>
         </Pressable>
-      ))}
-      <View style={[styles.divider, { backgroundColor: t.separator }]} />
-      {PEN_WIDTHS.map((w) => (
-        <Pressable
-          key={w}
-          accessibilityLabel="Kalem kalınlığı"
-          onPress={() => void updateSettings({ penWidth: w })}
-          style={[styles.widthBtn, settings.penWidth === w && { backgroundColor: t.accentSoft }]}>
-          <View style={{ width: 16, height: w + 0.5, borderRadius: 3, backgroundColor: t.label }} />
-        </Pressable>
-      ))}
-      <View style={[styles.divider, { backgroundColor: t.separator }]} />
+      ) : (
+        <>
+          {colorButtons}
+          {divider()}
+          {widthButtons}
+        </>
+      )}
+      {divider()}
       <IconButton name="undo" label="Geri al" onPress={undo} disabled={hist.undo === 0} />
       <IconButton name="redo" label="Yinele" onPress={redo} disabled={hist.redo === 0} />
       <IconButton
@@ -250,14 +286,27 @@ export default function NoteScreen() {
         </View>
       </View>
 
-      {!wideBar && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[styles.toolRow, { backgroundColor: t.surface, borderBottomColor: t.separator }]} contentContainerStyle={{ paddingHorizontal: 8 }}>
-          {toolbar}
-        </ScrollView>
+      {!wideBar &&
+        (compactBar ? (
+          <View style={[styles.toolRow, styles.toolRowCompact, { backgroundColor: t.surface, borderBottomColor: t.separator }]}>{toolbar}</View>
+        ) : (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[styles.toolRow, { backgroundColor: t.surface, borderBottomColor: t.separator }]} contentContainerStyle={{ paddingHorizontal: 8 }}>
+            {toolbar}
+          </ScrollView>
+        ))}
+
+      {compactBar && paletteOpen && (
+        <>
+          <Pressable style={[StyleSheet.absoluteFill, { zIndex: 9 }]} accessibilityLabel="Paleti kapat" onPress={() => setPaletteOpen(false)} />
+          <View style={[styles.palette, { top: insets.top + BAR + ROW, backgroundColor: t.surface, borderColor: t.border, shadowColor: '#000' }]}>
+            <View style={styles.paletteRow}>{colorButtons}</View>
+            <View style={[styles.paletteRow, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.separator }]}>{widthButtons}</View>
+          </View>
+        </>
       )}
 
       {shareOpen && (
-        <View style={[styles.menu, { top: insets.top + (wideBar ? 56 : 104), backgroundColor: t.surface, borderColor: t.border, shadowColor: '#000' }]}>
+        <View style={[styles.menu, { top: insets.top + BAR + (wideBar ? 0 : ROW), backgroundColor: t.surface, borderColor: t.border, shadowColor: '#000' }]}>
           <MenuItem icon="doc" label="PDF olarak paylaş (Drive, Dosyalar...)" onPress={() => share('pdf')} />
           <MenuItem icon="mail" label="E-posta ile gönder" onPress={() => share('mail')} />
           <MenuItem icon="copy" label="Metni kopyala" onPress={() => share('copy')} />
@@ -271,7 +320,7 @@ export default function NoteScreen() {
           after="editor-write"
           arrow="up-right"
           text="Okunan metin, sorular ve görevler için bu düğmeye dokunun."
-          style={{ top: insets.top + 50, right: 8 }}
+          style={{ top: insets.top + BAR - 4, right: 8 }}
         />
       )}
       <View style={styles.body}>
@@ -358,11 +407,27 @@ const styles = StyleSheet.create({
   title: { fontSize: 20, minWidth: 140, flexShrink: 1, flexGrow: 1, maxWidth: 360, paddingVertical: 6, outlineStyle: 'none' } as object,
   tools: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   toolRow: { flexGrow: 0, paddingVertical: 4, borderBottomWidth: StyleSheet.hairlineWidth },
+  toolRowCompact: { paddingHorizontal: 4, alignItems: 'center' },
   rightTools: { flexDirection: 'row', alignItems: 'center', gap: 2, marginLeft: 'auto' },
   divider: { width: StyleSheet.hairlineWidth, height: 22, marginHorizontal: 6 },
+  // Her dugmenin dokunma alani 44 px; gorunen halka ve kutu daha kucuk.
+  hit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   colorDot: { width: 30, height: 30, borderRadius: 15, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   colorInner: { width: 20, height: 20, borderRadius: 10 },
   widthBtn: { width: 34, height: 34, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  palette: {
+    position: 'absolute',
+    left: 8,
+    zIndex: 10,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 4,
+    shadowOpacity: 0.1,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 8,
+  },
+  paletteRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 2 },
   body: { flex: 1, flexDirection: 'row' },
   meetingTag: { position: 'absolute', top: 10, left: 12, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, maxWidth: '70%' },
   menu: {
