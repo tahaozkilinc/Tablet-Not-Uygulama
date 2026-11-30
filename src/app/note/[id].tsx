@@ -4,11 +4,11 @@
  */
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isConfigured, readNote, useReadState } from '@/ai';
-import { InkCanvas, type InkTool } from '@/components/InkCanvas';
+import { InkCanvas, type InkTool, LINE_GAP } from '@/components/InkCanvas';
 import { DRAWER_TAB, DRAWER_TAB_TOP, PanelDrawer } from '@/components/PanelDrawer';
 import { SmartPanel } from '@/components/SmartPanel';
 import { fonts, PEN_COLORS, PEN_WIDTHS, useTheme } from '@/components/theme';
@@ -20,9 +20,10 @@ import { setVisibleNote } from '@/lib/answerNotify';
 import { isAnswerable } from '@/lib/insights';
 import { confirm, notify } from '@/lib/confirm';
 import { copyNote, emailNote, sharePdf } from '@/lib/export';
+import { uid } from '@/lib/ink';
 import { flushNoteSafe, peekNote, updateNote, useNote } from '@/lib/notes';
 import { updateSettings, useSettings } from '@/lib/settings';
-import type { Insight, Stroke } from '@/lib/types';
+import { type Insight, type NoteText, PAGE_WIDTH, type Stroke } from '@/lib/types';
 import { friendlyMessage } from '@/lib/errors';
 import { tx } from '@/i18n';
 
@@ -31,6 +32,18 @@ const BAR = 55;
 const ROW = 53;
 
 type Op = { kind: 'add'; strokes: Stroke[] } | { kind: 'erase'; strokes: Stroke[] };
+
+/** Yeni metin kutusu: dokunulan satira oturur, sayfanin disina tasmaz. */
+function newTextBox(x: number, y: number, color: string): NoteText {
+  return {
+    id: uid('t'),
+    x: Math.min(Math.max(12, x - 8), PAGE_WIDTH - 260),
+    y: Math.max(LINE_GAP, Math.floor(y / LINE_GAP) * LINE_GAP),
+    text: '',
+    color,
+    t: Date.now(),
+  };
+}
 
 /** Bir cevabin kimligi: ayni soru tekrar sorulup yeni cevap gelince yeni sayilir. */
 const answerKey = (i: Insight) => `${i.id}\u0000${i.answer ?? ''}`;
@@ -99,7 +112,13 @@ export default function NoteScreen() {
   };
   const togglePanel = () => setPanel(!panelOpen);
 
-  const hasNewInk = !!note && note.strokes.length > 0 && (!note.analysis || note.strokes.some((s) => s.t > note.analysis!.strokesUntil));
+  const typedTexts = note?.texts ?? [];
+  const hasNewInk =
+    !!note &&
+    (note.strokes.length > 0 || typedTexts.some((x) => x.text.trim())) &&
+    (!note.analysis ||
+      note.strokes.some((s) => s.t > note.analysis!.strokesUntil) ||
+      typedTexts.some((x) => x.t > note.analysis!.strokesUntil));
 
   const scheduleRead = useCallback(() => {
     if (idleTimer.current) clearTimeout(idleTimer.current);
@@ -111,7 +130,9 @@ export default function NoteScreen() {
     const n = peekNote(id);
     const since = n?.analysis?.strokesUntil ?? 0;
     const fresh = n ? n.strokes.filter((st) => st.t > since).length : 0;
-    const delay = fresh >= 5 || !n?.analysis ? secs : Math.max(secs, 15);
+    // Klavyeyle yazilan bir satir da "yeterince yeni yazi" sayilir.
+    const freshTyped = n ? (n.texts ?? []).some((x) => x.t > since && x.text.trim()) : false;
+    const delay = fresh >= 5 || freshTyped || !n?.analysis ? secs : Math.max(secs, 15);
     idleTimer.current = setTimeout(() => {
       void flushNoteSafe(id).then(() => readNote(id));
     }, delay * 1000);
@@ -128,6 +149,38 @@ export default function NoteScreen() {
     // Yazarken zamanlayiciyi ertele; kalem kalkinca yeniden kurulur.
     if (idleTimer.current) clearTimeout(idleTimer.current);
   }, []);
+
+  // ---------------------------------------------------------------- klavyeyle yazi
+  const [editingText, setEditingText] = useState<string | null>(null);
+  const onTextTap = (x: number, y: number, hit: string | null) => {
+    // Baska bir yere dokunuldu: acik kutu kapanir (bossa silinir).
+    if (editingText && editingText !== hit) onTextDone(editingText);
+    if (hit) {
+      setEditingText(hit);
+      return;
+    }
+    const item = newTextBox(x, y, settings.penColor);
+    updateNote(id, (n) => ({ texts: [...(n.texts ?? []), item] }));
+    setEditingText(item.id);
+    onActivity();
+  };
+  const onTextChange = (tid: string, text: string) => {
+    updateNote(id, (n) => ({ texts: (n.texts ?? []).map((x) => (x.id === tid ? { ...x, text, t: Date.now() } : x)) }));
+    onActivity();
+  };
+  const onTextDone = (tid: string) => {
+    // Bos birakilan kutu silinir; yazilan metin okunmak uzere siraya girer.
+    updateNote(id, (n) => ({ texts: (n.texts ?? []).filter((x) => x.id !== tid || x.text.trim()) }));
+    setEditingText((cur) => (cur === tid ? null : cur));
+    scheduleRead();
+  };
+  const chooseTool = (next: InkTool) => {
+    if (next !== 'text' && editingText) {
+      Keyboard.dismiss();
+      onTextDone(editingText);
+    }
+    setTool(next);
+  };
 
   const onAddStroke = useCallback(
     (s: Stroke) => {
@@ -275,8 +328,10 @@ export default function NoteScreen() {
 
   const toolbar = (
     <View style={styles.tools}>
-      <IconButton name="pen" label={tx('Kalem')} active={tool === 'pen'} onPress={() => setTool('pen')} />
-      <IconButton name="eraser" label={tx('Silgi')} active={tool === 'eraser'} onPress={() => setTool('eraser')} />
+      <IconButton name="pen" label={tx('Kalem')} active={tool === 'pen'} onPress={() => chooseTool('pen')} />
+      <IconButton name="eraser" label={tx('Silgi')} active={tool === 'eraser'} onPress={() => chooseTool('eraser')} />
+      {/* Klavyeyle yazi: secince sayfada dokunulan yere metin kutusu acilir. */}
+      <IconButton name="type" label={tx('Klavyeyle yaz')} active={tool === 'text'} onPress={() => chooseTool(tool === 'text' ? 'pen' : 'text')} />
       {divider()}
       {compactBar ? (
         // Telefonda renk ve kalinlik tek dugmede: dokununca kucuk bir palet acilir.
@@ -300,7 +355,7 @@ export default function NoteScreen() {
       <IconButton name="undo" label={tx('Geri al')} onPress={undo} disabled={hist.undo === 0} />
       <IconButton name="redo" label={tx('Yinele')} onPress={redo} disabled={hist.redo === 0} />
       {/* El: sayfayi parmakla ya da fareyle tutup kaydirir (yazmaz). */}
-      <IconButton name="hand" label={tx('Kaydır')} active={tool === 'hand'} onPress={() => setTool(tool === 'hand' ? 'pen' : 'hand')} />
+      <IconButton name="hand" label={tx('Kaydır')} active={tool === 'hand'} onPress={() => chooseTool(tool === 'hand' ? 'pen' : 'hand')} />
     </View>
   );
 
@@ -492,7 +547,19 @@ export default function NoteScreen() {
             }}
             onGrow={(h) => updateNote(id, { height: Math.max(note.height, h) })}
             onActivity={onActivity}
+            texts={note.texts}
+            editingTextId={editingText}
+            onTextTap={onTextTap}
+            onTextChange={onTextChange}
+            onTextDone={onTextDone}
           />
+          {tool === 'text' && !editingText ? (
+            <View style={[styles.textHint, { backgroundColor: t.ink }]} pointerEvents="none">
+              <Text variant="footnote" color={t.onInk}>
+                {tx('Yazmak istediğiniz yere dokunun')}
+              </Text>
+            </View>
+          ) : null}
           {!note.sample && (
             <Tip
               id="editor-write"
@@ -654,6 +721,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  textHint: { position: 'absolute', top: 10, alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14 },
   meetingTag: { position: 'absolute', top: 10, left: 12, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, maxWidth: '70%' },
   menu: {
     position: 'absolute',

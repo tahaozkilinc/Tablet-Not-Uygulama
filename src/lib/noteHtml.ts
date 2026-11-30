@@ -52,6 +52,18 @@ export function buildNoteHtml(note: Note, images: string[]): string {
   ${sec(tx('Sorular ve araştırmalar'), list(items(['question', 'research'], true)))}
   ${sec(tx('Kararlar ve önemli noktalar'), list(items(['decision', 'note'])))}
   ${sec(tx('Not metni'), note.analysis?.text ? `<pre>${esc(note.analysis.text)}</pre>` : '')}
+  ${sec(
+    tx('Klavyeyle yazılanlar'),
+    !note.analysis?.text && note.texts?.some((x) => x.text.trim())
+      ? `<pre>${esc(
+          [...note.texts]
+            .filter((x) => x.text.trim())
+            .sort((a, b) => a.y - b.y || a.x - b.x)
+            .map((x) => x.text.trim())
+            .join('\n'),
+        )}</pre>`
+      : '',
+  )}
   ${sec(tx('El yazısı'), images.filter((b64) => /^[A-Za-z0-9+/]+={0,2}$/.test(b64)).map((b64) => `<img src="data:image/png;base64,${b64}"/>`).join(''))}
   </body></html>`;
 }

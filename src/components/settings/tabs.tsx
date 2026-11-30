@@ -12,8 +12,7 @@ import { accountsEnabled } from '@/lib/config';
 import { updateSettings, useSettings } from '@/lib/settings';
 
 import { font, radius, useTheme } from '../theme';
-import { Button, Field, IconButton, Row, Section, Text } from '../ui';
-import { askSignOut } from './account';
+import { Field, IconButton, Row, Section, Text } from '../ui';
 import { tx } from '@/i18n';
 
 export function ProfilePage() {
@@ -55,7 +54,6 @@ export function ProfilePage() {
               : [s.profile.role, tx('Bilgileriniz yalnızca bu cihazda saklanır')].filter(Boolean).join(' · ')}
           </Text>
         </View>
-        {accountsEnabled && account ? <Button title={tx('Çıkış yap')} icon="logout" kind="tinted" small onPress={() => void askSignOut()} /> : null}
       </View>
 
       <Section title={tx('Sizi tanısın')} footer={tx('Hatt isimleri, kısaltmaları ve konuları bu bilgilere göre daha doğru okur. Notlarda geçen yeni isimler sözlüğe kendiliğinden eklenir.')}>

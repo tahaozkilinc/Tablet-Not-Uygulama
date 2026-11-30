@@ -18,14 +18,14 @@ import { nowContext, toLocalIso } from '@/lib/dates';
 import { canAutoTitle, isActionable, isAnswerable, mergeGlossary, mergeInsights } from '@/lib/insights';
 import { flushNote, getNote, updateNote } from '@/lib/notes';
 import { addToSystem, cancelReminder, scheduleReminder } from '@/lib/reminders';
-import { renderCalibrationSheet, renderNoteImages } from '@/lib/render';
+import { renderCalibrationSheet, renderNoteImageParts } from '@/lib/render';
 import { featuresActive, promptGuestSignup, refreshGuestUsage } from '@/lib/account';
 import { notifyAnswer, offerNotifications } from '@/lib/answerNotify';
 import { accessToken } from '@/lib/auth';
 import { accountsEnabled, config, serverEnabled } from '@/lib/config';
 import { getApiKey, getMcpToken, getSettings, type McpServer, type Settings, updateSettings } from '@/lib/settings';
 import { diffWords } from '@/lib/textdiff';
-import type { Insight, Note } from '@/lib/types';
+import type { Insight, Note, NoteText } from '@/lib/types';
 
 import { AiError, analyzeWithClaude, answerWithClaude, makeClaudeClient, toAiError } from './claude';
 import {
@@ -411,18 +411,32 @@ export async function readNote(noteId: string): Promise<void> {
   }
 }
 
+/** Klavyeyle yazilan satirlar: gorsellerin kapladigi yukseklikler ve her satirin yeri. */
+function typedTextFor(typed: NoteText[], parts: { top: number; bottom: number }[]): string | null {
+  if (!typed.length) return null;
+  const sorted = [...typed].sort((a, b) => a.y - b.y || a.x - b.x);
+  const imgs = parts.length ? `Handwriting images: ${parts.map((p, i) => `image ${i + 1} covers y ${p.top}-${p.bottom}`).join('; ')}.\n` : '';
+  return `${imgs}Typed lines:\n${sorted.map((x) => `y=${Math.round(x.y)}: ${x.text.trim()}`).join('\n')}`;
+}
+
 async function readOnce(noteId: string) {
   const note = await getNote(noteId);
-  if (!note || note.strokes.length === 0) return;
+  const typed = (note?.texts ?? []).filter((x) => x.text.trim());
+  if (!note || (note.strokes.length === 0 && typed.length === 0)) return;
   setReadState(noteId, { state: 'reading' });
   try {
-    const strokesUntil = note.strokes.reduce((m, s) => Math.max(m, s.t), 0);
-    const pageImages = renderNoteImages(note.strokes);
-    if (pageImages.length === 0) {
+    const strokesUntil = Math.max(
+      note.strokes.reduce((m, s) => Math.max(m, s.t), 0),
+      typed.reduce((m, x) => Math.max(m, x.t), 0),
+    );
+    const parts = renderNoteImageParts(note.strokes);
+    const pageImages = parts.map((p) => p.png);
+    if (pageImages.length === 0 && typed.length === 0) {
       setReadState(noteId, IDLE);
       return;
     }
     const result = await callAnalyze({
+      typedText: typedTextFor(typed, parts),
       pageImages,
       personal: await personalContext(),
       now: nowContext(),

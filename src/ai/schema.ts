@@ -70,6 +70,8 @@ export interface AnalyzeInput {
     location?: string | null;
   } | null;
   previousText: string | null;
+  /** Klavyeyle yazilan satirlar ve sayfadaki yerleri (el yazisiyla birlestirmek icin). */
+  typedText?: string | null;
 }
 
 export interface AnswerInput {

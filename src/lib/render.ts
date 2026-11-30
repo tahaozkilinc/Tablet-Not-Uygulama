@@ -120,15 +120,20 @@ export function renderRegionPng(strokes: Stroke[], b: Bounds, opts: RenderOption
  * yuksekliginde) bolup her parcayi ayri gorsel olarak dondurur.
  */
 export function renderNoteImages(strokes: Stroke[], sliceHeight = 1350): string[] {
+  return renderNoteImageParts(strokes, sliceHeight).map((p) => p.png);
+}
+
+/** Gorseller ve her birinin sayfada kapladigi yukseklik araligi (klavye yazisini yerlestirmek icin). */
+export function renderNoteImageParts(strokes: Stroke[], sliceHeight = 1350): { png: string; top: number; bottom: number }[] {
   const slices = sliceByHeight(strokes, sliceHeight);
-  const out: string[] = [];
+  const out: { png: string; top: number; bottom: number }[] = [];
   for (const sl of slices) {
     const b = contentBounds(sl);
     if (!b) continue;
     // Sayfa genisligini koru ki satir duzeni ve girintiler anlasilsin.
     const region: Bounds = { minX: Math.min(b.minX, 0), maxX: Math.max(b.maxX, 1000), minY: b.minY, maxY: b.maxY };
     const png = renderRegionPng(sl, region, { targetWidth: 1300 });
-    if (png) out.push(png);
+    if (png) out.push({ png, top: Math.round(b.minY), bottom: Math.round(b.maxY) });
   }
   return out;
 }

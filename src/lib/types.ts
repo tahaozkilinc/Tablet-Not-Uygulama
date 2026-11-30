@@ -18,6 +18,18 @@ export interface Stroke {
   t: number;
 }
 
+/** Klavyeyle yazilmis metin kutusu (sayfa biriminde konum). */
+export interface NoteText {
+  id: string;
+  x: number;
+  /** Kutunun ust kenari; satira hizalanir. */
+  y: number;
+  text: string;
+  color: string;
+  /** Son degisiklik ani (ms): yeni yazilanlarin okunmasi icin. */
+  t: number;
+}
+
 export type InsightKind =
   | 'question'
   | 'task'
@@ -84,6 +96,8 @@ export interface Note {
   /** Sayfa yuksekligi (sayfa birimi). Yazdikca uzar. */
   height: number;
   strokes: Stroke[];
+  /** Klavyeyle yazilan metinler (eski notlarda yok). */
+  texts?: NoteText[];
   analysis: NoteAnalysis | null;
   insights: Insight[];
   meeting: MeetingInfo | null;

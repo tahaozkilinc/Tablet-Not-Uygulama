@@ -1,6 +1,7 @@
 /**
- * Ayarlar > Hesap ve uyelik: hesap karti (cikis dugmesi kartin icinde), plan,
- * abonelik ve baglantilar. Cikis icin uygulamanin kendi onay penceresi acilir.
+ * Ayarlar > Hesap ve uyelik: hesap karti, plan, abonelik ve baglantilar.
+ * "Cikis yap" yalnizca Ayarlar menusundedir (kenar menu / liste); askSignOut
+ * oradan cagrilir ve uygulamanin kendi onay penceresini acar.
  *
  * Hesap uygulamanin icinden silinmez. Silme talebi, Google Play'in istedigi
  * web sayfasindan yapilir (public/legal/delete-account.html).
@@ -21,7 +22,7 @@ import { manageSubscriptionsUrl, purchasesAvailable, restore } from '@/lib/purch
 
 import { font, radius, useTheme } from '../theme';
 import { Icon } from '../Icon';
-import { Button, Row, Section, Text } from '../ui';
+import { Row, Section, Text } from '../ui';
 
 const PROVIDER: Record<string, string> = { google: 'Google', azure: 'Microsoft', apple: 'Apple' };
 
@@ -65,8 +66,7 @@ export function AccountPage() {
           </View>
         </View>
         <Section footer={tx('Ücretsiz üye olunca sorularınızı sınırsız sorarsınız. Bu cihazdaki notlarınız olduğu gibi kalır.')}>
-          <Row title={tx('Ücretsiz üye ol')} icon="person" iconColor={t.accent} onPress={() => void becomeMember()} chevron />
-          <Row title={tx('Çıkış yap')} icon="logout" iconColor={t.danger} destructive onPress={() => void askSignOut()} last />
+          <Row title={tx('Ücretsiz üye ol')} icon="person" iconColor={t.accent} onPress={() => void becomeMember()} chevron last />
         </Section>
         <Section>
           <Row title={tx('Gizlilik politikası')} onPress={() => openLegal('privacy')} chevron />
@@ -133,7 +133,6 @@ export function AccountPage() {
             </Text>
           ) : null}
         </View>
-        <Button title={tx('Çıkış yap')} icon="logout" kind="tinted" small onPress={() => void askSignOut()} />
       </View>
 
       <Section title={tx('Üyelik')}>

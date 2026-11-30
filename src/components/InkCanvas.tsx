@@ -2,7 +2,9 @@
  * El yazisi tuvali.
  *
  * - Tek parmak ya da kalem: yazar (ya da silgi secildiyse siler).
- * - Iki parmak: sayfayi asagi/yukari kaydirir.
+ * - Iki parmak: sayfayi kaydirir; parmaklari acip kapatinca yakinlastirir /
+ *   uzaklastirir (1x - 4x, parmaklarin ortasina gore).
+ * - "Yazi" araci: dokunulan yere klavyeyle yazilacak bir metin kutusu acar.
  * - "Yalnizca kalemle yaz" acikken parmak her zaman kaydirir; bu, avucunuzu
  *   ekrana dayayarak yazarken istenmeyen cizgileri onler.
  *
@@ -22,20 +24,29 @@ import {
   StrokeCap,
   StrokeJoin,
 } from '@shopify/react-native-skia';
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
-import { type LayoutChangeEvent, StyleSheet, View, type ViewStyle } from 'react-native';
-import { GestureDetector, PointerType, usePanGesture } from 'react-native-gesture-handler';
-import { useDerivedValue, useSharedValue } from 'react-native-reanimated';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type LayoutChangeEvent, Platform, Pressable, Text as RNText, StyleSheet, TextInput, View, type ViewStyle } from 'react-native';
+import { GestureDetector, PointerType, usePanGesture, usePinchGesture, useSimultaneousGestures } from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { tx } from '@/i18n';
 import { hitTest, simplify, uid } from '@/lib/ink';
 import { pathForStroke } from '@/lib/render';
-import { PAGE_WIDTH, type Stroke } from '@/lib/types';
+import { type NoteText, PAGE_WIDTH, type Stroke } from '@/lib/types';
 
-import { PAPER } from './theme';
+import { fonts, PAPER, useTheme } from './theme';
 
-/** pen: yazar, eraser: siler, hand: sayfayi elle (parmak ya da fare) kaydirir. */
-export type InkTool = 'pen' | 'eraser' | 'hand';
+/** pen: yazar, eraser: siler, hand: sayfayi elle kaydirir, text: klavyeyle yazi kutusu. */
+export type InkTool = 'pen' | 'eraser' | 'hand' | 'text';
+
+/** Klavyeyle yazilan metnin boyutu ve satir yuksekligi (sayfa birimi; defter satirina oturur). */
+export const TEXT_SIZE = 34;
+export const LINE_GAP = 64;
+const MAX_ZOOM = 4;
+
+/** Metin kutusunun genisligi: bulundugu yerden sayfanin sagina kadar. */
+export const textBoxWidth = (x: number) => Math.max(220, PAGE_WIDTH - x - 30);
 
 export interface InkCanvasProps {
   strokes: Stroke[];
@@ -59,10 +70,20 @@ export interface InkCanvasProps {
   /** Tuvalin icine (sayfa koordinatlarinda) cizilecek ek Skia ogeleri. */
   overlay?: ReactNode;
   style?: ViewStyle;
+  /** Klavyeyle yazilmis metinler ve duzenleme. */
+  texts?: NoteText[];
+  editingTextId?: string | null;
+  /** "Yazi" aracinda dokunulan nokta (sayfa birimi) ve varsa ustune dokunulan metin. */
+  onTextTap?: (x: number, y: number, hitId: string | null) => void;
+  onTextChange?: (id: string, text: string) => void;
+  onTextDone?: (id: string) => void;
 }
 
-const LINE_GAP = 64;
 const ERASER_RADIUS = 14;
+const clampW = (v: number, max: number) => {
+  'worklet';
+  return Math.min(Math.max(0, max), Math.max(0, v));
+};
 
 function makePaint(color: string, width: number) {
   const p = Skia.Paint();
@@ -91,13 +112,34 @@ export function InkCanvas({
   paper = 'lined',
   overlay,
   style,
+  texts,
+  editingTextId,
+  onTextTap,
+  onTextChange,
+  onTextDone,
 }: InkCanvasProps) {
+  const t = useTheme();
   const [size, setSize] = useState({ w: 0, h: 0 });
   const scale = size.w > 0 ? size.w / PAGE_WIDTH : 1;
 
   const scaleSV = useSharedValue(scale);
   const scrollY = useSharedValue(0);
-  const maxScroll = useSharedValue(0);
+  const scrollX = useSharedValue(0);
+  // Yakinlastirma (1 = sayfa ekran genisliginde).
+  const zoom = useSharedValue(1);
+  const [zoomLabel, setZoomLabel] = useState(1);
+  const sizeW = useSharedValue(0);
+  const sizeH = useSharedValue(0);
+  const heightSV = useSharedValue(height);
+  const pinching = useSharedValue(false);
+  const pinchZoom0 = useSharedValue(1);
+  const focusPx = useSharedValue(0);
+  const focusPy = useSharedValue(0);
+  // "Yazi" aracinda dokunulan yer (ekran ve sayfa koordinati).
+  const tapX = useSharedValue(0);
+  const tapY = useSharedValue(0);
+  const tapPx = useSharedValue(0);
+  const tapPy = useSharedValue(0);
   const toolSV = useSharedValue<InkTool>(tool);
   const pencilOnlySV = useSharedValue(pencilOnly);
   const scrollableSV = useSharedValue(scrollable);
@@ -108,15 +150,21 @@ export function InkCanvas({
   const pendingPath = useSharedValue(Skia.Path.Make());
   const pendingBuilder = useSharedValue<SkPathBuilder | null>(null);
   const livePoints = useSharedValue<number[]>([]);
-  const mode = useSharedValue<0 | 1 | 2>(0); // 0 bos, 1 yaziyor, 2 kaydiriyor
+  const mode = useSharedValue<0 | 1 | 2 | 3>(0); // 0 bos, 1 yaziyor, 2 kaydiriyor, 3 yazi kutusu dokunusu
   const eraserX = useSharedValue(-1000);
   const eraserY = useSharedValue(-1000);
 
   useEffect(() => {
-    scaleSV.value = scale;
-    maxScroll.value = Math.max(0, height * scale - size.h);
-    if (scrollY.value > maxScroll.value) scrollY.value = maxScroll.value;
-  }, [scale, height, size.h, scaleSV, maxScroll, scrollY]);
+    scaleSV.set(scale);
+    sizeW.set(size.w);
+    sizeH.set(size.h);
+    heightSV.set(height);
+    const S = scale * zoom.value;
+    const maxY = Math.max(0, height * S - size.h);
+    const maxX = Math.max(0, PAGE_WIDTH * S - size.w);
+    if (scrollY.value > maxY) scrollY.set(maxY);
+    if (scrollX.value > maxX) scrollX.set(maxX);
+  }, [scale, height, size.h, size.w, scaleSV, sizeW, sizeH, heightSV, zoom, scrollY, scrollX]);
   useEffect(() => {
     toolSV.value = tool;
   }, [tool, toolSV]);
@@ -155,14 +203,51 @@ export function InkCanvas({
   const ping = useCallback(() => onActivity?.(), [onActivity]);
   const eraseEnd = useCallback(() => onEraseEnd?.(), [onEraseEnd]);
 
+  // Olculen metin kutulari (sayfa birimi): dokunulan yerde metin var mi?
+  const boxes = useRef(new Map<string, { x: number; y: number; w: number; h: number }>());
+  const textTap = (px: number, py: number, screenY: number) => {
+    let hit: string | null = null;
+    for (const item of texts ?? []) {
+      const b = boxes.current.get(item.id) ?? { x: item.x, y: item.y, w: textBoxWidth(item.x), h: LINE_GAP };
+      if (px >= b.x - 12 && px <= b.x + b.w + 12 && py >= b.y - 12 && py <= b.y + Math.max(b.h, LINE_GAP) + 12) {
+        hit = item.id;
+        break;
+      }
+    }
+    // Telefonda klavye ekranin altini kapatir: yeni kutu asagidaysa sayfa yukari kayar.
+    if (!hit && Platform.OS !== 'web' && size.h > 0 && screenY > size.h * 0.45) {
+      const S = scale * zoom.value;
+      const maxY = Math.max(0, height * S - size.h);
+      scrollY.set(withTiming(Math.min(maxY, scrollY.value + (screenY - size.h * 0.3)), { duration: 200 }));
+    }
+    onTextTap?.(px, py, hit);
+  };
+
+  const resetZoom = () => {
+    zoom.set(withTiming(1, { duration: 200 }));
+    scrollX.set(withTiming(0, { duration: 200 }));
+    const maxY = Math.max(0, height * scale - size.h);
+    if (scrollY.value > maxY) scrollY.set(withTiming(maxY, { duration: 200 }));
+    setZoomLabel(1);
+  };
+
   const pan = usePanGesture({
     minDistance: 0,
     maxPointers: 2,
     onBegin: (e) => {
       'worklet';
-      const s = scaleSV.value;
-      const px = e.x / s;
+      const s = scaleSV.value * zoom.value;
+      const px = (e.x + scrollX.value) / s;
       const py = (e.y + scrollY.value) / s;
+      if (toolSV.value === 'text' && e.numberOfPointers < 2) {
+        // Yazi araci: kisa dokunus metin kutusu acar, surukleme sayfayi kaydirir.
+        mode.set(3);
+        tapX.set(e.x);
+        tapY.set(e.y);
+        tapPx.set(px);
+        tapPy.set(py);
+        return;
+      }
       const fingerScrolls = pencilOnlySV.value && e.pointerType === PointerType.TOUCH;
       if (e.numberOfPointers >= 2 || fingerScrolls || toolSV.value === 'hand') {
         mode.value = scrollableSV.value ? 2 : 0;
@@ -185,7 +270,15 @@ export function InkCanvas({
     },
     onUpdate: (e) => {
       'worklet';
-      const s = scaleSV.value;
+      // Iki parmakla yakinlastirirken kaydirmayi yakinlastirma hareketi yapar.
+      if (pinching.value) return;
+      const s = scaleSV.value * zoom.value;
+      if (mode.value === 3) {
+        const dx = e.x - tapX.value;
+        const dy = e.y - tapY.value;
+        if (dx * dx + dy * dy <= 100) return;
+        mode.set(scrollableSV.value ? 2 : 0);
+      }
       if (e.numberOfPointers >= 2 && mode.value === 1 && toolSV.value === 'pen') {
         // Ikinci parmak geldi: kisa bir baslangic cizgisini iptal et ve kaydirmaya gec.
         if (livePoints.value.length < 24 && scrollableSV.value) {
@@ -196,12 +289,12 @@ export function InkCanvas({
         }
       }
       if (mode.value === 2) {
-        const next = Math.min(maxScroll.value, Math.max(0, scrollY.value - e.changeY));
-        scrollY.set(next);
+        scrollY.set(clampW(scrollY.value - e.changeY, heightSV.value * s - sizeH.value));
+        scrollX.set(clampW(scrollX.value - e.changeX, PAGE_WIDTH * s - sizeW.value));
         return;
       }
       if (mode.value !== 1) return;
-      const px = e.x / s;
+      const px = (e.x + scrollX.value) / s;
       const py = (e.y + scrollY.value) / s;
       if (toolSV.value === 'eraser') {
         const dx = px - eraserX.value;
@@ -232,6 +325,11 @@ export function InkCanvas({
     },
     onFinalize: () => {
       'worklet';
+      if (mode.value === 3) {
+        mode.set(0);
+        scheduleOnRN(textTap, tapPx.value, tapPy.value, tapY.value);
+        return;
+      }
       if (mode.value === 1 && toolSV.value === 'pen' && livePoints.value.length >= 2) {
         const pts = livePoints.value.slice();
         const pb = pendingBuilder.value ?? Skia.PathBuilder.Make();
@@ -251,6 +349,45 @@ export function InkCanvas({
       mode.value = 0;
     },
   });
+
+  // Iki parmakla yakinlastirma: parmaklarin ortasindaki nokta yerinde kalir.
+  const pinch = usePinchGesture({
+    enabled: scrollable,
+    onActivate: (e) => {
+      'worklet';
+      pinching.set(true);
+      // Yazmaya baslanmis kisa bir cizgi varsa iptal edilir.
+      if (mode.value === 1) {
+        liveBuilder.set(null);
+        livePath.set(Skia.Path.Make());
+        livePoints.set([]);
+      }
+      mode.set(2);
+      pinchZoom0.set(zoom.value);
+      const s0 = scaleSV.value * zoom.value;
+      focusPx.set((e.focalX + scrollX.value) / s0);
+      focusPy.set((e.focalY + scrollY.value) / s0);
+    },
+    onUpdate: (e) => {
+      'worklet';
+      const z = Math.min(MAX_ZOOM, Math.max(1, pinchZoom0.value * e.scale));
+      zoom.set(z);
+      const s = scaleSV.value * z;
+      scrollX.set(clampW(focusPx.value * s - e.focalX, PAGE_WIDTH * s - sizeW.value));
+      scrollY.set(clampW(focusPy.value * s - e.focalY, heightSV.value * s - sizeH.value));
+    },
+    onFinalize: () => {
+      'worklet';
+      if (!pinching.value) return;
+      pinching.set(false);
+      if (zoom.value < 1.04) {
+        zoom.set(1);
+        scrollX.set(0);
+      }
+      scheduleOnRN(setZoomLabel, Math.round(zoom.value * 10) / 10);
+    },
+  });
+  const gesture = useSimultaneousGestures(pan, pinch);
 
   // Kalici darbeler cizildiginde bekleyen cizgiyi temizle.
   useEffect(() => {
@@ -293,16 +430,21 @@ export function InkCanvas({
   );
 
   const transform = useDerivedValue(() => [
+    { translateX: -scrollX.value },
     { translateY: -scrollY.value },
-    { scale: scaleSV.value },
+    { scale: scaleSV.value * zoom.value },
   ]);
+  // Metin katmani tuvalle ayni kaydirma ve olcekle hareket eder.
+  const textLayerStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: -scrollX.value }, { translateY: -scrollY.value }, { scale: scaleSV.value * zoom.value }],
+  }));
   const eraserCenter = useDerivedValue(() => ({ x: eraserX.value, y: eraserY.value }));
   const eraserPath = useDerivedValue(() => Skia.Path.Circle(eraserCenter.value.x, eraserCenter.value.y, ERASER_RADIUS));
   const scrollThumb = useDerivedValue(() => {
-    const total = height * scaleSV.value;
+    const total = height * scaleSV.value * zoom.value;
     if (!scrollable || total <= size.h || size.h === 0) return Skia.Path.Make();
     const thumbH = Math.max(40, (size.h / total) * size.h);
-    const y = (scrollY.value / Math.max(1, maxScroll.value)) * (size.h - thumbH);
+    const y = (scrollY.value / Math.max(1, total - size.h)) * (size.h - thumbH);
     return Skia.Path.RRect(Skia.RRectXY(Skia.XYWHRect(size.w - 6, y, 3, thumbH), 1.5, 1.5));
   });
 
@@ -313,7 +455,7 @@ export function InkCanvas({
 
   return (
     <View style={[styles.wrap, style]} onLayout={onLayout}>
-      <GestureDetector gesture={pan}>
+      <GestureDetector gesture={gesture}>
         <View style={StyleSheet.absoluteFill} collapsable={false}>
           {size.w > 0 && (
             <Canvas style={StyleSheet.absoluteFill}>
@@ -346,11 +488,62 @@ export function InkCanvas({
           )}
         </View>
       </GestureDetector>
+      {/* Metin katmani tuvalin hareket alaninin DISINDA: klavye tuslari (bosluk, Enter)
+          cizim hareketini tetiklemez ve kutunun icine dokununca imlec yerlesir. */}
+      {size.w > 0 && texts && texts.length > 0 ? (
+        <Animated.View pointerEvents="box-none" style={[styles.textLayer, { width: PAGE_WIDTH, height }, textLayerStyle]}>
+          {texts.map((item) => {
+            const box = { left: item.x, top: item.y, width: textBoxWidth(item.x) };
+            const record = (e: LayoutChangeEvent) => {
+              const l = e.nativeEvent.layout;
+              boxes.current.set(item.id, { x: l.x, y: l.y, w: l.width, h: l.height });
+            };
+            return item.id === editingTextId ? (
+              <TextInput
+                key={item.id}
+                value={item.text}
+                onChangeText={(v) => onTextChange?.(item.id, v)}
+                onBlur={() => onTextDone?.(item.id)}
+                onLayout={record}
+                autoFocus
+                multiline
+                scrollEnabled={false}
+                placeholder={tx('Yazın…')}
+                placeholderTextColor={PAPER.muted}
+                accessibilityLabel={tx('Klavyeyle yazı')}
+                style={[styles.text, styles.editing, box, { color: item.color, fontFamily: fonts.body, borderColor: t.accent }]}
+              />
+            ) : (
+              <RNText key={item.id} onLayout={record} pointerEvents="none" style={[styles.text, box, { color: item.color, fontFamily: fonts.body }]}>
+                {item.text}
+              </RNText>
+            );
+          })}
+        </Animated.View>
+      ) : null}
+      {zoomLabel > 1 ? (
+        <Pressable onPress={resetZoom} accessibilityRole="button" accessibilityLabel={tx('Yakınlaştırmayı sıfırla')} style={[styles.zoomPill, { backgroundColor: t.surface, borderColor: t.border }]}>
+          <RNText style={{ fontFamily: fonts.medium, fontSize: 13, color: t.label }}>{`${Math.round(zoomLabel * 100)}%  ·  ${tx('Sıfırla')}`}</RNText>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  textLayer: { position: 'absolute', left: 0, top: 0, transformOrigin: 'top left' },
+  text: { position: 'absolute', fontSize: TEXT_SIZE, lineHeight: LINE_GAP, paddingHorizontal: 6, paddingVertical: 0 },
+  editing: { borderWidth: 2, borderRadius: 8, borderStyle: 'dashed', backgroundColor: 'rgba(255,255,255,0.85)', minHeight: LINE_GAP, outlineStyle: 'none' } as object,
+  zoomPill: {
+    position: 'absolute',
+    left: 12,
+    bottom: 12,
+    paddingHorizontal: 12,
+    minHeight: 36,
+    justifyContent: 'center',
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   wrap: {
     flex: 1,
     backgroundColor: PAPER.bg,

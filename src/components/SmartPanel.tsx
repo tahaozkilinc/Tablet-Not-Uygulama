@@ -79,7 +79,7 @@ export function SmartPanel({
           kind="tinted"
           onPress={onRead}
           loading={readState.state === 'reading'}
-          disabled={note.strokes.length === 0}
+          disabled={note.strokes.length === 0 && !(note.texts ?? []).some((x) => x.text.trim())}
         />
       </View>
       <Segmented
@@ -244,7 +244,7 @@ function StatusLine({ readState, note, hasNewInk, aiReady }: { readState: ReadSt
   }
   return (
     <Text variant="footnote" color={t.secondary}>
-      {note.strokes.length ? tx('Yazmayı bıraktığınızda okunacak') : tx('Boş sayfa')}
+      {note.strokes.length || (note.texts ?? []).some((x) => x.text.trim()) ? tx('Yazmayı bıraktığınızda okunacak') : tx('Boş sayfa')}
     </Text>
   );
 }

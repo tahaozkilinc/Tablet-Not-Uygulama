@@ -647,4 +647,12 @@ export const EN: Record<string, string> = {
   "Ücretsiz üye ol": "Sign up for free",
   "Ücretsiz üye olunca sorularınızı sınırsız sorarsınız. Bu cihazdaki notlarınız olduğu gibi kalır.": "Sign up for free to ask without limits. Your notes on this device stay as they are.",
   "Üye olmadan {0} soru sorup Hatt'ı deneyin.": "Try Hatt with {0} questions, no sign-up needed.",
+  // Yakinlastirma ve klavyeyle yazi
+  "Klavyeyle yaz": "Type with keyboard",
+  "Klavyeyle yazı": "Typed text",
+  "Klavyeyle yazılanlar": "Typed text",
+  "Sıfırla": "Reset",
+  "Yakınlaştırmayı sıfırla": "Reset zoom",
+  "Yazmak istediğiniz yere dokunun": "Tap where you want to type",
+  "Yazın…": "Type…",
 };

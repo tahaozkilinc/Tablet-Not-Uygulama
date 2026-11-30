@@ -38,7 +38,8 @@ const modelHint = z.string().max(80).regex(/^[a-z0-9.-]*$/).optional();
 
 export const AnalyzeSchema = z.object({
   model: modelHint,
-  pageImages: z.array(b64(3_000_000)).min(1).max(8),
+  // El yazisi yoksa (yalnizca klavyeyle yazildiysa) gorsel olmayabilir.
+  pageImages: z.array(b64(3_000_000)).max(8),
   personal: z.object({
     profile,
     glossary: z.array(text(60)).max(300),
@@ -56,7 +57,8 @@ export const AnalyzeSchema = z.object({
     })
     .nullable(),
   previousText: text(20_000).nullable(),
-});
+  typedText: text(20_000).nullable().optional(),
+}).refine((v) => v.pageImages.length > 0 || !!v.typedText, { message: 'empty' });
 
 export const AnswerSchema = z.object({
   model: modelHint,

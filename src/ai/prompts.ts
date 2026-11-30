@@ -61,11 +61,18 @@ export function analyzeUserText(input: AnalyzeInput): string {
       `Previous transcription of this note (it may be incomplete or contain misreadings; the images are the source of truth):\n${input.previousText.slice(0, 6000)}`,
     );
   }
+  if (input.typedText) {
+    parts.push(
+      `The writer also typed some lines with a keyboard on the same page. Treat them as part of the note and merge them into "text" in reading order by their vertical position (y in page units, larger is lower; the handwriting images cover the page heights listed):\n${input.typedText.slice(0, 12000)}`,
+    );
+  }
   parts.push(`Now: ${input.now}`);
   parts.push(
-    input.pageImages.length > 1
-      ? `The note is split into ${input.pageImages.length} images from top to bottom. Treat them as one continuous note.`
-      : 'The image above is the whole note.',
+    input.pageImages.length === 0
+      ? 'This note has no handwriting, only the typed lines above.'
+      : input.pageImages.length > 1
+        ? `The note is split into ${input.pageImages.length} images from top to bottom. Treat them as one continuous note.`
+        : 'The image above is the handwritten part of the note.',
   );
   parts.push('Read the note and return the JSON.');
   return parts.join('\n\n');
