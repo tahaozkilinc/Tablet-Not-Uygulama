@@ -7,18 +7,25 @@
  * Turkce cumlelere cevrilir. Uygulamanin kendi Turkce mesajlari oldugu gibi
  * kalir. Asil teknik mesaj gelistirici icin konsola yazilir.
  */
+import { isKnownText, tx } from '../i18n';
 
-export const STORAGE_FULL =
-  'Kayıt alanı doldu, son değişiklik kaydedilemedi. Kullanmadığınız eski notları silin ya da tarayıcı ayarlarından bu sitenin eski verilerini temizleyip tekrar deneyin.';
-export const OFFLINE = 'İnternet bağlantısı kurulamadı. Bağlantınızı kontrol edip tekrar deneyin.';
-export const TIMEOUT = 'İşlem çok uzun sürdü ve durduruldu. Biraz sonra tekrar deneyin.';
-export const BAD_RESPONSE = 'Beklenmeyen bir yanıt alındı. Biraz sonra tekrar deneyin.';
-export const NOT_ALLOWED = 'Bu işlem için izin verilmedi. Cihaz ya da tarayıcı ayarlarından izin verip tekrar deneyin.';
-export const UNKNOWN = 'Beklenmeyen bir sorun oldu. Tekrar deneyin; sürerse uygulamayı kapatıp yeniden açın.';
+export const STORAGE_FULL = () =>
+  tx('Kayıt alanı doldu, son değişiklik kaydedilemedi. Kullanmadığınız eski notları silin ya da tarayıcı ayarlarından bu sitenin eski verilerini temizleyip tekrar deneyin.');
+export const OFFLINE = () =>
+  tx('İnternet bağlantısı kurulamadı. Bağlantınızı kontrol edip tekrar deneyin.');
+export const TIMEOUT = () =>
+  tx('İşlem çok uzun sürdü ve durduruldu. Biraz sonra tekrar deneyin.');
+export const BAD_RESPONSE = () =>
+  tx('Beklenmeyen bir yanıt alındı. Biraz sonra tekrar deneyin.');
+export const NOT_ALLOWED = () =>
+  tx('Bu işlem için izin verilmedi. Cihaz ya da tarayıcı ayarlarından izin verip tekrar deneyin.');
+export const UNKNOWN = () =>
+  tx('Beklenmeyen bir sorun oldu. Tekrar deneyin; sürerse uygulamayı kapatıp yeniden açın.');
 
-/** Uygulamanin kendi yazdigi (Turkce) mesaj mi? */
-function isOwnMessage(m: string): boolean {
-  return /[çğıöşüÇĞİÖŞÜ]/.test(m) || /\b(lütfen|tekrar|bağlantı|değil|için|ayarlar)\b/i.test(m);
+/** Uygulamanin kendi yazdigi (kullaniciya gore) mesaj mi? */
+function isOwnMessage(err: unknown, m: string): boolean {
+  if (err && typeof err === 'object' && (err as { userFacing?: boolean }).userFacing) return true;
+  return isKnownText(m) || /[çğıöşüÇĞİÖŞÜ]/.test(m) || /\b(lütfen|tekrar|bağlantı|değil|için|ayarlar)\b/i.test(m);
 }
 
 function rawMessage(err: unknown): { name: string; message: string } {
@@ -31,22 +38,22 @@ function rawMessage(err: unknown): { name: string; message: string } {
 }
 
 /** Teknik hatayi kullanicinin anlayacagi bir cumleye cevirir. */
-export function friendlyMessage(err: unknown, fallback = UNKNOWN): string {
+export function friendlyMessage(err: unknown, fallback = UNKNOWN()): string {
   const { name, message } = rawMessage(err);
   const text = `${name} ${message}`;
-  if (message && isOwnMessage(message)) return message;
+  if (message && isOwnMessage(err, message)) return message;
 
   let out: string;
   if (/QuotaExceeded|exceeded the quota|quota (has been )?exceeded|ENOSPC|no space left|disk is full|SQLITE_FULL|storage.*full/i.test(text)) {
-    out = STORAGE_FULL;
+    out = STORAGE_FULL();
   } else if (/Failed to fetch|Network ?request failed|NetworkError|Load failed|ERR_INTERNET|ERR_NETWORK|ERR_NAME_NOT_RESOLVED|ECONNREFUSED|ENOTFOUND|offline/i.test(text)) {
-    out = OFFLINE;
+    out = OFFLINE();
   } else if (/AbortError|aborted|timed? ?out|ETIMEDOUT/i.test(text)) {
-    out = TIMEOUT;
+    out = TIMEOUT();
   } else if (/NotAllowedError|SecurityError|permission|denied/i.test(text)) {
-    out = NOT_ALLOWED;
+    out = NOT_ALLOWED();
   } else if (/Unexpected token|is not valid JSON|JSON\.parse|SyntaxError/i.test(text)) {
-    out = BAD_RESPONSE;
+    out = BAD_RESPONSE();
   } else {
     out = fallback;
   }

@@ -16,6 +16,7 @@ import { Icon } from './Icon';
 import { useTheme } from './theme';
 import { Button, Field, IconButton, Row, Section, Segmented, Text } from './ui';
 import { friendlyMessage } from '@/lib/errors';
+import { tx } from '@/i18n';
 
 export function ResearchSettings() {
   const t = useTheme();
@@ -35,7 +36,7 @@ export function ResearchSettings() {
     setToolError(null);
     try {
       const tools = await refreshMcpTools(serverId);
-      if (tools.length === 0) setToolError('Bu sunucu hiç araç sunmuyor.');
+      if (tools.length === 0) setToolError(tx('Bu sunucu hiç araç sunmuyor.'));
     } catch (e) {
       setToolError(friendlyMessage(e));
     } finally {
@@ -53,7 +54,7 @@ export function ResearchSettings() {
     setTesting(true);
     setTestMsg(null);
     try {
-      const res = await testResearch('KDV ne demek?');
+      const res = await testResearch(tx('KDV ne demek?'));
       setTestMsg({ ok: true, text: res.answer.slice(0, 280) + (res.answer.length > 280 ? ' ...' : '') });
     } catch (e) {
       setTestMsg({ ok: false, text: friendlyMessage(e) });
@@ -65,30 +66,30 @@ export function ResearchSettings() {
   return (
     <>
       <Section
-        title="Araştırma"
+        title={tx('Araştırma')}
         footer={
           r.mode === 'mcp'
             ? researchMode(s) === 'mcp'
-              ? 'Soru (ve isterseniz not bağlamı) MCP ile bağladığınız yapay zekaya gider; onun bulduğu cevap notun yanına yazılır.'
-              : 'Bir MCP bağlantısı ve aracı seçilene kadar soruları notu okuyan yapay zeka web aramasıyla cevaplar.'
-            : 'Soruları notu okuyan yapay zeka web aramasıyla cevaplar. Aşağıdaki MCP bağlantıları açıksa onlara da bakabilir.'
+              ? tx('Soru (ve isterseniz not bağlamı) MCP ile bağladığınız yapay zekaya gider; onun bulduğu cevap notun yanına yazılır.')
+              : tx('Bir MCP bağlantısı ve aracı seçilene kadar soruları notu okuyan yapay zeka web aramasıyla cevaplar.')
+            : tx('Soruları notu okuyan yapay zeka web aramasıyla cevaplar. Aşağıdaki MCP bağlantıları açıksa onlara da bakabilir.')
         }>
         <View style={{ padding: 12 }}>
           <Segmented
             value={r.mode}
             onChange={(mode) => void setResearch({ mode })}
             options={[
-              { value: 'builtin', label: 'Hatt (web araması)' },
-              { value: 'mcp', label: 'Kendi yapay zekam (MCP)' },
+              { value: 'builtin', label: tx('Hatt (web araması)') },
+              { value: 'mcp', label: tx('Kendi yapay zekam (MCP)') },
             ]}
           />
         </View>
         {researchMode(s) === 'builtin' && (
-          <Row title="Cevaplarken internette ara" switchValue={s.webSearch} onSwitch={(webSearch) => void updateSettings({ webSearch })} />
+          <Row title={tx('Cevaplarken internette ara')} switchValue={s.webSearch} onSwitch={(webSearch) => void updateSettings({ webSearch })} />
         )}
         <Row
-          title="Not bağlamını da gönder"
-          subtitle="Not metni ve 'Sizi tanısın' bilgileri; yapay zeka soruyu doğru anlasın"
+          title={tx('Not bağlamını da gönder')}
+          subtitle={tx('Not metni ve \'Sizi tanısın\' bilgileri; yapay zeka soruyu doğru anlasın')}
           switchValue={r.sendContext}
           onSwitch={(sendContext) => void setResearch({ sendContext })}
           last
@@ -97,7 +98,7 @@ export function ResearchSettings() {
 
       {r.mode === 'mcp' && (
         <>
-          <Section title="Araştıran yapay zeka (MCP)" footer="Yapay zekanızın uzak MCP adresini (https ile başlar) ve gerekiyorsa erişim belirtecini ekleyin. Birden fazla bağlantı ekleyip hangisinin araştıracağını seçebilirsiniz.">
+          <Section title={tx('Araştıran yapay zeka (MCP)')} footer={tx('Yapay zekanızın uzak MCP adresini (https ile başlar) ve gerekiyorsa erişim belirtecini ekleyin. Birden fazla bağlantı ekleyip hangisinin araştıracağını seçebilirsiniz.')}>
             {s.mcpServers.map((m) => (
               <Row
                 key={m.id}
@@ -110,7 +111,7 @@ export function ResearchSettings() {
                     <Icon name={m.id === r.serverId ? 'checkCircle' : 'circle'} size={22} color={m.id === r.serverId ? t.accent : t.tertiary} />
                     <IconButton
                       name="trash"
-                      label="Kaldır"
+                      label={tx('Kaldır')}
                       size={18}
                       color={t.danger}
                       onPress={() => {
@@ -137,8 +138,8 @@ export function ResearchSettings() {
 
           {selected && (
             <Section
-              title="Kullanılacak araç"
-              footer={`Soru, ${selected.name} bağlantısındaki bu araca gönderilir. Genellikle 'ask', 'research' ya da 'search' gibi bir araçtır; Hatt en uygununu kendisi seçer, isterseniz değiştirin.`}>
+              title={tx('Kullanılacak araç')}
+              footer={tx('Soru, {0} bağlantısındaki bu araca gönderilir. Genellikle \'ask\', \'research\' ya da \'search\' gibi bir araçtır; Hatt en uygununu kendisi seçer, isterseniz değiştirin.', selected.name)}>
               {(selected.tools ?? []).map((x) => (
                 <Row
                   key={x.name}
@@ -149,7 +150,7 @@ export function ResearchSettings() {
                 />
               ))}
               <Row
-                title={selected.tools?.length ? 'Araçları yenile' : 'Araçları getir'}
+                title={selected.tools?.length ? tx('Araçları yenile') : tx('Araçları getir')}
                 icon="refresh"
                 onPress={() => void loadTools(selected.id)}
                 right={loading === selected.id ? <ActivityIndicator size="small" /> : undefined}
@@ -162,7 +163,7 @@ export function ResearchSettings() {
               )}
               {tool && (
                 <Field
-                  label={`Soru alanı (boş bırakılırsa: ${detectArgName(tool.inputSchema)})`}
+                  label={tx('Soru alanı (boş bırakılırsa: {0})', detectArgName(tool.inputSchema))}
                   value={r.argName}
                   onChangeText={(argName) => void setResearch({ argName: argName.trim() })}
                   placeholder={detectArgName(tool.inputSchema)}
@@ -178,9 +179,9 @@ export function ResearchSettings() {
 
       <Section>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}>
-          <Button title="Deneme sorusu gönder" small kind="tinted" icon="question" onPress={runTest} loading={testing} />
+          <Button title={tx('Deneme sorusu gönder')} small kind="tinted" icon="question" onPress={runTest} loading={testing} />
           <Text variant="footnote" color={t.secondary} style={{ flex: 1 }}>
-            {`"KDV ne demek?" sorusunu ${researcherLabel(s)} cevaplar.`}
+            {tx('"KDV ne demek?" sorusunu {0} cevaplar.', researcherLabel(s))}
           </Text>
         </View>
         {testMsg && (
@@ -213,15 +214,15 @@ function AddMcpServer({ onAdded }: { onAdded: (m: McpServer) => void | Promise<v
     await onAdded(server);
   };
 
-  if (!adding) return <Row title="MCP bağlantısı ekle" icon="plus" onPress={() => setAdding(true)} last />;
+  if (!adding) return <Row title={tx('MCP bağlantısı ekle')} icon="plus" onPress={() => setAdding(true)} last />;
   return (
     <>
-      <Field label="Ad" value={name} onChangeText={setName} placeholder="ör. Perplexity, ChatGPT, şirket asistanı" autoCapitalize="words" />
-      <Field label="MCP adresi" value={url} onChangeText={setUrl} placeholder="https://.../mcp" keyboardType="url" />
-      <Field label="Erişim belirteci / API anahtarı (isteğe bağlı)" value={token} onChangeText={setToken} secureTextEntry last />
+      <Field label={tx('Ad')} value={name} onChangeText={setName} placeholder={tx('ör. Perplexity, ChatGPT, şirket asistanı')} autoCapitalize="words" />
+      <Field label={tx('MCP adresi')} value={url} onChangeText={setUrl} placeholder="https://.../mcp" keyboardType="url" />
+      <Field label={tx('Erişim belirteci / API anahtarı (isteğe bağlı)')} value={token} onChangeText={setToken} secureTextEntry last />
       <View style={{ flexDirection: 'row', gap: 10, padding: 12 }}>
-        <Button title="Ekle ve bağlan" small onPress={add} disabled={!valid} />
-        <Button title="Vazgeç" small kind="plain" onPress={() => setAdding(false)} />
+        <Button title={tx('Ekle ve bağlan')} small onPress={add} disabled={!valid} />
+        <Button title={tx('Vazgeç')} small kind="plain" onPress={() => setAdding(false)} />
       </View>
     </>
   );
@@ -232,7 +233,7 @@ function BuiltinMcpList() {
   const t = useTheme();
   const s = useSettings();
   return (
-    <Section title="Cevaplarken bakılacak servisler (MCP)" footer="Gmail, Google Drive, Notion gibi servislerin MCP adreslerini ekleyin; Hatt'ın yapay zekası soruları cevaplarken bunlara da bakar.">
+    <Section title={tx('Cevaplarken bakılacak servisler (MCP)')} footer={tx('Gmail, Google Drive, Notion gibi servislerin MCP adreslerini ekleyin; Hatt\'ın yapay zekası soruları cevaplarken bunlara da bakar.')}>
       {s.mcpServers.map((m) => (
         <Row
           key={m.id}
@@ -243,7 +244,7 @@ function BuiltinMcpList() {
           right={
             <IconButton
               name="trash"
-              label="Kaldır"
+              label={tx('Kaldır')}
               size={18}
               color={t.danger}
               onPress={() => {

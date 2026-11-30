@@ -14,6 +14,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { idbRun, openDb as openIdb } from './idb.web';
 import type { Note } from './types';
+import { tx } from '../i18n';
 
 const PREFIX = 'note:';
 
@@ -56,7 +57,7 @@ async function migrateFromLocalStorage(db: IDBDatabase): Promise<void> {
 function quotaError(e: unknown): Error {
   const name = e instanceof Error || (typeof DOMException !== 'undefined' && e instanceof DOMException) ? (e as Error).name : '';
   if (name === 'QuotaExceededError') {
-    return new Error('Tarayıcının depolama alanı doldu; not kaydedilemedi. Eski notları silin ya da tarayıcının site verilerini temizleyin.');
+    return new Error(tx('Tarayıcının depolama alanı doldu; not kaydedilemedi. Eski notları silin ya da tarayıcının site verilerini temizleyin.'));
   }
   return e instanceof Error ? e : new Error(String(e));
 }

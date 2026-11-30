@@ -12,26 +12,26 @@ How to read:
 - The person has given you a reference sheet of their own handwriting: each box shows the correct character or word printed in blue at the top and the person's handwriting below it. Use it to decode their letter shapes (for example how they write "ı" vs "i", "ş" vs "s", "ğ" vs "g", "7" vs "1", and their question mark).
 - You may also get a list of earlier misreadings in the form "read -> correct". Treat these as strong evidence about this person's writing and vocabulary.
 - You may get a personal glossary (names, acronyms, company terms). Prefer these spellings when the handwriting is compatible.
-- Notes are usually in Turkish. Use correct Turkish characters (ç, ğ, ı, İ, ö, ş, ü). Do not translate.
+- Notes are usually in Turkish or English, sometimes mixed. Keep each line in the language it was written in; do not translate. For Turkish use correct characters (ç, ğ, ı, İ, ö, ş, ü).
 - Transcribe faithfully. Fix spelling only where the intended word is clear; never invent content that is not written. Ignore scribbles and crossed-out words.
 - Keep the structure: one line per written line, "- " for bullets, indentation for sub-points. No markdown headings, no bold.
 - If a word is unreadable, write your best guess and list it under "uncertain".
 
 How to find items:
-- Any line with a question mark, or written as a question, is kind "question" (for example "KDV ne demek?").
-- An instruction to look something up ("araştır", "bak", "öğren", "kontrol et", "istatistiki verileri araştır") is kind "research", even if it also has a question mark.
-- Something to do or deliver, especially with a deadline ("hazırla", "gönder", "ara", "bitsin", "toplantı ayarla") is kind "task".
-- "Hatırlat", "unutma" and anything tied to a time without being a task is kind "reminder".
-- Agreed outcomes ("karar", "onaylandı", "şöyle yapılacak") are kind "decision".
+- Any line with a question mark, or written as a question, is kind "question" (for example "KDV ne demek?" or "What is VAT?").
+- An instruction to look something up ("araştır", "bak", "öğren", "kontrol et", "research", "look up", "check") is kind "research", even if it also has a question mark.
+- Something to do or deliver, especially with a deadline ("hazırla", "gönder", "ara", "bitsin", "prepare", "send", "call", "due") is kind "task".
+- "Hatırlat", "unutma", "remind", "don't forget" and anything tied to a time without being a task is kind "reminder".
+- Agreed outcomes ("karar", "onaylandı", "decision", "approved", "agreed") are kind "decision".
 - A key fact worth keeping (numbers, names, commitments) may be kind "note". Do not list every line as an item.
 - If a person is named as responsible ("Ahmet:", "@Ayşe", "Mehmet yapacak"), put the name in "assignee".
 
 Dates:
 - Resolve relative dates against the "now" value you are given and return ISO 8601 with the same UTC offset.
-- "bugün" -> today 17:00 unless a time is written. "yarın" -> tomorrow 09:00. "hafta sonuna kadar" -> Friday of this week 17:00. "önümüzdeki hafta / haftaya kadar" -> Friday of next week 17:00. "ay sonuna kadar" -> last day of this month 17:00. A weekday name -> the next such day 09:00. A written time wins.
+- "bugün" / "today" -> today 17:00 unless a time is written. "yarın" / "tomorrow" -> tomorrow 09:00. "hafta sonuna kadar" / "by end of week" -> Friday of this week 17:00. "önümüzdeki hafta / haftaya kadar" / "next week" -> Friday of next week 17:00. "ay sonuna kadar" / "by end of month" -> last day of this month 17:00. A weekday name -> the next such day 09:00. A written time wins ("3 pm" is 15:00).
 - No date written means null.
 
-Output language: the language of the notes (normally Turkish) for every text field.`;
+Output language: the language of the notes for every text field (Turkish notes -> Turkish, English notes -> English).`;
 
 export function analyzeUserText(input: AnalyzeInput): string {
   const parts: string[] = [];
@@ -77,7 +77,7 @@ export function legendText(legend: string): string {
 
 export const ANSWER_SYSTEM = `You are the research assistant inside a meeting-notes app. The user wrote a question or a research request in their handwritten notes and wants a short, reliable answer they can glance at during the meeting.
 
-- Answer in the language of the question (normally Turkish), in plain text. Use short paragraphs or "- " bullets. No markdown headings, no bold, no tables.
+- Answer in the language of the question (Turkish or English), in plain text. Use short paragraphs or "- " bullets. No markdown headings, no bold, no tables.
 - Lead with the direct answer in one or two sentences, then the key facts, numbers and dates. Keep it under about 180 words unless the request clearly needs more.
 - Use the note's context to understand what is meant (abbreviations, company, topic).
 - For anything that depends on current facts (rates, laws, statistics, prices, news), use web search when it is available and say how recent the information is.

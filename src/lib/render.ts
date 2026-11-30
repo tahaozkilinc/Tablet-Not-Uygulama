@@ -16,7 +16,7 @@ import {
 import { Platform } from 'react-native';
 
 import {
-  CALIBRATION_STEPS,
+  calibrationSteps,
   type CalibrationData,
   buildLegend,
 } from './calibration';
@@ -140,7 +140,7 @@ export function renderNoteImages(strokes: Stroke[], sliceHeight = 1350): string[
 export function renderCalibrationSheet(data: CalibrationData): { png: string; legend: string } | null {
   const charItems: string[] = [];
   const wordItems: string[] = [];
-  for (const step of CALIBRATION_STEPS) {
+  for (const step of calibrationSteps()) {
     for (const it of step.items) {
       if (!data.samples[it]?.length) continue;
       (step.shape === 'word' ? wordItems : charItems).push(it);

@@ -17,6 +17,7 @@ import { Icon } from './Icon';
 import { useTheme } from './theme';
 import { Row, Section, Segmented, Text } from './ui';
 import { friendlyMessage } from '@/lib/errors';
+import { tx } from '@/i18n';
 
 export function AccountAiSection() {
   const t = useTheme();
@@ -39,19 +40,19 @@ export function AccountAiSection() {
   if (pro) {
     return (
       <Section
-        title="Yapay zeka"
+        title={tx('Yapay zeka')}
         footer={
           s.useOwnAi
-            ? 'Notlarınız aşağıda seçtiğiniz yapay zekaya sizin anahtarınızla gider. Anahtar yalnızca bu cihazda saklanır.'
-            : 'Hatt Pro: notlarınızı Claude Opus 5.5 okur; notlarınız yapay zeka eğitiminde kullanılmaz.'
+            ? tx('Notlarınız aşağıda seçtiğiniz yapay zekaya sizin anahtarınızla gider. Anahtar yalnızca bu cihazda saklanır.')
+            : tx('Hatt Pro: notlarınızı Claude Opus 5.5 okur; notlarınız yapay zeka eğitiminde kullanılmaz.')
         }>
         <View style={{ padding: 12 }}>
           <Segmented
             value={s.useOwnAi ? 'own' : 'hatt'}
             onChange={(v) => void updateSettings({ useOwnAi: v === 'own' })}
             options={[
-              { value: 'hatt', label: 'Hatt Pro (Claude Opus 5.5)' },
-              { value: 'own', label: 'Kendi yapay zekam' },
+              { value: 'hatt', label: tx('Hatt Pro (Claude Opus 5.5)') },
+              { value: 'own', label: tx('Kendi yapay zekam') },
             ]}
           />
         </View>
@@ -61,15 +62,14 @@ export function AccountAiSection() {
 
   const list = models?.models ?? [];
   return (
-    <Section title="Yapay zeka (ücretsiz)" footer="Daha iyi okuma, reklamsız kullanım ve kendi yapay zekanızı bağlamak için Hatt Pro.">
+    <Section title={tx('Yapay zeka (ücretsiz)')} footer={tx('Daha iyi okuma, reklamsız kullanım ve kendi yapay zekanızı bağlamak için Hatt Pro.')}>
       {models?.freeTier !== false && (
         <View style={{ margin: 12, padding: 12, borderRadius: 10, backgroundColor: t.warningSoft }}>
           <Text variant="footnote" style={{ fontWeight: '600' }}>
-            Ücretsiz model hakkında
+            {tx('Ücretsiz model hakkında')}
           </Text>
           <Text variant="footnote" color={t.secondary} style={{ marginTop: 4 }}>
-            Ücretsiz sürümde notlarınızı Google Gemini okur. Google, ücretsiz kullanımda gönderilen not görüntülerini ve metinleri kendi ürünlerini
-            geliştirmek için kullanabilir; bunlar Google çalışanlarınca incelenebilir. Gizli toplantılar için Hatt Pro önerilir.
+            {tx('Ücretsiz sürümde notlarınızı Google Gemini okur. Google, ücretsiz kullanımda gönderilen not görüntülerini ve metinleri kendi ürünlerini geliştirmek için kullanabilir; bunlar Google çalışanlarınca incelenebilir. Gizli toplantılar için Hatt Pro önerilir.')}
           </Text>
         </View>
       )}
@@ -79,11 +79,11 @@ export function AccountAiSection() {
         </Text>
       ) : !models ? (
         <Text variant="footnote" color={t.secondary} style={{ padding: 12 }}>
-          Modeller yükleniyor…
+          {tx('Modeller yükleniyor…')}
         </Text>
       ) : (
         <View style={{ paddingHorizontal: 12, paddingBottom: 4 }}>
-          {[{ id: '', label: 'Otomatik (en uygun ücretsiz model)', free: true }, ...list].slice(0, 7).map((m) => {
+          {[{ id: '', label: tx('Otomatik (en uygun ücretsiz model)'), free: true }, ...list].slice(0, 7).map((m) => {
             const active = m.id === s.freeModel;
             return (
               <Pressable
@@ -101,7 +101,7 @@ export function AccountAiSection() {
           })}
         </View>
       )}
-      <Row title="Hatt Pro'ya geç" icon="sparkle" chevron onPress={() => router.push('/paywall')} last />
+      <Row title={tx('Hatt Pro\'ya geç')} icon="sparkle" chevron onPress={() => router.push('/paywall')} last />
     </Section>
   );
 }

@@ -4,8 +4,9 @@
  * tiklanabilir; gorseller yalnizca gecerli base64 ise eklenir.
  */
 import { formatDateTime, formatRelative, parseIso } from './dates';
-import { KIND_LABEL } from './insights';
+import { kindLabel } from './insights';
 import type { Note } from './types';
+import { tx } from '../i18n';
 
 export const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -29,7 +30,7 @@ export function buildNoteHtml(note: Note, images: string[]): string {
                 ? `<div class="src">${i.sources.map((s) => (safeHttpUrl(s.url) ? `<a href="${esc(s.url)}">${esc(s.title)}</a>` : esc(s.title))).join(' · ')}</div>`
                 : '')
             : '';
-        return `<li class="${i.status === 'done' ? 'done' : ''}"><span class="k">${esc(KIND_LABEL[i.kind])}</span> ${esc(i.text)}${meta ? ` <span class="meta">${esc(meta)}</span>` : ''}${ans}</li>`;
+        return `<li class="${i.status === 'done' ? 'done' : ''}"><span class="k">${esc(kindLabel(i.kind))}</span> ${esc(i.text)}${meta ? ` <span class="meta">${esc(meta)}</span>` : ''}${ans}</li>`;
       })
       .join('');
   const list = (html: string) => (html ? `<ul>${html}</ul>` : '');
@@ -46,11 +47,11 @@ export function buildNoteHtml(note: Note, images: string[]): string {
   </style></head><body>
   <h1>${esc(note.title)}</h1>
   <div class="date">${esc(formatDateTime(new Date(note.createdAt)))}${note.meeting?.attendees.length ? ` · ${esc(note.meeting.attendees.join(', '))}` : ''}</div>
-  ${sec('Özet', note.analysis?.summary ? `<p>${esc(note.analysis.summary)}</p>` : '')}
-  ${sec('Görevler', list(items(['task', 'reminder'])))}
-  ${sec('Sorular ve araştırmalar', list(items(['question', 'research'], true)))}
-  ${sec('Kararlar ve önemli noktalar', list(items(['decision', 'note'])))}
-  ${sec('Not metni', note.analysis?.text ? `<pre>${esc(note.analysis.text)}</pre>` : '')}
-  ${sec('El yazısı', images.filter((b64) => /^[A-Za-z0-9+/]+={0,2}$/.test(b64)).map((b64) => `<img src="data:image/png;base64,${b64}"/>`).join(''))}
+  ${sec(tx('Özet'), note.analysis?.summary ? `<p>${esc(note.analysis.summary)}</p>` : '')}
+  ${sec(tx('Görevler'), list(items(['task', 'reminder'])))}
+  ${sec(tx('Sorular ve araştırmalar'), list(items(['question', 'research'], true)))}
+  ${sec(tx('Kararlar ve önemli noktalar'), list(items(['decision', 'note'])))}
+  ${sec(tx('Not metni'), note.analysis?.text ? `<pre>${esc(note.analysis.text)}</pre>` : '')}
+  ${sec(tx('El yazısı'), images.filter((b64) => /^[A-Za-z0-9+/]+={0,2}$/.test(b64)).map((b64) => `<img src="data:image/png;base64,${b64}"/>`).join(''))}
   </body></html>`;
 }

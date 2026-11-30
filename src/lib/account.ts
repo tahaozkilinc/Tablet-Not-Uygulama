@@ -14,6 +14,7 @@ import { deleteNote, listNotes } from './notes';
 import { resetPurchases } from './purchases';
 import { SECRET_KEYS, setMcpToken, getSettings } from './settings';
 import { setSecret } from './secrets';
+import { tx } from '../i18n';
 
 export interface Profile {
   id: string;
@@ -67,7 +68,7 @@ export async function loadProfile(): Promise<Profile | null> {
     .select('full_name, trial_ends_at, pro_expires_at')
     .eq('id', session.user.id)
     .maybeSingle();
-  if (error) throw new Error('Profil alınamadı.');
+  if (error) throw new Error(tx('Profil alınamadı.'));
   const meta = session.user.user_metadata ?? {};
   profile = {
     id: session.user.id,
@@ -85,7 +86,7 @@ export async function updateName(name: string): Promise<void> {
   if (!supabase || !session) return;
   const clean = name.trim().slice(0, 100);
   const { error } = await supabase.from('profiles').update({ full_name: clean }).eq('id', session.user.id);
-  if (error) throw new Error('Ad kaydedilemedi.');
+  if (error) throw new Error(tx('Ad kaydedilemedi.'));
   if (profile) {
     profile = { ...profile, fullName: clean };
     emit();
@@ -94,7 +95,7 @@ export async function updateName(name: string): Promise<void> {
 
 async function api(path: string, method: 'GET' | 'POST' | 'DELETE'): Promise<Response> {
   const token = await accessToken();
-  if (!token) throw new Error('Oturum bulunamadı. Lütfen yeniden giriş yapın.');
+  if (!token) throw new Error(tx('Oturum bulunamadı. Lütfen yeniden giriş yapın.'));
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30_000);
   try {
@@ -105,7 +106,7 @@ async function api(path: string, method: 'GET' | 'POST' | 'DELETE'): Promise<Res
       signal: controller.signal,
     });
   } catch {
-    throw new Error('Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.');
+    throw new Error(tx('Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.'));
   } finally {
     clearTimeout(timer);
   }
@@ -114,7 +115,7 @@ async function api(path: string, method: 'GET' | 'POST' | 'DELETE'): Promise<Res
 /** Satin alma / geri yukleme sonrasi: sunucu RevenueCat'ten dogrular, hesap guncellenir. */
 export async function refreshSubscription(): Promise<void> {
   const r = await api('/v1/subscription/refresh', 'POST');
-  if (!r.ok && r.status !== 503) throw new Error('Abonelik durumu güncellenemedi.');
+  if (!r.ok && r.status !== 503) throw new Error(tx('Abonelik durumu güncellenemedi.'));
   await loadProfile();
 }
 
@@ -130,7 +131,7 @@ export async function wipeLocalData(): Promise<void> {
 /** Hesabi kalici olarak siler (App Store ve Google Play kurali). */
 export async function deleteAccount(): Promise<void> {
   const r = await api('/v1/account', 'DELETE');
-  if (!r.ok) throw new Error('Hesap silinemedi. Lütfen tekrar deneyin.');
+  if (!r.ok) throw new Error(tx('Hesap silinemedi. Lütfen tekrar deneyin.'));
   await wipeLocalData();
   await resetPurchases();
   await signOut();

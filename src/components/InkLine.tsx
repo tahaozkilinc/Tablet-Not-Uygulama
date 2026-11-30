@@ -5,13 +5,14 @@
 import { useMemo } from 'react';
 import Svg, { Path } from 'react-native-svg';
 
-import sampleInk from '@/lib/sampleInk.json';
+import { sampleInkFor } from '@/lib/onboarding';
 
 import { PAPER } from './theme';
 
 const LINE_GAP = 64;
 
 export function InkLine({ line, height = 44 }: { line: number; height?: number }) {
+  const sampleInk = sampleInkFor();
   const { d, box } = useMemo(() => {
     const base = LINE_GAP * (3 + line);
     const paths: string[] = [];
@@ -36,7 +37,7 @@ export function InkLine({ line, height = 44 }: { line: number; height?: number }
       paths.push(p);
     }
     return { d: paths.join(' '), box: { x: x0 - 6, y: y0 - 6, w: x1 - x0 + 12, h: y1 - y0 + 12 } };
-  }, [line]);
+  }, [line, sampleInk]);
   return (
     <Svg width={(height * box.w) / box.h} height={height} viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} style={{ maxWidth: '100%' }}>
       <Path d={d} stroke={PAPER.ink} strokeWidth={2.4} fill="none" strokeLinecap="round" strokeLinejoin="round" />

@@ -7,6 +7,7 @@ import type { AnalysisResult } from '@/ai/schema';
 
 import { uid } from './ink';
 import type { Insight, Note } from './types';
+import { tx } from '../i18n';
 
 function words(s: string): string[] {
   return s
@@ -96,14 +97,23 @@ export function mergeInsights(existing: Insight[], items: AnalysisResult['items'
   return { insights: out, added, rescheduled, removed };
 }
 
-export const KIND_LABEL: Record<Insight['kind'], string> = {
-  question: 'Soru',
-  research: 'Araştırma',
-  task: 'Görev',
-  reminder: 'Hatırlatma',
-  decision: 'Karar',
-  note: 'Önemli',
-};
+/** Ogenin turunun ekrandaki adi. */
+export function kindLabel(kind: Insight['kind']): string {
+  switch (kind) {
+    case 'question':
+      return tx('Soru');
+    case 'research':
+      return tx('Araştırma');
+    case 'task':
+      return tx('Görev');
+    case 'reminder':
+      return tx('Hatırlatma');
+    case 'decision':
+      return tx('Karar');
+    default:
+      return tx('Önemli');
+  }
+}
 
 export function isActionable(i: Insight): boolean {
   return i.kind === 'task' || i.kind === 'reminder';
@@ -135,5 +145,5 @@ export function mergeGlossary(glossary: string[], terms: string[], limit = 300):
  */
 export function canAutoTitle(note: Pick<Note, 'title' | 'titleEdited' | 'meeting'>): boolean {
   if (note.titleEdited !== undefined) return !note.titleEdited;
-  return /^Not, /.test(note.title) || (!!note.meeting && note.title === note.meeting.eventTitle) || !note.title.trim();
+  return /^(Not|Note), /.test(note.title) || (!!note.meeting && note.title === note.meeting.eventTitle) || !note.title.trim();
 }

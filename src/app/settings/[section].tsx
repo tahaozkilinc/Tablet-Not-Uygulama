@@ -4,9 +4,10 @@ import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Header } from '@/components/Header';
-import { isSettingsSection, SETTINGS_PAGES, SettingsPage } from '@/components/settings/pages';
+import { isSettingsSection, SettingsPage, settingsPages } from '@/components/settings/pages';
 import { useTheme } from '@/components/theme';
 import { Text } from '@/components/ui';
+import { tx } from '@/i18n';
 
 export default function SettingsSectionScreen() {
   const t = useTheme();
@@ -16,7 +17,7 @@ export default function SettingsSectionScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: t.background }}>
-      <Header title={valid ? SETTINGS_PAGES[section].title : 'Ayarlar'} onBack={() => router.back()} maxWidth={760} />
+      <Header title={valid ? settingsPages()[section].title : tx('Ayarlar')} onBack={() => router.back()} maxWidth={760} />
       <ScrollView
         contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40, maxWidth: 760, width: '100%', alignSelf: 'center' }}
         keyboardShouldPersistTaps="handled">
@@ -24,7 +25,7 @@ export default function SettingsSectionScreen() {
           <SettingsPage section={section} />
         ) : (
           <Text variant="callout" color={t.secondary}>
-            Bu ayar sayfası bulunamadı.
+            {tx('Bu ayar sayfası bulunamadı.')}
           </Text>
         )}
       </ScrollView>

@@ -14,7 +14,7 @@ import { answerInsight, isResearchConfigured, learnFromEdit, type ReadState, res
 import { accountsEnabled } from '@/lib/config';
 import { notify } from '@/lib/confirm';
 import { formatRelative, formatTime, parseIso, quickDueOptions } from '@/lib/dates';
-import { isAnswerable, KIND_LABEL } from '@/lib/insights';
+import { isAnswerable, kindLabel } from '@/lib/insights';
 import { useSettings } from '@/lib/settings';
 import type { Insight, Note } from '@/lib/types';
 
@@ -23,6 +23,7 @@ import { Icon } from './Icon';
 import { font, useTheme } from './theme';
 import { Button, IconButton, Segmented, Text } from './ui';
 import { friendlyMessage } from '@/lib/errors';
+import { tx } from '@/i18n';
 
 /** Panel sekmeleri yan yana: her biri tek bir konuyu gosterir, uzun bir liste olmaz. */
 type Tab = 'questions' | 'summary' | 'tasks' | 'text';
@@ -52,10 +53,10 @@ export function SmartPanel({
   const sampleBanner = note.sample ? (
     <View style={[styles.sampleNote, { backgroundColor: t.accentSoft }]}>
       <Text variant="subhead" style={{ fontWeight: '600' }}>
-        Bu bir örnek not
+        {tx('Bu bir örnek not')}
       </Text>
       <Text variant="footnote" color={t.secondary} style={{ marginTop: 4 }}>
-        Hatt soldaki sayfayı böyle okudu: soruyu cevapladı, tarihli işleri görev yapıp takvime ekledi, kararları ayırdı. Kendi notunuzda yazmayı bıraktığınızda aynısı olur.
+        {tx('Hatt soldaki sayfayı böyle okudu: soruyu cevapladı, tarihli işleri görev yapıp takvime ekledi, kararları ayırdı. Kendi notunuzda yazmayı bıraktığınızda aynısı olur.')}
       </Text>
     </View>
   ) : null;
@@ -67,7 +68,7 @@ export function SmartPanel({
           <StatusLine readState={readState} note={note} hasNewInk={hasNewInk} aiReady={aiReady} />
         </View>
         <Button
-          title={a ? 'Yeniden oku' : 'Oku'}
+          title={a ? tx('Yeniden oku') : 'Oku'}
           icon="sparkle"
           small
           kind="tinted"
@@ -81,10 +82,10 @@ export function SmartPanel({
         value={tab}
         onChange={setTab}
         options={[
-          { value: 'questions', label: `Sorular${count(questions.length)}` },
-          { value: 'summary', label: 'Özet' },
-          { value: 'tasks', label: `Hatırlatıcılar${count(openTasks)}` },
-          { value: 'text', label: 'Metin' },
+          { value: 'questions', label: tx('Sorular{0}', count(questions.length)) },
+          { value: 'summary', label: tx('Özet') },
+          { value: 'tasks', label: tx('Hatırlatıcılar{0}', count(openTasks)) },
+          { value: 'text', label: tx('Metin') },
         ]}
       />
       {tab === 'text' ? (
@@ -102,16 +103,16 @@ export function SmartPanel({
               </View>
             ) : (
               <Empty
-                title="Henüz soru yok"
-                text={'Bir satırın sonuna ? koyun ya da "araştır" yazın; Hatt cevabını kaynağıyla birlikte buraya yazar.'}
+                title={tx('Henüz soru yok')}
+                text={tx('Bir satırın sonuna ? koyun ya da "araştır" yazın; Hatt cevabını kaynağıyla birlikte buraya yazar.')}
               />
             ))}
 
           {tab === 'summary' &&
             (!a && others.length === 0 ? (
               <Empty
-                title="Yazmaya başlayın"
-                text="Hatt siz yazmayı bıraktığınızda notu kendisi okur; toplantının özeti, kararlar ve önemli noktalar burada görünür."
+                title={tx('Yazmaya başlayın')}
+                text={tx('Hatt siz yazmayı bıraktığınızda notu kendisi okur; toplantının özeti, kararlar ve önemli noktalar burada görünür.')}
               />
             ) : (
               <>
@@ -121,12 +122,12 @@ export function SmartPanel({
                   </View>
                 ) : null}
                 {others.length > 0 && (
-                  <Group title="Kararlar ve önemli noktalar">
+                  <Group title={tx('Kararlar ve önemli noktalar')}>
                     <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
                       {others.map((o) => (
                         <View key={o.id} style={styles.bulletRow}>
                           <Text variant="caption" color={o.kind === 'decision' ? t.success : t.accent} style={styles.kind}>
-                            {KIND_LABEL[o.kind]}
+                            {kindLabel(o.kind)}
                           </Text>
                           <Text variant="subhead" style={{ flex: 1 }}>
                             {o.text}
@@ -148,8 +149,8 @@ export function SmartPanel({
               </View>
             ) : (
               <Empty
-                title="Hatırlatılacak iş yok"
-                text={'"Cumaya kadar bitsin", "yarın 15:00 Mehmet\'i ara" gibi tarihli işler görev olur, takvime düşer ve zamanı gelince hatırlatılır.'}
+                title={tx('Hatırlatılacak iş yok')}
+                text={tx('"Cumaya kadar bitsin", "yarın 15:00 Mehmet\'i ara" gibi tarihli işler görev olur, takvime düşer ve zamanı gelince hatırlatılır.')}
               />
             ))}
           <AdSlot style={{ marginTop: 8 }} />
@@ -178,7 +179,7 @@ function StatusLine({ readState, note, hasNewInk, aiReady }: { readState: ReadSt
   if (!aiReady) {
     return (
       <Text variant="footnote" color={t.warning}>
-        Yapay zeka bağlı değil (Ayarlar)
+        {tx('Yapay zeka bağlı değil (Ayarlar)')}
       </Text>
     );
   }
@@ -187,7 +188,7 @@ function StatusLine({ readState, note, hasNewInk, aiReady }: { readState: ReadSt
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <ActivityIndicator size="small" color={t.secondary} />
         <Text variant="footnote" color={t.secondary}>
-          Okunuyor
+          {tx('Okunuyor')}
         </Text>
       </View>
     );
@@ -197,7 +198,7 @@ function StatusLine({ readState, note, hasNewInk, aiReady }: { readState: ReadSt
       return (
         <Pressable onPress={() => router.push('/paywall')}>
           <Text variant="footnote" color={t.accent} numberOfLines={3}>
-            {readState.message} Hatt Pro planlarını görün.
+            {readState.message} {tx('Hatt Pro planlarını görün.')}
           </Text>
         </Pressable>
       );
@@ -207,7 +208,7 @@ function StatusLine({ readState, note, hasNewInk, aiReady }: { readState: ReadSt
       return (
         <Pressable onPress={() => router.push({ pathname: '/settings/[section]', params: { section: 'ai' } })}>
           <Text variant="footnote" color={t.danger} numberOfLines={4}>
-            {readState.message} <Text variant="footnote" color={t.accent} style={{ fontWeight: '600' }}>Ayarları aç</Text>
+            {readState.message} <Text variant="footnote" color={t.accent} style={{ fontWeight: '600' }}>{tx('Ayarları aç')}</Text>
           </Text>
         </Pressable>
       );
@@ -222,14 +223,14 @@ function StatusLine({ readState, note, hasNewInk, aiReady }: { readState: ReadSt
     return (
       <Text variant="footnote" color={t.secondary}>
         {hasNewInk
-          ? 'Yeni yazılar var, birazdan okunacak'
-          : `Okundu ${formatTime(new Date(note.analysis.analyzedAt))}${note.analysis.readBy ? ` · ${note.analysis.readBy}` : ''}`}
+          ? tx('Yeni yazılar var, birazdan okunacak')
+          : tx('Okundu {0}', formatTime(new Date(note.analysis.analyzedAt))) + (note.analysis.readBy ? ` · ${note.analysis.readBy}` : '')}
       </Text>
     );
   }
   return (
     <Text variant="footnote" color={t.secondary}>
-      {note.strokes.length ? 'Yazmayı bıraktığınızda okunacak' : 'Boş sayfa'}
+      {note.strokes.length ? tx('Yazmayı bıraktığınızda okunacak') : tx('Boş sayfa')}
     </Text>
   );
 }
@@ -276,7 +277,7 @@ function QuestionCard({ noteId, insight }: { noteId: string; insight: Insight })
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <ActivityIndicator size="small" color={t.secondary} />
               <Text variant="subhead" color={t.secondary}>
-                {researcherLabel(settings)} araştırıyor
+                {tx('{0} araştırıyor', researcherLabel(settings))}
               </Text>
             </View>
           ) : insight.status === 'answered' && insight.answer ? (
@@ -298,22 +299,22 @@ function QuestionCard({ noteId, insight }: { noteId: string; insight: Insight })
               )}
               {insight.answeredBy ? (
                 <Text variant="caption" color={t.tertiary} style={{ marginTop: 8 }}>
-                  Cevaplayan: {insight.answeredBy}
+                  {tx('Cevaplayan:')} {insight.answeredBy}
                 </Text>
               ) : null}
             </>
           ) : insight.status === 'error' ? (
             <Text variant="footnote" color={t.danger}>
-              {insight.answer || 'Cevaplanamadı.'}
+              {insight.answer || tx('Cevaplanamadı.')}
             </Text>
           ) : researchReady ? (
             <Text variant="footnote" color={t.secondary}>
-              Henüz cevaplanmadı.
+              {tx('Henüz cevaplanmadı.')}
             </Text>
           ) : (
             <Pressable onPress={() => router.push({ pathname: '/settings/[section]', params: { section: 'ai' } })}>
               <Text variant="footnote" color={t.warning}>
-                Soruları cevaplamak için yapay zekayı bağlayın: Ayarlar &gt; Yapay zeka (ücretsiz Gemini anahtarı yeterli).
+                {tx('Soruları cevaplamak için yapay zekayı bağlayın: Ayarlar > Yapay zeka (ücretsiz Gemini anahtarı yeterli).')}
               </Text>
             </Pressable>
           )}
@@ -323,13 +324,13 @@ function QuestionCard({ noteId, insight }: { noteId: string; insight: Insight })
                 small
                 kind="plain"
                 icon="refresh"
-                title={insight.status === 'answered' ? 'Tekrar sor' : 'Cevapla'}
+                title={insight.status === 'answered' ? tx('Tekrar sor') : 'Cevapla'}
                 onPress={() => void answerInsight(noteId, insight.id)}
                 style={{ paddingHorizontal: 0 }}
               />
             )}
             {insight.answer && insight.status === 'answered' ? (
-              <IconButton name="copy" label="Kopyala" size={18} color={t.secondary} onPress={() => Clipboard.setStringAsync(`${insight.text}\n\n${insight.answer}`)} />
+              <IconButton name="copy" label={tx('Kopyala')} size={18} color={t.secondary} onPress={() => Clipboard.setStringAsync(`${insight.text}\n\n${insight.answer}`)} />
             ) : null}
           </View>
         </View>
@@ -375,7 +376,7 @@ function TaskRow({ note, insight, last }: { note: Note; insight: Insight; last: 
           )}
           {insight.notificationId && (
             <Text variant="footnote" color={t.secondary}>
-              Hatırlatıcı kurulu
+              {tx('Hatırlatıcı kurulu')}
             </Text>
           )}
         </View>
@@ -391,14 +392,14 @@ function TaskRow({ note, insight, last }: { note: Note; insight: Insight; last: 
             {due && (
               <Pressable onPress={() => setDue(null)} style={[styles.chip, { backgroundColor: t.fill }]}>
                 <Text variant="footnote" color={t.secondary} style={{ fontWeight: '600' }}>
-                  Tarihi kaldır
+                  {tx('Tarihi kaldır')}
                 </Text>
               </Pressable>
             )}
           </View>
         )}
       </View>
-      {!done && <IconButton name="bell" label="Hatırlatma zamanı" size={18} color={due ? t.accent : t.tertiary} onPress={() => setChoosing((c) => !c)} />}
+      {!done && <IconButton name="bell" label={tx('Hatırlatma zamanı')} size={18} color={due ? t.accent : t.tertiary} onPress={() => setChoosing((c) => !c)} />}
     </View>
   );
 }
@@ -415,7 +416,7 @@ function TextTab({ note }: { note: Note }) {
     return (
       <View style={styles.hint}>
         <Text variant="subhead" color={t.secondary}>
-          Not okunduğunda temiz metin burada görünecek. Yanlış okunan kelimeleri burada düzeltebilirsiniz; Hatt düzeltmelerinizden öğrenir ve el yazınızı her seferinde daha iyi okur.
+          {tx('Not okunduğunda temiz metin burada görünecek. Yanlış okunan kelimeleri burada düzeltebilirsiniz; Hatt düzeltmelerinizden öğrenir ve el yazınızı her seferinde daha iyi okur.')}
         </Text>
       </View>
     );
@@ -434,7 +435,7 @@ function TextTab({ note }: { note: Note }) {
       {dirty && (
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
           <Button
-            title="Düzeltmeyi kaydet"
+            title={tx('Düzeltmeyi kaydet')}
             small
             icon="check"
             loading={saving}
@@ -443,19 +444,19 @@ function TextTab({ note }: { note: Note }) {
               try {
                 await learnFromEdit(note.id, text);
               } catch (e) {
-                notify('Düzeltme kaydedilemedi', friendlyMessage(e));
+                notify(tx('Düzeltme kaydedilemedi'), friendlyMessage(e));
               } finally {
                 setSaving(false);
               }
             }}
           />
-          <Button title="Vazgeç" small kind="plain" onPress={() => setText(original)} />
+          <Button title={tx('Vazgeç')} small kind="plain" onPress={() => setText(original)} />
         </View>
       )}
       {note.analysis.uncertain.length > 0 && (
         <View style={{ marginTop: 16 }}>
           <Text variant="footnote" color={t.secondary} style={{ marginBottom: 6 }}>
-            EMİN OLUNAMAYAN KELİMELER
+            {tx('EMİN OLUNAMAYAN KELİMELER')}
           </Text>
           <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
             {note.analysis.uncertain.map((u, i) => (
@@ -463,14 +464,14 @@ function TextTab({ note }: { note: Note }) {
                 <Text variant="subhead" style={{ fontWeight: '600' }}>
                   {u.read}
                 </Text>
-                {u.alternatives.length ? <Text variant="subhead" color={t.secondary}>{`  ya da  ${u.alternatives.join(', ')}`}</Text> : null}
+                {u.alternatives.length ? <Text variant="subhead" color={t.secondary}>{tx('  ya da  {0}', u.alternatives.join(', '))}</Text> : null}
               </Text>
             ))}
           </View>
         </View>
       )}
       <Text variant="footnote" color={t.secondary} style={{ marginTop: 14 }}>
-        Düzelttiğiniz kelimeler kişisel sözlüğünüze eklenir ve sonraki okumalarda kullanılır.
+        {tx('Düzelttiğiniz kelimeler kişisel sözlüğünüze eklenir ve sonraki okumalarda kullanılır.')}
       </Text>
     </ScrollView>
   );

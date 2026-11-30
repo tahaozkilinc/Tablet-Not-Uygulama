@@ -23,6 +23,7 @@ import { type SearchHit, searchNotes } from '@/lib/searchCore';
 import { createNote, deleteNote, loadAllNotes, useNoteList } from '@/lib/notes';
 import { useSettings } from '@/lib/settings';
 import type { Note, NoteMeta } from '@/lib/types';
+import { tx } from '@/i18n';
 
 export default function NotesScreen() {
   const t = useTheme();
@@ -41,7 +42,7 @@ export default function NotesScreen() {
   // Pro aboneligin bitmesine az kaldiysa sade bir uyari (son 3 gun).
   const planNotice =
     accountsEnabled && profile?.ent.plan === 'pro' && profile.ent.daysLeft > 0 && profile.ent.daysLeft <= 3 && !profile.ent.proExpiresAt?.startsWith('9999')
-      ? { title: `Hatt Pro ${profile.ent.daysLeft} gün sonra bitiyor`, text: 'Yenilenmezse ücretsiz sürüme (Gemini) geçersiniz; notlarınız olduğu gibi kalır.' }
+      ? { title: tx('Hatt Pro {0} gün sonra bitiyor', profile.ent.daysLeft), text: tx('Yenilenmezse ücretsiz sürüme (Gemini) geçersiniz; notlarınız olduğu gibi kalır.') }
       : null;
   const [creating, setCreating] = useState(false);
   const onboarding = useOnboarding();
@@ -89,36 +90,36 @@ export default function NotesScreen() {
       const note = await createNote(meeting);
       router.push({ pathname: '/note/[id]', params: { id: note.id } });
     } catch (e) {
-      notify('Yeni not açılamadı', friendlyMessage(e));
+      notify(tx('Yeni not açılamadı'), friendlyMessage(e));
     } finally {
       setCreating(false);
     }
   };
 
   const remove = async (m: NoteMeta) => {
-    if (!(await confirm('Not silinsin mi?', `"${m.title}" kalıcı olarak silinecek.`))) return;
-    await deleteNote(m.id).catch((e: unknown) => notify('Not silinemedi', friendlyMessage(e)));
+    if (!(await confirm(tx('Not silinsin mi?'), tx('"{0}" kalıcı olarak silinecek.', m.title)))) return;
+    await deleteNote(m.id).catch((e: unknown) => notify(tx('Not silinemedi'), friendlyMessage(e)));
   };
 
   return (
     <View style={{ flex: 1, backgroundColor: t.background }}>
       <Header
-        title="Notlar"
+        title={tx('Notlar')}
         brand
         right={
           <>
-            <IconButton name="calendar" label="Takvim" onPress={() => router.push('/calendar')} />
+            <IconButton name="calendar" label={tx('Takvim')} onPress={() => router.push('/calendar')} />
             {/* Profil ve sistem ayarlari ayni yerde: Ayarlar > Profil / Sistem ayarlari */}
-            <IconButton name="settings" label="Ayarlar" onPress={() => router.push('/settings')} />
-            <Button title="Yeni not" icon="pen" small onPress={newNote} loading={creating} style={{ marginLeft: 6 }} />
+            <IconButton name="settings" label={tx('Ayarlar')} onPress={() => router.push('/settings')} />
+            <Button title={tx('Yeni not')} icon="pen" small onPress={newNote} loading={creating} style={{ marginLeft: 6 }} />
           </>
         }
       />
-      <Tip id="home-new" text="Toplantıya girerken buradan yeni bir not açın." arrow="up-right" style={{ top: insets.top + 66, right: 14 }} />
+      <Tip id="home-new" text={tx('Toplantıya girerken buradan yeni bir not açın.')} arrow="up-right" style={{ top: insets.top + 66, right: 14 }} />
       <Tip
         id="home-search"
         after="home-new"
-        text="Notlarınızın içinde buradan arayın. Türkçe karakter ya da küçük yazım hatası olsa da bulur."
+        text={tx('Notlarınızın içinde buradan arayın. Türkçe karakter ya da küçük yazım hatası olsa da bulur.')}
         arrow="up-left"
         style={{ top: insets.top + 122, left: 20 }}
       />
@@ -127,7 +128,7 @@ export default function NotesScreen() {
         <TextInput
           value={query}
           onChangeText={setQuery}
-          placeholder="Notlarda ara"
+          placeholder={tx('Notlarda ara')}
           placeholderTextColor={t.secondary}
           style={[styles.searchInput, { color: t.label, fontFamily: font }]}
           clearButtonMode="while-editing"
@@ -156,11 +157,11 @@ export default function NotesScreen() {
                 <Icon name="pen" color={t.accent} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text variant="headline">El yazınızı tanıtın</Text>
+                <Text variant="headline">{tx('El yazınızı tanıtın')}</Text>
                 <Text variant="footnote" color={t.secondary}>
                   {progress === 0
-                    ? 'Alfabeyi bir kez kendi elinizle yazın; Hatt notlarınızı çok daha doğru okusun. Yaklaşık 5 dakika.'
-                    : `Yüzde ${Math.round(progress * 100)} tamamlandı. Kaldığınız yerden devam edin.`}
+                    ? tx('Alfabeyi bir kez kendi elinizle yazın; Hatt notlarınızı çok daha doğru okusun. Yaklaşık 5 dakika.')
+                    : tx('Yüzde {0} tamamlandı. Kaldığınız yerden devam edin.', Math.round(progress * 100))}
                 </Text>
               </View>
               <Icon name="chevronRight" color={t.tertiary} size={18} />
@@ -172,9 +173,9 @@ export default function NotesScreen() {
                 <Icon name="sparkle" color={t.warning} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text variant="headline">Yapay zekayı bağlayın</Text>
+                <Text variant="headline">{tx('Yapay zekayı bağlayın')}</Text>
                 <Text variant="footnote" color={t.secondary}>
-                  Notlarınızın okunması için ücretsiz bir Gemini anahtarı bağlayın (1 dakika). İsterseniz Claude ya da ChatGPT de seçebilirsiniz.
+                  {tx('Notlarınızın okunması için ücretsiz bir Gemini anahtarı bağlayın (1 dakika). İsterseniz Claude ya da ChatGPT de seçebilirsiniz.')}
                 </Text>
               </View>
               <Icon name="chevronRight" color={t.tertiary} size={18} />
@@ -186,9 +187,9 @@ export default function NotesScreen() {
       {list && list.length === 0 ? (
         <EmptyState
           icon="doc"
-          title="Henüz not yok"
-          message="Toplantıya girdiğinizde yeni bir not açın ve kaleminizle yazın. Sorularınızı ? ile bitirin; Hatt cevabını bulup yanına yazsın."
-          action={<Button title="İlk notu aç" icon="pen" onPress={newNote} loading={creating} />}
+          title={tx('Henüz not yok')}
+          message={tx('Toplantıya girdiğinizde yeni bir not açın ve kaleminizle yazın. Sorularınızı ? ile bitirin; Hatt cevabını bulup yanına yazsın.')}
+          action={<Button title={tx('İlk notu aç')} icon="pen" onPress={newNote} loading={creating} />}
         />
       ) : (
         <FlatList
@@ -203,7 +204,7 @@ export default function NotesScreen() {
           ListEmptyComponent={
             query ? (
               <Text variant="callout" color={t.secondary} style={{ textAlign: 'center', marginTop: 40 }}>
-                {`"${query}" için sonuç yok`}
+                {tx('"{0}" için sonuç yok', query)}
               </Text>
             ) : undefined
           }
@@ -261,18 +262,18 @@ function NoteCard({ meta, hit, onPress, onLongPress }: { meta: NoteMeta; hit?: S
         <Highlighted text={hit.snippet} ranges={hit.highlights} color={t.label} />
       ) : (
         <Text variant="subhead" color={meta.preview ? t.label : t.tertiary} numberOfLines={4} style={{ marginTop: 10, minHeight: 80 }}>
-          {meta.preview || (meta.strokeCount ? 'Henüz okunmadı' : 'Boş not')}
+          {meta.preview || (meta.strokeCount ? tx('Henüz okunmadı') : tx('Boş not'))}
         </Text>
       )}
       {hit?.match === 'fuzzy' && (
         <Text variant="caption" color={t.tertiary} style={{ marginTop: 4 }}>
-          Yaklaşık eşleşme
+          {tx('Yaklaşık eşleşme')}
         </Text>
       )}
       <View style={styles.cardFoot}>
-        {meta.sample && <Pill label="Örnek" color={t.onInk} bg={t.accent} />}
-        {meta.meeting && <Pill label="Toplantı" color={t.accent} bg={t.accentSoft} />}
-        {meta.openItems > 0 && <Pill label={`${meta.openItems} açık öğe`} color={t.warning} bg={t.warningSoft} />}
+        {meta.sample && <Pill label={tx('Örnek')} color={t.onInk} bg={t.accent} />}
+        {meta.meeting && <Pill label={tx('Toplantı')} color={t.accent} bg={t.accentSoft} />}
+        {meta.openItems > 0 && <Pill label={tx('{0} açık öğe', meta.openItems)} color={t.warning} bg={t.warningSoft} />}
       </View>
     </Pressable>
   );

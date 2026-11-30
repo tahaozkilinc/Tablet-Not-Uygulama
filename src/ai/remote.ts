@@ -4,6 +4,7 @@
  */
 import { AiError } from './claude';
 import type { AnalysisResult, AnalyzeInput, AnswerInput, AnswerResult } from './schema';
+import { tx } from '../i18n';
 
 async function post<T>(baseUrl: string, token: string, path: string, body: unknown): Promise<T> {
   let res: Response;
@@ -17,14 +18,15 @@ async function post<T>(baseUrl: string, token: string, path: string, body: unkno
       body: JSON.stringify(body),
     });
   } catch {
-    throw new AiError('Sunucuya bağlanılamadı. Adresi ve internet bağlantısını kontrol edin.', 'network');
+    throw new AiError(tx('Sunucuya bağlanılamadı. Adresi ve internet bağlantısını kontrol edin.'), 'network');
   }
   const json = (await res.json().catch(() => null)) as { error?: string; code?: AiError['code'] } | T | null;
   if (!res.ok) {
     const e = json as { error?: string; code?: AiError['code'] } | null;
     // 402: deneme bitti / abonelik yok -> uygulama abonelik ekranini gosterir.
     const code: AiError['code'] = res.status === 402 ? 'payment' : res.status === 401 ? 'auth' : res.status === 429 ? 'rate' : 'other';
-    throw new AiError(e?.error || `Sunucu hatası (${res.status})`, code);
+    // Sunucunun mesaji Turkcedir; uygulama Ingilizceyse sozlukten cevrilir.
+    throw new AiError(e?.error ? tx(e.error) : tx('Sunucu hatası ({0})', res.status), code);
   }
   return json as T;
 }
@@ -49,9 +51,9 @@ export async function listModelsRemote(baseUrl: string, token: string): Promise<
   try {
     res = await fetch(baseUrl.replace(/\/$/, '') + '/v1/models', { headers: { Authorization: `Bearer ${token}` } });
   } catch {
-    throw new AiError('Sunucuya bağlanılamadı.', 'network');
+    throw new AiError(tx('Sunucuya bağlanılamadı.'), 'network');
   }
   const json = (await res.json().catch(() => null)) as RemoteModels & { error?: string };
-  if (!res.ok || !json) throw new AiError(json?.error || `Sunucu hatası (${res.status})`, res.status === 401 ? 'auth' : 'other');
+  if (!res.ok || !json) throw new AiError(json?.error ? tx(json.error) : tx('Sunucu hatası ({0})', res.status), res.status === 401 ? 'auth' : 'other');
   return json;
 }

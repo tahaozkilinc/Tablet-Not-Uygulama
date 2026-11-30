@@ -28,12 +28,15 @@ import { initPurchases } from '@/lib/purchases';
 import { initNotifications } from '@/lib/reminders';
 import { loadSettings } from '@/lib/settings';
 import { loadSkia } from '@/lib/skiaReady';
+import { tx, useLang } from '@/i18n';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 initNotifications();
 
 export default function RootLayout() {
   const t = useTheme();
+  // Dil degisince butun agac yeniden kurulur: her metin yeni dilde yeniden olusur.
+  const lang = useLang();
   const [ready, setReady] = useState(false);
   const { session, ready: authReady } = useSession();
   const recovery = useRecovery();
@@ -56,7 +59,7 @@ export default function RootLayout() {
     if (!accountsEnabled || !linkUrl) return;
     void handleAuthLink(linkUrl)
       .then((r) => {
-        if (r === 'verified') setNotice('E-posta adresiniz doğrulandı. Şifrenizle giriş yapabilirsiniz.');
+        if (r === 'verified') setNotice(tx('E-posta adresiniz doğrulandı. Şifrenizle giriş yapabilirsiniz.'));
       })
       .catch(() => {});
   }, [linkUrl]);
@@ -94,7 +97,7 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.background }}>
-      <SafeAreaProvider>
+      <SafeAreaProvider key={lang}>
         <StatusBar style="auto" />
         {accountsEnabled && !session ? (
           <LoginScreen notice={notice} />

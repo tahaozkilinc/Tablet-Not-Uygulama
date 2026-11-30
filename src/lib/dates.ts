@@ -1,10 +1,12 @@
 /**
- * Turkce tarih bicimlendirme ve basit goreli tarih cozumleme.
+ * Tarih bicimlendirme (Turkce ve Ingilizce) ve basit Turkce goreli tarih cozumleme.
  * Yapay zeka tarihi zaten ISO olarak dondurur; bu cozumleyici yedek olarak
  * (yapay zeka tarih vermediginde ya da cevrimdisiyken) kullanilir.
  */
 
-export const MONTHS = [
+import { getLang } from '../i18n';
+
+const MONTHS_TR = [
   'Ocak',
   'Şubat',
   'Mart',
@@ -18,19 +20,33 @@ export const MONTHS = [
   'Kasım',
   'Aralık',
 ];
-export const DAYS = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+const DAYS_TR = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const DAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+const en = () => getLang() === 'en';
+/** Ay adlari (uygulamanin diline gore). */
+export const months = () => (en() ? MONTHS_EN : MONTHS_TR);
+/** Gun adlari, pazardan baslar. */
+export const days = () => (en() ? DAYS_EN : DAYS_TR);
 
 const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`);
 
 export function formatDate(d: Date): string {
-  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+  if (en()) return `${MONTHS_EN[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+  return `${d.getDate()} ${MONTHS_TR[d.getMonth()]} ${d.getFullYear()}`;
 }
 
 export function formatDateTime(d: Date): string {
-  return `${formatDate(d)}, ${DAYS[d.getDay()]} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${formatDate(d)}, ${days()[d.getDay()]} ${formatTime(d)}`;
 }
 
+/** Turkcede 14:30, Ingilizcede 2:30 PM. */
 export function formatTime(d: Date): string {
+  if (en()) {
+    const h = d.getHours() % 12 || 12;
+    return `${h}:${pad(d.getMinutes())} ${d.getHours() < 12 ? 'AM' : 'PM'}`;
+  }
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
@@ -39,12 +55,14 @@ export function formatRelative(d: Date, now = new Date()): string {
   const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diffDays = Math.round((startOf(d) - startOf(now)) / 86_400_000);
   const time = formatTime(d);
-  if (diffDays === 0) return `Bugün ${time}`;
-  if (diffDays === 1) return `Yarın ${time}`;
-  if (diffDays === -1) return `Dün ${time}`;
-  if (diffDays > 1 && diffDays < 7) return `${DAYS[d.getDay()]} ${time}`;
+  const E = en();
+  if (diffDays === 0) return `${E ? 'Today' : 'Bugün'} ${time}`;
+  if (diffDays === 1) return `${E ? 'Tomorrow' : 'Yarın'} ${time}`;
+  if (diffDays === -1) return `${E ? 'Yesterday' : 'Dün'} ${time}`;
+  if (diffDays > 1 && diffDays < 7) return `${days()[d.getDay()]} ${time}`;
   const sameYear = d.getFullYear() === now.getFullYear();
-  return `${d.getDate()} ${MONTHS[d.getMonth()]}${sameYear ? '' : ' ' + d.getFullYear()} ${time}`;
+  if (E) return `${MONTHS_EN[d.getMonth()].slice(0, 3)} ${d.getDate()}${sameYear ? '' : ', ' + d.getFullYear()} ${time}`;
+  return `${d.getDate()} ${MONTHS_TR[d.getMonth()]}${sameYear ? '' : ' ' + d.getFullYear()} ${time}`;
 }
 
 /** Modele verilen "simdi" bilgisi. */
@@ -141,11 +159,11 @@ export function parseTurkishDue(text: string, now = new Date()): Date | null {
 }
 
 /** Pazartesiden baslayan kisa gun adlari (takvim basligi). */
-export const WEEKDAYS_SHORT = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+export const weekdaysShort = () => (en() ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] : ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz']);
 
-/** "29 Kasım" */
+/** "29 Kasım" / "November 29" */
 export function formatDayMonth(d: Date): string {
-  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  return en() ? `${MONTHS_EN[d.getMonth()]} ${d.getDate()}` : `${d.getDate()} ${MONTHS_TR[d.getMonth()]}`;
 }
 
 /** Yerel tarihe gore gun anahtari: "2026-11-29". */
@@ -169,10 +187,11 @@ export function quickDueOptions(now = new Date()): { label: string; date: Date }
   const at = (days: number, h: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, h, 0, 0, 0);
   const friday = (5 - now.getDay() + 7) % 7 || 7;
   const monday = (1 - now.getDay() + 7) % 7 || 7;
+  const E = en();
   return [
-    { label: 'Bugün 17:00', date: at(0, 17) },
-    { label: 'Yarın 09:00', date: at(1, 9) },
-    { label: 'Cuma 17:00', date: at(friday, 17) },
-    { label: 'Gelecek hafta', date: at(monday, 9) },
+    { label: `${E ? 'Today' : 'Bugün'} ${formatTime(at(0, 17))}`, date: at(0, 17) },
+    { label: `${E ? 'Tomorrow' : 'Yarın'} ${formatTime(at(1, 9))}`, date: at(1, 9) },
+    { label: `${days()[5]} ${formatTime(at(friday, 17))}`, date: at(friday, 17) },
+    { label: E ? 'Next week' : 'Gelecek hafta', date: at(monday, 9) },
   ].filter((o) => o.date.getTime() > now.getTime());
 }

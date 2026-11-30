@@ -46,6 +46,7 @@ import { analyzeRemote, answerRemote, listModelsRemote } from './remote';
 import { buildArguments, buildResearchPrompt, effectiveResearchMode, extractAnswer, isAllowedMcpUrl, pickDefaultTool } from './research';
 import type { AnalysisResult, AnalyzeInput, AnswerInput, AnswerResult, PersonalContext } from './schema';
 import { friendlyMessage } from '@/lib/errors';
+import { tx } from '../i18n';
 
 export { AiError };
 
@@ -83,7 +84,7 @@ export async function isConfigured(): Promise<boolean> {
 /** Hesap modunda tum yapay zeka istekleri, oturum belireciyle Hatt sunucusuna gider. */
 async function accountToken(): Promise<string> {
   const t = await accessToken();
-  if (!t) throw new AiError('Oturum bulunamadı. Lütfen yeniden giriş yapın.', 'auth');
+  if (!t) throw new AiError(tx('Oturum bulunamadı. Lütfen yeniden giriş yapın.'), 'auth');
   return t;
 }
 
@@ -117,16 +118,16 @@ async function runGemini<T>(run: (model: string) => Promise<T>): Promise<{ resul
   return withGeminiFallback(geminiFallbackOrder(available, first), run);
 }
 
-const geminiLabel = (model: string) => `${modelLabel('gemini', model)} · ücretsiz`;
+const geminiLabel = (model: string) => tx('{0} · ücretsiz', modelLabel('gemini', model));
 
 /** Ekranda "Okundu · ..." yaninda gosterilen model adi. */
 /** Render icinde cagrilirken guncel ayarlar verilmeli (React Compiler degismeyen cagrilari onbellege alir). */
 export function readerLabel(s: Settings = getSettings()): string {
   if (!ownAi()) return 'Hatt';
-  if (s.provider === 'gemini') return `${modelLabel('gemini', s.geminiModel)} · ücretsiz`;
+  if (s.provider === 'gemini') return tx('{0} · ücretsiz', modelLabel('gemini', s.geminiModel));
   if (s.provider === 'claude') return modelLabel('claude', s.claudeModel);
   if (s.provider === 'openai') return modelLabel('openai', s.openaiModel);
-  return 'Kendi sunucunuz';
+  return tx('Kendi sunucunuz');
 }
 
 /** Hesapli surumde Pro kullanici kendi yapay zekasini sectiyse istekler cihazdan gider. */
@@ -144,11 +145,11 @@ async function callAnalyze(input: Omit<AnalyzeInput, 'model'>): Promise<Analysis
   if (!ownAi()) return analyzeRemote(config.apiUrl, await accountToken(), { ...input, model: getSettings().freeModel });
   const s = getSettings();
   if (s.provider === 'server') {
-    if (!s.serverUrl) throw new AiError('Sunucu adresi girilmemiş (Ayarlar).', 'auth');
+    if (!s.serverUrl) throw new AiError(tx('Sunucu adresi girilmemiş (Ayarlar).'), 'auth');
     return analyzeRemote(s.serverUrl, await getApiKey('server'), { ...input, model: s.claudeModel });
   }
   const key = await getApiKey(s.provider);
-  if (!key) throw new AiError('Yapay zeka bağlantısı yok. Ayarlar > Yapay zeka bölümünden anahtar girin.', 'auth');
+  if (!key) throw new AiError(tx('Yapay zeka bağlantısı yok. Ayarlar > Yapay zeka bölümünden anahtar girin.'), 'auth');
   if (s.provider === 'gemini') {
     const client = makeGeminiClient(key);
     const { result, model } = await runGemini((m) => analyzeWithGemini(client, { ...input, model: m }));
@@ -173,17 +174,17 @@ async function callAnswer(input: Omit<AnswerInput, 'model' | 'mcpServers'>): Pro
   );
   if (!ownAi()) return answerRemote(config.apiUrl, await accountToken(), { ...input, model: s.freeModel, mcpServers });
   if (s.provider === 'server') {
-    if (!s.serverUrl) throw new AiError('Sunucu adresi girilmemiş (Ayarlar).', 'auth');
+    if (!s.serverUrl) throw new AiError(tx('Sunucu adresi girilmemiş (Ayarlar).'), 'auth');
     return answerRemote(s.serverUrl, await getApiKey('server'), { ...input, model: s.claudeModel, mcpServers });
   }
   const key = await getApiKey(s.provider);
-  if (!key) throw new AiError('Yapay zeka bağlantısı yok. Ayarlar > Yapay zeka bölümünden anahtar girin.', 'auth');
+  if (!key) throw new AiError(tx('Yapay zeka bağlantısı yok. Ayarlar > Yapay zeka bölümünden anahtar girin.'), 'auth');
   if (s.provider === 'gemini') {
     // Gemini cevaplarken Google aramasini kullanir (MCP baglantilari "Benim yapay zekam" modunda calisir).
     const client = makeGeminiClient(key);
     const { result, model } = await runGemini((m) => answerWithGemini(client, { ...input, model: m, mcpServers: [] }));
     const { searched, ...answer } = result;
-    const label = geminiLabel(model) + (input.webSearch && !searched ? ' · internette aranmadı' : '');
+    const label = geminiLabel(model) + (input.webSearch && !searched ? tx(' · internette aranmadı') : '');
     return { ...answer, answeredBy: label } as AnswerResult;
   }
   if (s.provider === 'openai') {
@@ -196,25 +197,25 @@ async function callAnswer(input: Omit<AnswerInput, 'model' | 'mcpServers'>): Pro
 export async function testConnection(): Promise<string> {
   const s = getSettings();
   if (s.provider === 'server') {
-    if (!s.serverUrl) throw new AiError('Sunucu adresi girilmemiş.', 'auth');
+    if (!s.serverUrl) throw new AiError(tx('Sunucu adresi girilmemiş.'), 'auth');
     let res: Response;
     try {
       res = await fetch(s.serverUrl.replace(/\/$/, '') + '/health');
     } catch {
-      throw new AiError('Sunucuya bağlanılamadı.', 'network');
+      throw new AiError(tx('Sunucuya bağlanılamadı.'), 'network');
     }
-    if (!res.ok) throw new AiError(`Sunucu yanıtı: ${res.status}`, 'other');
+    if (!res.ok) throw new AiError(tx('Sunucu yanıtı: {0}', res.status), 'other');
     const j = (await res.json()) as { model?: string };
-    return `Sunucu çalışıyor (${j.model ?? 'model bilinmiyor'}).`;
+    return tx('Sunucu çalışıyor ({0}).', j.model ?? 'model bilinmiyor');
   }
   const key = await getApiKey(s.provider);
-  if (!key) throw new AiError('Önce API anahtarını girin.', 'auth');
+  if (!key) throw new AiError(tx('Önce API anahtarını girin.'), 'auth');
   // Gercek, cok kucuk bir istek: yalnizca anahtari degil, hesapta kredi
   // olup olmadigini ve modele erisimi de dogrular (maliyeti bir kurusun altinda).
   if (s.provider === 'gemini') {
     try {
       const models = await availableGeminiModels(true);
-      if (!models.length) throw new AiError('Bu anahtarla kullanılabilen bir Gemini modeli bulunamadı.', 'other');
+      if (!models.length) throw new AiError(tx('Bu anahtarla kullanılabilen bir Gemini modeli bulunamadı.'), 'other');
       const ids = models.map((m) => m.id);
       const preferred = pickGeminiModel(ids, s.geminiModel);
       const client = makeGeminiClient(key);
@@ -222,16 +223,16 @@ export async function testConnection(): Promise<string> {
       // Tercih edilen model kaydedilir; o an yogunsa istekler kendiliginden siradakine gider.
       await updateSettings({ geminiModel: preferred });
       const busyNote =
-        model === preferred ? '' : ` ${modelLabel('gemini', preferred)} şu an çok yoğun; o açılana kadar ${modelLabel('gemini', model)} kullanılacak.`;
-      return `Bağlantı başarılı: ${modelLabel('gemini', model)} (ücretsiz). Hatt notlarınızı okumaya hazır.${busyNote}`;
+        model === preferred ? '' : tx(' {0} şu an çok yoğun; o açılana kadar {1} kullanılacak.', modelLabel('gemini', preferred), modelLabel('gemini', model));
+      return tx('Bağlantı başarılı: {0} (ücretsiz). Hatt notlarınızı okumaya hazır.{1}', modelLabel('gemini', model), busyNote);
     } catch (e) {
       throw toGeminiError(e);
     }
   }
   if (s.provider === 'openai') {
     try {
-      await makeOpenAiClient(key).responses.create({ model: s.openaiModel, input: 'Yalnızca "tamam" yaz.', max_output_tokens: 64 });
-      return 'Bağlantı başarılı. Hatt notlarınızı okumaya hazır.';
+      await makeOpenAiClient(key).responses.create({ model: s.openaiModel, input: tx('Yalnızca "tamam" yaz.'), max_output_tokens: 64 });
+      return tx('Bağlantı başarılı. Hatt notlarınızı okumaya hazır.');
     } catch (e) {
       throw toOpenAiError(e);
     }
@@ -241,9 +242,9 @@ export async function testConnection(): Promise<string> {
       model: s.claudeModel,
       max_tokens: 64,
       output_config: { effort: 'low' },
-      messages: [{ role: 'user', content: 'Yalnızca "tamam" yaz.' }],
+      messages: [{ role: 'user', content: tx('Yalnızca "tamam" yaz.') }],
     });
-    return 'Bağlantı başarılı. Hatt notlarınızı okumaya hazır.';
+    return tx('Bağlantı başarılı. Hatt notlarınızı okumaya hazır.');
   } catch (e) {
     throw toAiError(e);
   }
@@ -291,8 +292,8 @@ export function researcherLabel(s: Settings = getSettings()): string {
  */
 export async function refreshMcpTools(serverId: string): Promise<McpToolInfo[]> {
   const server = getSettings().mcpServers.find((m) => m.id === serverId);
-  if (!server) throw new McpError('Sunucu bulunamadı.', 'protocol');
-  if (!isAllowedMcpUrl(server.url)) throw new McpError('MCP adresi https ile başlamalı.', 'protocol');
+  if (!server) throw new McpError(tx('Sunucu bulunamadı.'), 'protocol');
+  if (!isAllowedMcpUrl(server.url)) throw new McpError(tx('MCP adresi https ile başlamalı.'), 'protocol');
   mcpClients.delete(serverId);
   const client = await clientFor(server);
   await client.initialize();
@@ -318,18 +319,18 @@ interface ResearchRequest {
 /** Soruyu secili MCP aracina (kullanicinin yapay zekasina) gonderir. */
 async function researchViaMcp(req: ResearchRequest): Promise<AnswerResult> {
   if (!featuresActive()) {
-    throw new AiError('Oturum bulunamadı. Lütfen yeniden giriş yapın.', 'auth');
+    throw new AiError(tx('Oturum bulunamadı. Lütfen yeniden giriş yapın.'), 'auth');
   }
   const s = getSettings();
   const server = researchServer();
   if (!server) {
-    throw new AiError('Araştırma için bir MCP bağlantısı seçilmedi. Ayarlar > Araştırma bölümünden ekleyin.', 'auth');
+    throw new AiError(tx('Araştırma için bir MCP bağlantısı seçilmedi. Ayarlar > Araştırma bölümünden ekleyin.'), 'auth');
   }
   if (!s.research.tool) {
-    throw new AiError(`"${server.name}" için araç seçilmedi. Ayarlar > Araştırma > Araçları getir.`, 'auth');
+    throw new AiError(tx('"{0}" için araç seçilmedi. Ayarlar > Araştırma > Araçları getir.', server.name), 'auth');
   }
   if (!isAllowedMcpUrl(server.url)) {
-    throw new AiError('MCP adresi güvenli değil (https olmalı). Ayarlar > Araştırma bölümünden düzeltin.', 'auth');
+    throw new AiError(tx('MCP adresi güvenli değil (https olmalı). Ayarlar > Araştırma bölümünden düzeltin.'), 'auth');
   }
   const tool = server.tools?.find((t) => t.name === s.research.tool);
   const prompt = buildResearchPrompt({
@@ -350,7 +351,7 @@ async function researchViaMcp(req: ResearchRequest): Promise<AnswerResult> {
 }
 
 /** Ayarlar ekranindaki "Deneme sorusu gonder". */
-export async function testResearch(question = 'KDV ne demek?'): Promise<AnswerResult> {
+export async function testResearch(question = tx('KDV ne demek?')): Promise<AnswerResult> {
   const req: ResearchRequest = { question, kind: 'question', noteTitle: 'Deneme', noteText: '' };
   if (researchMode() === 'mcp') return researchViaMcp(req);
   const s = getSettings();

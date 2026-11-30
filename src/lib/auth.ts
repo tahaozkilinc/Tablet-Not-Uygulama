@@ -21,6 +21,7 @@ import { AppState, Platform } from 'react-native';
 import { matchAuthLink, parseAuthCallback } from './authCallback';
 import { accountsEnabled, config } from './config';
 import { sessionStorage } from './sessionStorage';
+import { tx } from '../i18n';
 
 export type OAuthProvider = 'google' | 'azure' | 'apple';
 
@@ -105,7 +106,7 @@ function claimCode(code: string): boolean {
 
 /** Google, Microsoft ya da (Android'de) Apple ile tarayici uzerinden giris. */
 export async function signInWithProvider(provider: OAuthProvider): Promise<void> {
-  if (!supabase) throw new Error('Hesap sistemi yapılandırılmamış.');
+  if (!supabase) throw new Error(tx('Hesap sistemi yapılandırılmamış.'));
   const to = redirectTo();
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider,
@@ -117,16 +118,16 @@ export async function signInWithProvider(provider: OAuthProvider): Promise<void>
       queryParams: provider === 'google' ? { prompt: 'select_account' } : undefined,
     },
   });
-  if (error || !data.url) throw new Error('Giriş başlatılamadı.');
-  if (!data.url.startsWith(config.supabaseUrl)) throw new Error('Beklenmeyen giriş adresi.');
+  if (error || !data.url) throw new Error(tx('Giriş başlatılamadı.'));
+  if (!data.url.startsWith(config.supabaseUrl)) throw new Error(tx('Beklenmeyen giriş adresi.'));
   oauthInFlight = true;
   try {
     const res = await WebBrowser.openAuthSessionAsync(data.url, to);
-    if (res.type !== 'success') throw new AuthCancelled('İptal edildi.');
+    if (res.type !== 'success') throw new AuthCancelled(tx('İptal edildi.'));
     const code = parseAuthCallback(res.url, to);
     if (!claimCode(code)) return;
     const { error: exErr } = await supabase.auth.exchangeCodeForSession(code);
-    if (exErr) throw new Error('Giriş tamamlanamadı. Lütfen tekrar deneyin.');
+    if (exErr) throw new Error(tx('Giriş tamamlanamadı. Lütfen tekrar deneyin.'));
   } finally {
     oauthInFlight = false;
   }
@@ -143,7 +144,7 @@ export async function appleNativeAvailable(): Promise<boolean> {
 
 /** iPhone / iPad: yerel Apple ile Giris. */
 export async function signInWithAppleNative(): Promise<void> {
-  if (!supabase) throw new Error('Hesap sistemi yapılandırılmamış.');
+  if (!supabase) throw new Error(tx('Hesap sistemi yapılandırılmamış.'));
   const rawNonce = Array.from(Crypto.getRandomBytes(32), (b) => b.toString(16).padStart(2, '0')).join('');
   const hashedNonce = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, rawNonce);
   let cred: AppleAuthentication.AppleAuthenticationCredential;
@@ -153,12 +154,12 @@ export async function signInWithAppleNative(): Promise<void> {
       nonce: hashedNonce,
     });
   } catch (e) {
-    if ((e as { code?: string }).code === 'ERR_REQUEST_CANCELED') throw new AuthCancelled('İptal edildi.');
-    throw new Error('Apple ile giriş başarısız.');
+    if ((e as { code?: string }).code === 'ERR_REQUEST_CANCELED') throw new AuthCancelled(tx('İptal edildi.'));
+    throw new Error(tx('Apple ile giriş başarısız.'));
   }
-  if (!cred.identityToken) throw new Error('Apple kimlik bilgisi alınamadı.');
+  if (!cred.identityToken) throw new Error(tx('Apple kimlik bilgisi alınamadı.'));
   const { data, error } = await supabase.auth.signInWithIdToken({ provider: 'apple', token: cred.identityToken, nonce: rawNonce });
-  if (error) throw new Error('Apple ile giriş tamamlanamadı.');
+  if (error) throw new Error(tx('Apple ile giriş tamamlanamadı.'));
   // Apple adi yalnizca ilk giriste verir; profile yaz.
   const name = [cred.fullName?.givenName, cred.fullName?.familyName].filter(Boolean).join(' ').trim();
   if (name && data.user) {
@@ -175,31 +176,31 @@ export async function signInWithAppleNative(): Promise<void> {
 function emailAuthMessage(err: { code?: string; status?: number } | null): string {
   switch (err?.code) {
     case 'email_not_confirmed':
-      return 'E-posta adresiniz henüz doğrulanmadı. Gelen kutunuzdaki bağlantıya dokunun.';
+      return tx('E-posta adresiniz henüz doğrulanmadı. Gelen kutunuzdaki bağlantıya dokunun.');
     case 'weak_password':
-      return 'Şifre yeterince güçlü değil. En az 8 karakter, harf ve rakam kullanın.';
+      return tx('Şifre yeterince güçlü değil. En az 8 karakter, harf ve rakam kullanın.');
     case 'over_request_rate_limit':
     case 'over_email_send_rate_limit':
-      return 'Çok fazla deneme yapıldı. Lütfen biraz sonra tekrar deneyin.';
+      return tx('Çok fazla deneme yapıldı. Lütfen biraz sonra tekrar deneyin.');
     case 'captcha_failed':
-      return 'Güvenlik doğrulaması başarısız. Tekrar deneyin.';
+      return tx('Güvenlik doğrulaması başarısız. Tekrar deneyin.');
     case 'signup_disabled':
     case 'email_provider_disabled':
-      return 'E-posta ile üyelik şu an kapalı.';
+      return tx('E-posta ile üyelik şu an kapalı.');
     default:
-      return 'E-posta ya da şifre hatalı.';
+      return tx('E-posta ya da şifre hatalı.');
   }
 }
 
 export async function signInWithEmail(email: string, password: string): Promise<void> {
-  if (!supabase) throw new Error('Hesap sistemi yapılandırılmamış.');
+  if (!supabase) throw new Error(tx('Hesap sistemi yapılandırılmamış.'));
   const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
   if (error) throw new Error(emailAuthMessage(error));
 }
 
 /** 'signed-in': hemen giris yapildi; 'confirm': dogrulama e-postasi gonderildi. */
 export async function signUpWithEmail(name: string, email: string, password: string): Promise<'signed-in' | 'confirm'> {
-  if (!supabase) throw new Error('Hesap sistemi yapılandırılmamış.');
+  if (!supabase) throw new Error(tx('Hesap sistemi yapılandırılmamış.'));
   const { data, error } = await supabase.auth.signUp({
     email: email.trim().toLowerCase(),
     password,
@@ -208,14 +209,14 @@ export async function signUpWithEmail(name: string, email: string, password: str
   if (error) {
     // Kayitli e-posta icin de "dogrulama gonderildi" denir; varlik sizdirilmaz.
     if (error.code === 'user_already_exists' || error.code === 'email_exists') return 'confirm';
-    throw new Error(emailAuthMessage(error) === 'E-posta ya da şifre hatalı.' ? 'Kayıt tamamlanamadı. Bilgileri kontrol edip tekrar deneyin.' : emailAuthMessage(error));
+    throw new Error(emailAuthMessage(error) === 'E-posta ya da şifre hatalı.' ? tx('Kayıt tamamlanamadı. Bilgileri kontrol edip tekrar deneyin.') : emailAuthMessage(error));
   }
   return data.session ? 'signed-in' : 'confirm';
 }
 
 /** Hesap olsun olmasin ayni sonucu dondurur. */
 export async function sendPasswordReset(email: string): Promise<void> {
-  if (!supabase) throw new Error('Hesap sistemi yapılandırılmamış.');
+  if (!supabase) throw new Error(tx('Hesap sistemi yapılandırılmamış.'));
   const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
     redirectTo: Linking.createURL('auth/reset'),
   });
@@ -262,12 +263,12 @@ export async function handleAuthLink(url: string | null): Promise<'signed-in' | 
 }
 
 export async function updatePassword(password: string): Promise<void> {
-  if (!supabase) throw new Error('Hesap sistemi yapılandırılmamış.');
+  if (!supabase) throw new Error(tx('Hesap sistemi yapılandırılmamış.'));
   const { error } = await supabase.auth.updateUser({ password });
   if (error) {
-    if (error.code === 'same_password') throw new Error('Yeni şifre eskisiyle aynı olamaz.');
-    if (error.code === 'reauthentication_needed') throw new Error('Güvenlik için yeniden giriş yapıp tekrar deneyin.');
-    throw new Error(emailAuthMessage(error) === 'E-posta ya da şifre hatalı.' ? 'Şifre güncellenemedi.' : emailAuthMessage(error));
+    if (error.code === 'same_password') throw new Error(tx('Yeni şifre eskisiyle aynı olamaz.'));
+    if (error.code === 'reauthentication_needed') throw new Error(tx('Güvenlik için yeniden giriş yapıp tekrar deneyin.'));
+    throw new Error(emailAuthMessage(error) === 'E-posta ya da şifre hatalı.' ? tx('Şifre güncellenemedi.') : emailAuthMessage(error));
   }
   recovery = false;
   emit();

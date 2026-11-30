@@ -14,12 +14,14 @@ import { config } from '@/lib/config';
 import { notify } from '@/lib/confirm';
 import { buy, getPlanOptions, type PlanOption, purchasesAvailable, restore } from '@/lib/purchases';
 import { friendlyMessage } from '@/lib/errors';
+import { tx } from '@/i18n';
 
-const BENEFITS = [
-  'En iyi okuma modeli: Claude Opus 5.5',
-  'Reklamsız',
-  'Notlarınız yapay zeka eğitiminde kullanılmaz',
-  'İsterseniz kendi yapay zekanızı bağlayın (Claude, ChatGPT, Gemini)',
+/** Pro'nun faydalari (dil degisince yeniden olusturulur). */
+const benefits = () => [
+  tx('En iyi okuma modeli: Claude Opus 5.5'),
+  tx('Reklamsız'),
+  tx('Notlarınız yapay zeka eğitiminde kullanılmaz'),
+  tx('İsterseniz kendi yapay zekanızı bağlayın (Claude, ChatGPT, Gemini)'),
 ];
 
 export default function PaywallScreen() {
@@ -35,11 +37,11 @@ export default function PaywallScreen() {
     getPlanOptions()
       .then((o) => {
         setOptions(o);
-        setSelected(o.find((x) => x.period === 'ay')?.id ?? o[0]?.id ?? null);
+        setSelected(o.find((x) => x.period === tx('ay'))?.id ?? o[0]?.id ?? null);
       })
       .catch(() => {
         setOptions([]);
-        setLoadError('Planlar şu an yüklenemedi. İnternet bağlantınızı kontrol edin.');
+        setLoadError(tx('Planlar şu an yüklenemedi. İnternet bağlantınızı kontrol edin.'));
       });
   }, []);
 
@@ -47,8 +49,8 @@ export default function PaywallScreen() {
   const subtitle = !ent
     ? ''
     : ent.plan === 'pro'
-      ? 'Hatt Pro üyesisiniz.'
-      : 'Ücretsiz sürümdesiniz: notlarınızı Google Gemini okur. Pro ile daha iyi okuma ve reklamsız kullanım.';
+      ? tx('Hatt Pro üyesisiniz.')
+      : tx('Ücretsiz sürümdesiniz: notlarınızı Google Gemini okur. Pro ile daha iyi okuma ve reklamsız kullanım.');
 
   const subscribe = async () => {
     const opt = options?.find((o) => o.id === selected);
@@ -57,11 +59,11 @@ export default function PaywallScreen() {
     try {
       if (await buy(opt)) {
         await refreshSubscription();
-        notify('Teşekkürler', 'Hatt Pro aboneliğiniz başladı.');
+        notify(tx('Teşekkürler'), tx('Hatt Pro aboneliğiniz başladı.'));
         router.back();
       }
     } catch (e) {
-      notify('Satın alma', friendlyMessage(e));
+      notify(tx('Satın alma'), friendlyMessage(e));
     } finally {
       setBusy(null);
     }
@@ -72,26 +74,26 @@ export default function PaywallScreen() {
     try {
       await restore();
       await refreshSubscription();
-      notify('Tamam', 'Satın alımlarınız kontrol edildi.');
+      notify(tx('Tamam'), tx('Satın alımlarınız kontrol edildi.'));
     } catch (e) {
-      notify('Geri yükleme', friendlyMessage(e));
+      notify(tx('Geri yükleme'), friendlyMessage(e));
     } finally {
       setBusy(null);
     }
   };
 
-  const store = Platform.OS === 'ios' ? 'App Store' : 'Google Play';
+  const store = Platform.OS === 'ios' ? tx('App Store') : tx('Google Play');
 
   return (
     <View style={{ flex: 1, backgroundColor: t.background }}>
       <View style={[styles.close, { top: insets.top + 8 }]}>
-        <IconButton name="x" label="Kapat" onPress={() => router.back()} color={t.secondary} />
+        <IconButton name="x" label={tx('Kapat')} onPress={() => router.back()} color={t.secondary} />
       </View>
       <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 56, paddingBottom: insets.bottom + 30 }]}>
         <View style={styles.badge}>
           <Wordmark size={40} />
           <Text variant="overline" color={t.accent} style={{ marginLeft: 8, marginBottom: 10 }}>
-            PRO
+            {tx('PRO')}
           </Text>
         </View>
         {subtitle ? (
@@ -101,7 +103,7 @@ export default function PaywallScreen() {
         ) : null}
 
         <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border, marginTop: 24 }]}>
-          {BENEFITS.map((b) => (
+          {benefits().map((b) => (
             <View key={b} style={styles.benefit}>
               <Icon name="check" size={20} color={t.accent} />
               <Text variant="body" style={{ flex: 1 }}>
@@ -113,7 +115,7 @@ export default function PaywallScreen() {
 
         {!purchasesAvailable() ? (
           <Text variant="footnote" color={t.secondary} style={{ textAlign: 'center', marginTop: 20 }}>
-            Ödeme sistemi bu derlemede henüz yapılandırılmadı.
+            {tx('Ödeme sistemi bu derlemede henüz yapılandırılmadı.')}
           </Text>
         ) : options === null ? (
           <ActivityIndicator style={{ marginTop: 24 }} />
@@ -144,23 +146,23 @@ export default function PaywallScreen() {
                 {loadError}
               </Text>
             )}
-            <Button title="Abone ol" onPress={subscribe} loading={busy === 'buy'} disabled={!selected || !!busy} style={{ marginTop: 8 }} />
-            <Button title="Satın alımları geri yükle" kind="plain" onPress={doRestore} loading={busy === 'restore'} disabled={!!busy} />
+            <Button title={tx('Abone ol')} onPress={subscribe} loading={busy === 'buy'} disabled={!selected || !!busy} style={{ marginTop: 8 }} />
+            <Button title={tx('Satın alımları geri yükle')} kind="plain" onPress={doRestore} loading={busy === 'restore'} disabled={!!busy} />
           </View>
         )}
 
         <Text variant="caption" color={t.tertiary} style={{ textAlign: 'center', marginTop: 18 }}>
-          {`Ödeme ${store} hesabınızdan alınır. Abonelik, dönem bitmeden en az 24 saat önce iptal edilmezse aynı ücretle otomatik yenilenir. İstediğiniz zaman ${store} hesap ayarlarından iptal edebilirsiniz.`}
+          {tx('Ödeme {0} hesabınızdan alınır. Abonelik, dönem bitmeden en az 24 saat önce iptal edilmezse aynı ücretle otomatik yenilenir. İstediğiniz zaman {1} hesap ayarlarından iptal edebilirsiniz.', store, store)}
         </Text>
         <View style={styles.links}>
           {config.termsUrl ? (
             <Text variant="caption" color={t.accent} onPress={() => void WebBrowser.openBrowserAsync(config.termsUrl)}>
-              Kullanım Koşulları
+              {tx('Kullanım Koşulları')}
             </Text>
           ) : null}
           {config.privacyUrl ? (
             <Text variant="caption" color={t.accent} onPress={() => void WebBrowser.openBrowserAsync(config.privacyUrl)}>
-              Gizlilik Politikası
+              {tx('Gizlilik Politikası')}
             </Text>
           ) : null}
         </View>

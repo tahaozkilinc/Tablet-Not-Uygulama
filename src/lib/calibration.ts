@@ -7,6 +7,8 @@
  */
 import { useSyncExternalStore } from 'react';
 
+import { getLang } from '../i18n';
+
 import type { GridSpec } from './ink';
 import { getJson, setJson } from './kv';
 import { type Correction, mergeCorrections } from './textdiff';
@@ -21,7 +23,7 @@ export interface CalibrationStep {
   shape: 'char' | 'word';
 }
 
-export const CALIBRATION_STEPS: CalibrationStep[] = [
+const STEPS_TR: CalibrationStep[] = [
   { id: 'upper1', title: 'Büyük harfler', hint: '1 / 3', shape: 'char', items: ['A', 'B', 'C', 'Ç', 'D', 'E', 'F', 'G', 'Ğ', 'H'] },
   { id: 'upper2', title: 'Büyük harfler', hint: '2 / 3', shape: 'char', items: ['I', 'İ', 'J', 'K', 'L', 'M', 'N', 'O', 'Ö', 'P'] },
   { id: 'upper3', title: 'Büyük harfler', hint: '3 / 3', shape: 'char', items: ['R', 'S', 'Ş', 'T', 'U', 'Ü', 'V', 'Y', 'Z', 'W'] },
@@ -39,6 +41,31 @@ export const CALIBRATION_STEPS: CalibrationStep[] = [
     items: ['Toplantı', 'Araştır?', 'KDV nedir?', 'Yarın 14:30', 'Önümüzdeki hafta', 'Pijamalı hasta yağız şoföre'],
   },
 ];
+
+// Ingilizce: Turkce harfler yerine Ingilizce alfabe; adim kimlikleri ayni.
+const STEPS_EN: CalibrationStep[] = [
+  { id: 'upper1', title: 'Capital letters', hint: '1 / 3', shape: 'char', items: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'] },
+  { id: 'upper2', title: 'Capital letters', hint: '2 / 3', shape: 'char', items: ['K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T'] },
+  { id: 'upper3', title: 'Capital letters', hint: '3 / 3', shape: 'char', items: ['U', 'V', 'W', 'X', 'Y', 'Z', '&', '@', '#', '+'] },
+  { id: 'lower1', title: 'Lowercase letters', hint: '1 / 3', shape: 'char', items: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'] },
+  { id: 'lower2', title: 'Lowercase letters', hint: '2 / 3', shape: 'char', items: ['k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't'] },
+  { id: 'lower3', title: 'Lowercase letters', hint: '3 / 3', shape: 'char', items: ['u', 'v', 'w', 'x', 'y', 'z', '=', '*', '>', '$'] },
+  { id: 'digits', title: 'Numbers', hint: '0 - 9', shape: 'char', items: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'] },
+  { id: 'marks', title: 'Punctuation', hint: 'Write your question mark especially clearly', shape: 'char', items: ['?', '!', '.', ',', ':', '-', '/', '(', ')', '%'] },
+  { id: 'extra', title: 'More symbols', hint: 'Symbols you often use', shape: 'char', items: ['"', "'", ';', '<', '[', ']', '€', '£', '~', '_'] },
+  {
+    id: 'words',
+    title: 'Sample words',
+    hint: 'Write each box as shown, at your normal speed',
+    shape: 'word',
+    items: ['Meeting', 'Research?', 'What is VAT?', 'Tomorrow 2:30', 'Next week', 'The quick brown fox'],
+  },
+];
+
+/** Kalibrasyon adimlari (uygulamanin diline gore). */
+export function calibrationSteps(): CalibrationStep[] {
+  return getLang() === 'en' ? STEPS_EN : STEPS_TR;
+}
 
 /** Kalibrasyon tuvalinin izgarasi (sayfa birimiyle, tuval genisligi 1000). */
 export function gridFor(step: CalibrationStep): GridSpec {
@@ -127,7 +154,8 @@ export async function resetCalibration() {
 }
 
 export function calibrationProgress(d: CalibrationData = data): number {
-  return d.completedSteps.filter((s) => CALIBRATION_STEPS.some((c) => c.id === s)).length / CALIBRATION_STEPS.length;
+  const steps = calibrationSteps();
+  return d.completedSteps.filter((s) => steps.some((c) => c.id === s)).length / steps.length;
 }
 
 export function useCalibration(): CalibrationData {

@@ -26,6 +26,7 @@ import { BrandDot } from './Header';
 import { fonts, radius, useTheme } from './theme';
 import { Button, Input, Text } from './ui';
 import { friendlyMessage } from '@/lib/errors';
+import { tx } from '@/i18n';
 
 type Busy = OAuthProvider | 'apple-native' | 'email' | null;
 type Mode = 'start' | 'login' | 'signup' | 'reset';
@@ -52,7 +53,7 @@ export function Wordmark({ size = 46 }: { size?: number }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: size * 0.16 }}>
       <Text variant="largeTitle" style={{ fontSize: size, lineHeight: size * 1.1, fontFamily: fonts.displayBold, letterSpacing: -1 }}>
-        Hatt
+        {tx('Hatt')}
       </Text>
       <View style={{ marginBottom: size * 0.2 }}>
         <BrandDot size={size * 0.2} color={t.accent} />
@@ -95,14 +96,14 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
     try {
       await fn();
     } catch (e) {
-      if (!(e instanceof AuthCancelled)) setError(friendlyMessage(e, 'Giriş yapılamadı. Tekrar deneyin.'));
+      if (!(e instanceof AuthCancelled)) setError(friendlyMessage(e, tx('Giriş yapılamadı. Tekrar deneyin.')));
     } finally {
       setBusy(null);
     }
   };
 
-  const emailError = touched && !isValidEmail(email) ? 'Geçerli bir e-posta adresi girin.' : null;
-  const pwError = touched && mode === 'signup' ? passwordProblem(password, email) : touched && mode === 'login' && !password ? 'Şifrenizi girin.' : null;
+  const emailError = touched && !isValidEmail(email) ? tx('Geçerli bir e-posta adresi girin.') : null;
+  const pwError = touched && mode === 'signup' ? passwordProblem(password, email) : touched && mode === 'login' && !password ? tx('Şifrenizi girin.') : null;
 
   const submit = () => {
     setTouched(true);
@@ -110,7 +111,7 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
     if (mode === 'reset') {
       void run('email', async () => {
         await sendPasswordReset(email);
-        setInfo('Bu e-postayla bir hesap varsa şifre sıfırlama bağlantısını gönderdik. Bağlantıya bu cihazdan dokunun.');
+        setInfo(tx('Bu e-postayla bir hesap varsa şifre sıfırlama bağlantısını gönderdik. Bağlantıya bu cihazdan dokunun.'));
       });
       return;
     }
@@ -123,13 +124,13 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
     void run('email', async () => {
       const r = await signUpWithEmail(name, email, password);
       if (r === 'confirm') {
-        setInfo(`Doğrulama bağlantısını ${email.trim()} adresine gönderdik. Bağlantıya bu cihazdan dokunduğunuzda hesabınız açılır.`);
+        setInfo(tx('Doğrulama bağlantısını {0} adresine gönderdik. Bağlantıya bu cihazdan dokunduğunuzda hesabınız açılır.', email.trim()));
         setPassword('');
       }
     });
   };
 
-  const title = mode === 'signup' ? 'Hesap oluştur' : mode === 'reset' ? 'Şifreyi sıfırla' : mode === 'login' ? 'E-posta ile giriş' : null;
+  const title = mode === 'signup' ? tx('Hesap oluştur') : mode === 'reset' ? tx('Şifreyi sıfırla') : mode === 'login' ? tx('E-posta ile giriş') : null;
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: t.background }}>
@@ -137,7 +138,7 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
         <View style={styles.column}>
           <Wordmark />
           <Text variant="callout" color={t.secondary} style={{ marginTop: 10, marginBottom: 32 }}>
-            El yazınızı okur, sorularınızı araştırır, işlerinizi hatırlatır.
+            {tx('El yazınızı okur, sorularınızı araştırır, işlerinizi hatırlatır.')}
           </Text>
 
           {mode === 'start' ? (
@@ -155,22 +156,22 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
                   onPress={() => run('apple-native', signInWithAppleNative)}
                 />
               ) : (
-                <ProviderButton id="apple" label="Apple ile devam et" icon={<AppleLogo color={t.label} />} busy={busy} onPress={() => run('apple', () => signInWithProvider('apple'))} />
+                <ProviderButton id="apple" label={tx('Apple ile devam et')} icon={<AppleLogo color={t.label} />} busy={busy} onPress={() => run('apple', () => signInWithProvider('apple'))} />
               )}
-              <ProviderButton id="google" label="Google ile devam et" icon={<GoogleLogo />} busy={busy} onPress={() => run('google', () => signInWithProvider('google'))} />
-              <ProviderButton id="azure" label="Microsoft ile devam et" icon={<MicrosoftLogo />} busy={busy} onPress={() => run('azure', () => signInWithProvider('azure'))} />
+              <ProviderButton id="google" label={tx('Google ile devam et')} icon={<GoogleLogo />} busy={busy} onPress={() => run('google', () => signInWithProvider('google'))} />
+              <ProviderButton id="azure" label={tx('Microsoft ile devam et')} icon={<MicrosoftLogo />} busy={busy} onPress={() => run('azure', () => signInWithProvider('azure'))} />
 
               <View style={styles.divider}>
                 <View style={[styles.line, { backgroundColor: t.separator }]} />
                 <Text variant="caption" color={t.tertiary}>
-                  ya da
+                  {tx('ya da')}
                 </Text>
                 <View style={[styles.line, { backgroundColor: t.separator }]} />
               </View>
-              <Button title="E-posta ile giriş yap" onPress={() => go('login')} />
+              <Button title={tx('E-posta ile giriş yap')} onPress={() => go('login')} />
               <Pressable onPress={() => go('signup')} style={{ alignSelf: 'center', marginTop: 16 }} accessibilityRole="button">
                 <Text variant="subhead" color={t.secondary}>
-                  Hesabınız yok mu? <Text variant="subhead" color={t.accent} style={{ fontWeight: '600' }}>Üye olun</Text>
+                  {tx('Hesabınız yok mu?')} <Text variant="subhead" color={t.accent} style={{ fontWeight: '600' }}>{tx('Üye olun')}</Text>
                 </Text>
               </Pressable>
             </>
@@ -180,10 +181,10 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
                 {title}
               </Text>
               {mode === 'signup' && (
-                <Input label="Ad soyad" value={name} onChangeText={setName} autoCapitalize="words" textContentType="name" autoComplete="name" maxLength={100} />
+                <Input label={tx('Ad soyad')} value={name} onChangeText={setName} autoCapitalize="words" textContentType="name" autoComplete="name" maxLength={100} />
               )}
               <Input
-                label="E-posta"
+                label={tx('E-posta')}
                 value={email}
                 onChangeText={setEmail}
                 autoCapitalize="none"
@@ -196,7 +197,7 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
               {mode !== 'reset' && (
                 <View>
                   <Input
-                    label="Şifre"
+                    label={tx('Şifre')}
                     value={password}
                     onChangeText={setPassword}
                     secureTextEntry={!showPw}
@@ -209,18 +210,18 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
                   />
                   <Pressable onPress={() => setShowPw((v) => !v)} style={styles.showPw} hitSlop={8} accessibilityRole="button">
                     <Text variant="caption" color={t.secondary}>
-                      {showPw ? 'Gizle' : 'Göster'}
+                      {showPw ? 'Gizle' : tx('Göster')}
                     </Text>
                   </Pressable>
                 </View>
               )}
               {mode === 'signup' && !pwError && (
                 <Text variant="caption" color={t.tertiary} style={{ marginTop: -4, marginBottom: 12 }}>
-                  En az 8 karakter; harf ve rakam içermeli.
+                  {tx('En az 8 karakter; harf ve rakam içermeli.')}
                 </Text>
               )}
               <Button
-                title={mode === 'signup' ? 'Üye ol' : mode === 'reset' ? 'Bağlantı gönder' : 'Giriş yap'}
+                title={mode === 'signup' ? tx('Üye ol') : mode === 'reset' ? tx('Bağlantı gönder') : tx('Giriş yap')}
                 onPress={submit}
                 loading={busy === 'email'}
                 disabled={!!busy}
@@ -229,21 +230,21 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
               <View style={styles.links}>
                 {mode === 'login' && (
                   <Text variant="subhead" color={t.accent} onPress={() => go('reset')}>
-                    Şifremi unuttum
+                    {tx('Şifremi unuttum')}
                   </Text>
                 )}
                 {mode === 'login' && (
                   <Text variant="subhead" color={t.accent} onPress={() => go('signup')}>
-                    Üye ol
+                    {tx('Üye ol')}
                   </Text>
                 )}
                 {mode === 'signup' && (
                   <Text variant="subhead" color={t.accent} onPress={() => go('login')}>
-                    Zaten hesabım var
+                    {tx('Zaten hesabım var')}
                   </Text>
                 )}
                 <Text variant="subhead" color={t.secondary} onPress={() => go('start')}>
-                  Diğer seçenekler
+                  {tx('Diğer seçenekler')}
                 </Text>
               </View>
             </View>
@@ -262,20 +263,20 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
           )}
 
           <Text variant="footnote" color={t.secondary} style={{ marginTop: 28 }}>
-            İlk ay ücretsiz. Sonrasında Hatt Pro aboneliğiyle devam edebilirsiniz.
+            {tx('İlk ay ücretsiz. Sonrasında Hatt Pro aboneliğiyle devam edebilirsiniz.')}
           </Text>
         </View>
 
         <Text variant="caption" color={t.tertiary} style={styles.legal}>
-          Devam ederek{' '}
+          {tx('Devam ederek')}{' '}
           <Text variant="caption" color={t.secondary} style={{ textDecorationLine: 'underline' }} onPress={config.termsUrl ? () => WebBrowser.openBrowserAsync(config.termsUrl) : undefined}>
-            Kullanım Koşulları
+            {tx('Kullanım Koşulları')}
           </Text>{' '}
-          ve{' '}
+          {tx('ve')}{' '}
           <Text variant="caption" color={t.secondary} style={{ textDecorationLine: 'underline' }} onPress={config.privacyUrl ? () => WebBrowser.openBrowserAsync(config.privacyUrl) : undefined}>
-            Gizlilik Politikası
+            {tx('Gizlilik Politikası')}
           </Text>
-          {"'nı kabul etmiş olursunuz. Notlarınız cihazınızda kalır."}
+          {tx('\'nı kabul etmiş olursunuz. Notlarınız cihazınızda kalır.')}
         </Text>
       </ScrollView>
     </KeyboardAvoidingView>

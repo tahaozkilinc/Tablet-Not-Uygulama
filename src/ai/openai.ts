@@ -10,6 +10,7 @@ import { zodTextFormat } from 'openai/helpers/zod';
 import { AiError } from './claude';
 import { ANALYZE_SYSTEM, ANSWER_SYSTEM, analyzeUserText, answerUserText, legendText } from './prompts';
 import { type AnalysisResult, AnalysisSchema, type AnalyzeInput, type AnswerInput, type AnswerResult } from './schema';
+import { tx } from '../i18n';
 
 export function makeOpenAiClient(apiKey: string): OpenAI {
   return new OpenAI({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 2, timeout: 120_000 });
@@ -18,7 +19,7 @@ export function makeOpenAiClient(apiKey: string): OpenAI {
 export function toOpenAiError(err: unknown): AiError {
   if (err instanceof AiError) return err;
   if (err instanceof OpenAI.APIConnectionError) {
-    return new AiError('İnternet bağlantısı kurulamadı. Bağlantınızı kontrol edip tekrar deneyin.', 'network');
+    return new AiError(tx('İnternet bağlantısı kurulamadı. Bağlantınızı kontrol edip tekrar deneyin.'), 'network');
   }
   if (err instanceof OpenAI.APIError) {
     // OpenAI kredisi bitince 429 + "insufficient_quota" doner; bu bir yogunluk degil, kredi sorunudur.
@@ -47,7 +48,7 @@ export async function analyzeWithOpenAi(client: OpenAI, input: AnalyzeInput): Pr
       input: [{ role: 'user', content }],
       text: { format: zodTextFormat(AnalysisSchema, 'note_analysis') },
     });
-    if (!response.output_parsed) throw new AiError('Yapay zekadan geçerli bir yanıt alınamadı.', 'bad_output');
+    if (!response.output_parsed) throw new AiError(tx('Yapay zekadan geçerli bir yanıt alınamadı.'), 'bad_output');
     return response.output_parsed;
   } catch (err) {
     throw toOpenAiError(err);
@@ -84,7 +85,7 @@ export async function answerWithOpenAi(client: OpenAI, input: AnswerInput): Prom
       }
     }
     const answer = response.output_text.trim();
-    if (!answer) throw new AiError('Boş yanıt döndü.', 'bad_output');
+    if (!answer) throw new AiError(tx('Boş yanıt döndü.'), 'bad_output');
     return { answer, sources: [...sources.entries()].slice(0, 6).map(([url, title]) => ({ url, title })) };
   } catch (err) {
     throw toOpenAiError(err);

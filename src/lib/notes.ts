@@ -10,6 +10,8 @@ import { uid } from './ink';
 import { getJson, setJson } from './kv';
 import { deleteNoteFile, listNoteFileIds, readNoteFile, writeNoteFile } from './noteFiles';
 import { type MeetingInfo, type Note, type NoteMeta, toMeta } from './types';
+import { getLang, tx } from '../i18n';
+import { formatTime, months } from './dates';
 
 const INDEX_KEY = 'notes:index:v1';
 
@@ -73,12 +75,11 @@ export async function getNote(id: string): Promise<Note | null> {
   return n;
 }
 
+/** Yeni notun gecici basligi: "Not, 30 Kas 09:00" / "Note, Nov 30 9:00 AM" (okununca degisir). */
 export function defaultTitle(now = new Date()): string {
-  const d = now.getDate();
-  const months = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
-  const h = now.getHours().toString().padStart(2, '0');
-  const m = now.getMinutes().toString().padStart(2, '0');
-  return `Not, ${d} ${months[now.getMonth()]} ${h}:${m}`;
+  if (getLang() === 'en') return `Note, ${months()[now.getMonth()].slice(0, 3)} ${now.getDate()} ${formatTime(now)}`;
+  const short = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+  return `Not, ${now.getDate()} ${short[now.getMonth()]} ${formatTime(now)}`;
 }
 
 export async function createNote(meeting: MeetingInfo | null = null): Promise<Note> {
@@ -150,7 +151,7 @@ let lastSaveWarning = 0;
 export function reportSaveError(e: unknown) {
   if (Date.now() - lastSaveWarning < 120_000) return;
   lastSaveWarning = Date.now();
-  notify('Not kaydedilemedi', friendlyMessage(e));
+  notify(tx('Not kaydedilemedi'), friendlyMessage(e));
 }
 
 /** Notu hemen kaydeder; kaydedilemezse uyari gosterir ama akisi durdurmaz. */

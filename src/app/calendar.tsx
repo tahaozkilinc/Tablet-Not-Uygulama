@@ -14,9 +14,10 @@ import { Icon } from '@/components/Icon';
 import { useTheme } from '@/components/theme';
 import { Button, IconButton, Text } from '@/components/ui';
 import { type AgendaEntry, buildAgenda, relatedLabel } from '@/lib/agenda';
-import { DAYS, dayKey, formatTime, MONTHS, monthGrid, quickDueOptions, WEEKDAYS_SHORT } from '@/lib/dates';
+import { dayKey, days, formatDayMonth, formatTime, monthGrid, months, quickDueOptions, weekdaysShort } from '@/lib/dates';
 import { loadAllNotes, useNoteList } from '@/lib/notes';
 import type { Note } from '@/lib/types';
+import { getLang, tx } from '@/i18n';
 
 export default function CalendarScreen() {
   const t = useTheme();
@@ -61,15 +62,15 @@ export default function CalendarScreen() {
     <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }, wide && { width: 400 }]}>
       <View style={styles.monthHead}>
         <Text variant="headline">
-          {MONTHS[month.m]} {month.y}
+          {months()[month.m]} {month.y}
         </Text>
         <View style={{ flexDirection: 'row' }}>
-          <IconButton name="chevronLeft" label="Önceki ay" onPress={() => shiftMonth(-1)} color={t.accent} />
-          <IconButton name="chevronRight" label="Sonraki ay" onPress={() => shiftMonth(1)} color={t.accent} />
+          <IconButton name="chevronLeft" label={tx('Önceki ay')} onPress={() => shiftMonth(-1)} color={t.accent} />
+          <IconButton name="chevronRight" label={tx('Sonraki ay')} onPress={() => shiftMonth(1)} color={t.accent} />
         </View>
       </View>
       <View style={styles.week}>
-        {WEEKDAYS_SHORT.map((d) => (
+        {weekdaysShort().map((d) => (
           <Text key={d} variant="caption" color={t.secondary} style={styles.weekday}>
             {d}
           </Text>
@@ -85,7 +86,7 @@ export default function CalendarScreen() {
           const hasOpen = tasks.some((e) => e.insight.status !== 'done');
           const hasNotes = (agenda.notesByDay.get(k) ?? []).length > 0;
           return (
-            <Pressable key={k} onPress={() => setSelected(k)} style={styles.day} accessibilityLabel={`${d.getDate()} ${MONTHS[d.getMonth()]}`}>
+            <Pressable key={k} onPress={() => setSelected(k)} style={styles.day} accessibilityLabel={formatDayMonth(d)}>
               <View
                 style={[
                   styles.dayNum,
@@ -110,11 +111,11 @@ export default function CalendarScreen() {
       <View style={styles.legend}>
         <View style={[styles.dot, { backgroundColor: t.accent }]} />
         <Text variant="caption" color={t.secondary}>
-          Görev
+          {tx('Görev')}
         </Text>
         <View style={[styles.dot, { backgroundColor: t.tertiary, marginLeft: 12 }]} />
         <Text variant="caption" color={t.secondary}>
-          Toplantı notu
+          {tx('Toplantı notu')}
         </Text>
       </View>
     </View>
@@ -123,11 +124,11 @@ export default function CalendarScreen() {
   const dayView = (
     <View style={{ flex: 1, gap: 18 }}>
       <Text variant="title">
-        {selDate.getDate()} {MONTHS[selDate.getMonth()]} {DAYS[selDate.getDay()]}
+        {getLang() === 'en' ? `${days()[selDate.getDay()]}, ${formatDayMonth(selDate)}` : `${formatDayMonth(selDate)} ${days()[selDate.getDay()]}`}
       </Text>
 
       {showOverdue && (
-        <Block title="Gecikmiş" color={t.danger}>
+        <Block title={tx('Gecikmiş')} color={t.danger}>
           {agenda.overdue
             .filter((e) => dayKey(e.due!) !== todayKey)
             .map((e, i, arr) => (
@@ -136,10 +137,10 @@ export default function CalendarScreen() {
         </Block>
       )}
 
-      <Block title="Görevler">
+      <Block title={tx('Görevler')}>
         {dayTasks.length === 0 ? (
           <Text variant="subhead" color={t.secondary} style={styles.empty}>
-            Bu gün için görev yok.
+            {tx('Bu gün için görev yok.')}
           </Text>
         ) : (
           dayTasks.map((e, i) => <TaskItem key={e.insight.id} entry={e} last={i === dayTasks.length - 1} onChange={refresh} />)
@@ -147,7 +148,7 @@ export default function CalendarScreen() {
       </Block>
 
       {dayNotes.length > 0 && (
-        <Block title="Bu günün notları">
+        <Block title={tx('Bu günün notları')}>
           {dayNotes.map((n, i) => (
             <Pressable
               key={n.id}
@@ -173,7 +174,7 @@ export default function CalendarScreen() {
       )}
 
       {agenda.undated.length > 0 && (
-        <Block title="Tarihsiz görevler" footer="Tarih verdiğiniz görev takvime düşer ve Hatt zamanı gelince hatırlatır.">
+        <Block title={tx('Tarihsiz görevler')} footer={tx('Tarih verdiğiniz görev takvime düşer ve Hatt zamanı gelince hatırlatır.')}>
           {agenda.undated.map((e, i) => (
             <TaskItem key={e.insight.id} entry={e} last={i === agenda.undated.length - 1} onChange={refresh} />
           ))}
@@ -185,10 +186,10 @@ export default function CalendarScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: t.background }}>
       <Header
-        title="Takvim"
+        title={tx('Takvim')}
         onBack={() => router.back()}
         maxWidth={1100}
-        right={selected !== todayKey || month.m !== today.getMonth() ? <Button title="Bugün" small kind="plain" onPress={goToday} /> : null}
+        right={selected !== todayKey || month.m !== today.getMonth() ? <Button title={tx('Bugün')} small kind="plain" onPress={goToday} /> : null}
       />
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 30 }]}>
         <View style={wide ? styles.columns : { gap: 18 }}>
@@ -202,7 +203,7 @@ export default function CalendarScreen() {
 
 /** Takvimde notun altinda gosterilen ozet (okunmadiysa kisa bilgi). */
 function noteSummary(n: Note): string {
-  if (!n.analysis) return n.strokes.length ? 'Henüz okunmadı.' : 'Boş not.';
+  if (!n.analysis) return n.strokes.length ? tx('Henüz okunmadı.') : tx('Boş not.');
   if (n.analysis.summary) return n.analysis.summary;
   return n.analysis.text.split('\n').filter(Boolean).slice(0, 3).join(' · ');
 }
@@ -211,7 +212,7 @@ function noteCounts(n: Note): string {
   const q = n.insights.filter((i) => i.kind === 'question' || i.kind === 'research').length;
   const tk = n.insights.filter((i) => i.kind === 'task' || i.kind === 'reminder').length;
   const d = n.insights.filter((i) => i.kind === 'decision').length;
-  const parts = [q && `${q} soru`, tk && `${tk} görev`, d && `${d} karar`].filter(Boolean);
+  const parts = [q && tx('{0} soru', q), tk && tx('{0} görev', tk), d && tx('{0} karar', d)].filter(Boolean);
   return parts.length ? `  ·  ${parts.join(', ')}` : '';
 }
 
@@ -237,12 +238,12 @@ function TaskItem({ entry, last, showDate, onChange }: { entry: AgendaEntry; las
   const { note, insight, due } = entry;
   const [choosing, setChoosing] = useState(false);
   const done = insight.status === 'done';
-  const timeText = due ? (showDate ? `${due.getDate()} ${MONTHS[due.getMonth()]} ${formatTime(due)}` : formatTime(due)) : null;
+  const timeText = due ? (showDate ? `${formatDayMonth(due)} ${formatTime(due)}` : formatTime(due)) : null;
   return (
     <View style={[styles.row, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.separator }]}>
       <Pressable
         hitSlop={8}
-        accessibilityLabel={done ? 'Yeniden aç' : 'Tamamlandı'}
+        accessibilityLabel={done ? tx('Yeniden aç') : tx('Tamamlandı')}
         onPress={async () => {
           await toggleInsightDone(note.id, insight.id);
           onChange();
@@ -254,7 +255,7 @@ function TaskItem({ entry, last, showDate, onChange }: { entry: AgendaEntry; las
           {insight.text}
         </Text>
         <Text variant="footnote" color={t.secondary} style={{ marginTop: 2 }}>
-          {[timeText, insight.assignee ? `Sorumlu: ${insight.assignee}` : null].filter(Boolean).join('  ·  ')}
+          {[timeText, insight.assignee ? tx('Sorumlu: {0}', insight.assignee) : null].filter(Boolean).join('  ·  ')}
         </Text>
         <Pressable onPress={() => router.push({ pathname: '/note/[id]', params: { id: note.id } })} hitSlop={4}>
           <Text variant="footnote" color={t.accent} style={{ marginTop: 2 }} numberOfLines={1}>
@@ -283,7 +284,7 @@ function TaskItem({ entry, last, showDate, onChange }: { entry: AgendaEntry; las
       {!done && (
         <IconButton
           name={due ? 'bell' : 'calendar'}
-          label={due ? 'Hatırlatma zamanını değiştir' : 'Tarih ver'}
+          label={due ? tx('Hatırlatma zamanını değiştir') : tx('Tarih ver')}
           size={18}
           color={insight.notificationId || !due ? t.accent : t.tertiary}
           onPress={() => setChoosing((c) => !c)}

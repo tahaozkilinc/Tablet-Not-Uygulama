@@ -20,6 +20,7 @@ import { flushNoteSafe, peekNote, updateNote, useNote } from '@/lib/notes';
 import { updateSettings, useSettings } from '@/lib/settings';
 import type { Stroke } from '@/lib/types';
 import { friendlyMessage } from '@/lib/errors';
+import { tx } from '@/i18n';
 
 /** Ust cubuk ve arac satiri yukseklikleri (acilir menulerin konumu icin): 44 px dugme + bosluklar. */
 const BAR = 55;
@@ -171,8 +172,8 @@ export default function NoteScreen() {
   if (note === null) {
     return (
       <View style={[styles.center, { backgroundColor: t.background }]}>
-        <Text variant="headline">Not bulunamadı</Text>
-        <Button title="Notlara dön" kind="plain" onPress={() => router.replace('/')} />
+        <Text variant="headline">{tx('Not bulunamadı')}</Text>
+        <Button title={tx('Notlara dön')} kind="plain" onPress={() => router.replace('/')} />
       </View>
     );
   }
@@ -184,17 +185,17 @@ export default function NoteScreen() {
       if (what === 'pdf') await sharePdf(note);
       if (what === 'copy') {
         await copyNote(note);
-        notify('Kopyalandı', 'Notun metni, görevleri ve cevaplar panoya kopyalandı.');
+        notify(tx('Kopyalandı'), tx('Notun metni, görevleri ve cevaplar panoya kopyalandı.'));
       }
-      if (what === 'mail' && !(await emailNote(note))) notify('E-posta', 'Bu cihazda e-posta hesabı ayarlı değil.');
+      if (what === 'mail' && !(await emailNote(note))) notify(tx('E-posta'), tx('Bu cihazda e-posta hesabı ayarlı değil.'));
     } catch (e) {
-      notify('Paylaşılamadı', friendlyMessage(e));
+      notify(tx('Paylaşılamadı'), friendlyMessage(e));
     }
   };
 
   const clearPage = async () => {
     if (!note.strokes.length) return;
-    if (await confirm('Sayfa temizlensin mi?', 'Bu nottaki tüm el yazısı silinecek. Geri al ile geri getirebilirsiniz.', 'Temizle')) {
+    if (await confirm(tx('Sayfa temizlensin mi?'), tx('Bu nottaki tüm el yazısı silinecek. Geri al ile geri getirebilirsiniz.'), tx('Temizle'))) {
       undoStack.current.push({ kind: 'erase', strokes: note.strokes });
       updateNote(id, { strokes: [] });
       syncHist();
@@ -204,7 +205,7 @@ export default function NoteScreen() {
   const colorButtons = PEN_COLORS.map((c) => (
     <Pressable
       key={c}
-      accessibilityLabel="Kalem rengi"
+      accessibilityLabel={tx('Kalem rengi')}
       accessibilityState={{ selected: settings.penColor === c }}
       onPress={() => {
         setTool('pen');
@@ -220,7 +221,7 @@ export default function NoteScreen() {
   const widthButtons = PEN_WIDTHS.map((w) => (
     <Pressable
       key={w}
-      accessibilityLabel="Kalem kalınlığı"
+      accessibilityLabel={tx('Kalem kalınlığı')}
       accessibilityState={{ selected: settings.penWidth === w }}
       onPress={() => {
         setPaletteOpen(false);
@@ -236,13 +237,13 @@ export default function NoteScreen() {
 
   const toolbar = (
     <View style={styles.tools}>
-      <IconButton name="pen" label="Kalem" active={tool === 'pen'} onPress={() => setTool('pen')} />
-      <IconButton name="eraser" label="Silgi" active={tool === 'eraser'} onPress={() => setTool('eraser')} />
+      <IconButton name="pen" label={tx('Kalem')} active={tool === 'pen'} onPress={() => setTool('pen')} />
+      <IconButton name="eraser" label={tx('Silgi')} active={tool === 'eraser'} onPress={() => setTool('eraser')} />
       {divider()}
       {compactBar ? (
         // Telefonda renk ve kalinlik tek dugmede: dokununca kucuk bir palet acilir.
         <Pressable
-          accessibilityLabel="Renk ve kalınlık"
+          accessibilityLabel={tx('Renk ve kalınlık')}
           accessibilityState={{ expanded: paletteOpen }}
           onPress={() => setPaletteOpen((o) => !o)}
           style={[styles.hit, paletteOpen && { backgroundColor: t.accentSoft, borderRadius: 8 }]}>
@@ -258,10 +259,10 @@ export default function NoteScreen() {
         </>
       )}
       {divider()}
-      <IconButton name="undo" label="Geri al" onPress={undo} disabled={hist.undo === 0} />
-      <IconButton name="redo" label="Yinele" onPress={redo} disabled={hist.redo === 0} />
+      <IconButton name="undo" label={tx('Geri al')} onPress={undo} disabled={hist.undo === 0} />
+      <IconButton name="redo" label={tx('Yinele')} onPress={redo} disabled={hist.redo === 0} />
       {/* El: sayfayi parmakla ya da fareyle tutup kaydirir (yazmaz). */}
-      <IconButton name="hand" label="Kaydır" active={tool === 'hand'} onPress={() => setTool(tool === 'hand' ? 'pen' : 'hand')} />
+      <IconButton name="hand" label={tx('Kaydır')} active={tool === 'hand'} onPress={() => setTool(tool === 'hand' ? 'pen' : 'hand')} />
     </View>
   );
 
@@ -269,18 +270,18 @@ export default function NoteScreen() {
     <View style={{ flex: 1, backgroundColor: t.background }}>
       {/* Ust cubuk */}
       <View style={[styles.topBar, { paddingTop: insets.top + 4, backgroundColor: t.surface, borderBottomColor: t.separator }]}>
-        <IconButton name="chevronLeft" label="Notlar" onPress={goBack} color={t.accent} size={26} />
+        <IconButton name="chevronLeft" label={tx('Notlar')} onPress={goBack} color={t.accent} size={26} />
         <TextInput
           value={note.title}
           onChangeText={(title) => updateNote(id, { title, titleEdited: title.trim().length > 0 })}
           style={[styles.title, { color: t.label, fontFamily: fonts.display }]}
-          placeholder="Başlık"
+          placeholder={tx('Başlık')}
           placeholderTextColor={t.tertiary}
         />
         {wideBar && toolbar}
         <View style={styles.rightTools}>
-          <IconButton name="share" label="Paylaş" onPress={() => setShareOpen((s) => !s)} color={t.accent} />
-          <IconButton name="panel" label="Akıllı panel" active={panelOpen} onPress={() => setPanelOpen((p) => !p)} color={t.accent} />
+          <IconButton name="share" label={tx('Paylaş')} onPress={() => setShareOpen((s) => !s)} color={t.accent} />
+          <IconButton name="panel" label={tx('Akıllı panel')} active={panelOpen} onPress={() => setPanelOpen((p) => !p)} color={t.accent} />
         </View>
       </View>
 
@@ -295,7 +296,7 @@ export default function NoteScreen() {
 
       {compactBar && paletteOpen && (
         <>
-          <Pressable style={[StyleSheet.absoluteFill, { zIndex: 9 }]} accessibilityLabel="Paleti kapat" onPress={() => setPaletteOpen(false)} />
+          <Pressable style={[StyleSheet.absoluteFill, { zIndex: 9 }]} accessibilityLabel={tx('Paleti kapat')} onPress={() => setPaletteOpen(false)} />
           <View style={[styles.palette, { top: insets.top + BAR + ROW, backgroundColor: t.surface, borderColor: t.border, shadowColor: '#000' }]}>
             <View style={styles.paletteRow}>{colorButtons}</View>
             <View style={[styles.paletteRow, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.separator }]}>{widthButtons}</View>
@@ -305,10 +306,10 @@ export default function NoteScreen() {
 
       {shareOpen && (
         <View style={[styles.menu, { top: insets.top + BAR + (wideBar ? 0 : ROW), backgroundColor: t.surface, borderColor: t.border, shadowColor: '#000' }]}>
-          <MenuItem icon="doc" label="PDF olarak paylaş (Drive, Dosyalar...)" onPress={() => share('pdf')} />
-          <MenuItem icon="mail" label="E-posta ile gönder" onPress={() => share('mail')} />
-          <MenuItem icon="copy" label="Metni kopyala" onPress={() => share('copy')} />
-          <MenuItem icon="trash" label="Sayfayı temizle" danger onPress={() => { setShareOpen(false); void clearPage(); }} />
+          <MenuItem icon="doc" label={tx('PDF olarak paylaş (Drive, Dosyalar...)')} onPress={() => share('pdf')} />
+          <MenuItem icon="mail" label={tx('E-posta ile gönder')} onPress={() => share('mail')} />
+          <MenuItem icon="copy" label={tx('Metni kopyala')} onPress={() => share('copy')} />
+          <MenuItem icon="trash" label={tx('Sayfayı temizle')} danger onPress={() => { setShareOpen(false); void clearPage(); }} />
         </View>
       )}
 
@@ -317,7 +318,7 @@ export default function NoteScreen() {
           id="editor-panel"
           after="editor-write"
           arrow="up-right"
-          text="Okunan metin, sorular ve görevler için bu düğmeye dokunun."
+          text={tx('Okunan metin, sorular ve görevler için bu düğmeye dokunun.')}
           style={{ top: insets.top + BAR - 4, right: 8 }}
         />
       )}
@@ -342,17 +343,17 @@ export default function NoteScreen() {
             <Tip
               id="editor-write"
               arrow="none"
-              text="Buraya kalemle ya da parmakla yazın. Yazmayı bıraktığınızda Hatt sayfayı okur. Sayfayı kaydırmak için üstteki el düğmesine basın ya da iki parmak kullanın."
+              text={tx('Buraya kalemle ya da parmakla yazın. Yazmayı bıraktığınızda Hatt sayfayı okur. Sayfayı kaydırmak için üstteki el düğmesine basın ya da iki parmak kullanın.')}
               style={{ top: 18, left: 18 }}
             />
           )}
           {!note.sample && panelOpen && wide && (
-            <Tip id="editor-panel" after="editor-write" arrow="right" text="Okunan metin, sorular, cevaplar ve görevler bu panelde görünür." style={{ top: 18, right: 18 }} />
+            <Tip id="editor-panel" after="editor-write" arrow="right" text={tx('Okunan metin, sorular, cevaplar ve görevler bu panelde görünür.')} style={{ top: 18, right: 18 }} />
           )}
           {note.meeting && (
             <View style={[styles.meetingTag, { backgroundColor: t.accentSoft }]} pointerEvents="none">
               <Text variant="caption" color={t.accent} style={{ fontWeight: '600' }} numberOfLines={1}>
-                {note.meeting.attendees.length ? `Toplantı · ${note.meeting.attendees.slice(0, 4).join(', ')}` : 'Toplantı notu'}
+                {note.meeting.attendees.length ? tx('Toplantı · {0}', note.meeting.attendees.slice(0, 4).join(', ')) : tx('Toplantı notu')}
               </Text>
             </View>
           )}

@@ -22,6 +22,7 @@ import { AiError } from './claude';
 import { explainProviderError } from './keys';
 import { ANALYZE_SYSTEM, ANSWER_SYSTEM, analyzeUserText, answerUserText, legendText } from './prompts';
 import { type AnalysisResult, AnalysisSchema, type AnalyzeInput, type AnswerInput, type AnswerResult } from './schema';
+import { tx } from '../i18n';
 
 const BASE = 'https://generativelanguage.googleapis.com/v1beta';
 
@@ -87,8 +88,8 @@ async function call<T>(c: GeminiClient, path: string, body?: unknown, timeoutMs 
     });
   } catch {
     // Google yogunken bazi modeller hic cevap vermiyor: bu bir yogunluk durumudur.
-    if (ctrl.signal.aborted) throw new AiError('Yapay zeka zamanında cevap vermedi (Google şu an çok yoğun). Biraz sonra tekrar denenecek.', 'rate');
-    throw new AiError('İnternet bağlantısı kurulamadı. Bağlantınızı kontrol edip tekrar deneyin.', 'network');
+    if (ctrl.signal.aborted) throw new AiError(tx('Yapay zeka zamanında cevap vermedi (Google şu an çok yoğun). Biraz sonra tekrar denenecek.'), 'rate');
+    throw new AiError(tx('İnternet bağlantısı kurulamadı. Bağlantınızı kontrol edip tekrar deneyin.'), 'network');
   } finally {
     clearTimeout(timer);
   }
@@ -98,17 +99,17 @@ async function call<T>(c: GeminiClient, path: string, body?: unknown, timeoutMs 
     // Google'in kendi hata bicimi yoksa cevap araya giren bir ag cihazindan (vekil
     // sunucu, guvenlik duvari) gelmistir: anahtar degil baglanti sorunudur.
     if (!e) {
-      throw new AiError("Google'a ulaşılamadı. İnternet bağlantınızı ya da ağınızın Google'ı engelleyip engellemediğini kontrol edin.", 'network');
+      throw new AiError(tx('Google\'a ulaşılamadı. İnternet bağlantınızı ya da ağınızın Google\'ı engelleyip engellemediğini kontrol edin.'), 'network');
     }
     throw new GeminiHttpError(res.status, `${e?.status ?? ''} ${e?.message ?? ''}`.trim() || `HTTP ${res.status}`);
   }
-  if (!json) throw new AiError('Yapay zekadan geçerli bir yanıt alınamadı.', 'bad_output');
+  if (!json) throw new AiError(tx('Yapay zekadan geçerli bir yanıt alınamadı.'), 'bad_output');
   return json;
 }
 
 const MODEL_ID = /^[a-z0-9][a-z0-9.-]{1,80}$/;
 function modelPath(model: string): string {
-  if (!MODEL_ID.test(model)) throw new AiError('Geçersiz model adı.', 'other');
+  if (!MODEL_ID.test(model)) throw new AiError(tx('Geçersiz model adı.'), 'other');
   return `/models/${model}:generateContent`;
 }
 
@@ -190,7 +191,7 @@ export async function withGeminiFallback<T>(
 ): Promise<{ result: T; model: string }> {
   const resting = (m: string) => (busyUntil.get(m) ?? 0) > now();
   const order = [...models.filter((m) => !resting(m)), ...models.filter(resting)];
-  let last: unknown = new AiError('Kullanılabilen bir Gemini modeli bulunamadı.', 'other');
+  let last: unknown = new AiError(tx('Kullanılabilen bir Gemini modeli bulunamadı.'), 'other');
   for (const model of order) {
     try {
       const result = await run(model);
@@ -214,7 +215,7 @@ export function resetGeminiCooldown(): void {
 /** Kisa bir deneme istegi (anahtar ve kota dogrulamasi). */
 export async function pingGemini(client: GeminiClient, model: string): Promise<void> {
   try {
-    await call<GenerateResponse>(client, modelPath(model), { contents: [{ role: 'user', parts: [{ text: 'Yalnızca "tamam" yaz.' }] }] }, TIMEOUT.ping);
+    await call<GenerateResponse>(client, modelPath(model), { contents: [{ role: 'user', parts: [{ text: tx('Yalnızca "tamam" yaz.') }] }] }, TIMEOUT.ping);
   } catch (err) {
     throw toGeminiError(err);
   }
@@ -258,18 +259,18 @@ export async function analyzeWithGemini(client: GeminiClient, input: AnalyzeInpu
     if (!text) {
       const reason = response.candidates?.[0]?.finishReason ?? response.promptFeedback?.blockReason;
       if (reason && /SAFETY|BLOCK|PROHIBITED/i.test(reason)) {
-        throw new AiError('Bu sayfa güvenlik filtresine takıldı ve okunamadı.', 'refusal');
+        throw new AiError(tx('Bu sayfa güvenlik filtresine takıldı ve okunamadı.'), 'refusal');
       }
-      throw new AiError('Yapay zekadan geçerli bir yanıt alınamadı.', 'bad_output');
+      throw new AiError(tx('Yapay zekadan geçerli bir yanıt alınamadı.'), 'bad_output');
     }
     let json: unknown;
     try {
       json = JSON.parse(stripFences(text));
     } catch {
-      throw new AiError('Yapay zekadan geçerli bir yanıt alınamadı.', 'bad_output');
+      throw new AiError(tx('Yapay zekadan geçerli bir yanıt alınamadı.'), 'bad_output');
     }
     const parsed = AnalysisSchema.safeParse(json);
-    if (!parsed.success) throw new AiError('Yapay zeka yanıtı beklenen biçimde değil. Tekrar deneyin.', 'bad_output');
+    if (!parsed.success) throw new AiError(tx('Yapay zeka yanıtı beklenen biçimde değil. Tekrar deneyin.'), 'bad_output');
     return parsed.data;
   } catch (err) {
     throw toGeminiError(err);
@@ -313,7 +314,7 @@ async function answerOnce(client: GeminiClient, input: AnswerInput, search: bool
       generationConfig: { temperature: 0.3 },
     }, TIMEOUT.answer);
     const answer = textOf(response);
-    if (!answer) throw new AiError('Boş yanıt döndü.', 'bad_output');
+    if (!answer) throw new AiError(tx('Boş yanıt döndü.'), 'bad_output');
     const sources = new Map<string, string>();
     for (const c of response.candidates?.[0]?.groundingMetadata?.groundingChunks ?? []) {
       if (c.web?.uri) sources.set(c.web.uri, c.web.title || c.web.uri);

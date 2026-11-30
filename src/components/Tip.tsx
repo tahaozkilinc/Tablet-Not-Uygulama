@@ -9,6 +9,7 @@ import { dismissTip, useOnboarding } from '@/lib/onboarding';
 
 import { useTheme } from './theme';
 import { Text } from './ui';
+import { tx } from '@/i18n';
 
 type Arrow = 'up-right' | 'up-left' | 'right' | 'none';
 
@@ -27,7 +28,7 @@ export function Tip({ id, after, text, arrow = 'up-right', style }: { id: string
         </Text>
         <Pressable onPress={() => void dismissTip(id)} accessibilityRole="button" style={styles.ok}>
           <Text variant="subhead" color={t.onInk} style={{ fontWeight: '600' }}>
-            Anladım
+            {tx('Anladım')}
           </Text>
         </Pressable>
       </View>

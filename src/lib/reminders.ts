@@ -15,6 +15,7 @@ import { Platform } from 'react-native';
 import { reminderContent } from './agenda';
 import { parseIso } from './dates';
 import type { Insight, Note } from './types';
+import { tx } from '../i18n';
 
 const CHANNEL_ID = 'reminders';
 let channelReady = false;
@@ -34,7 +35,7 @@ export function initNotifications() {
 async function ensureChannel() {
   if (channelReady || Platform.OS !== 'android') return;
   await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
-    name: 'Hatırlatıcılar',
+    name: tx('Hatırlatıcılar'),
     importance: AndroidImportance.HIGH,
   });
   channelReady = true;
@@ -100,7 +101,7 @@ async function writableCalendar(entity: Calendar.EntityTypes): Promise<Calendar.
 export async function addToSystem(note: Note, insight: Insight, leadMinutes: number): Promise<string | null> {
   if (Platform.OS === 'web') return null;
   const due = parseIso(insight.due);
-  const notes = `${reminderContent(note, insight).body}${insight.original && insight.original !== insight.text ? `\nYazılan: ${insight.original}` : ''}\nHatt uygulamasından eklendi.`;
+  const notes = tx('{0}{1}\nHatt uygulamasından eklendi.', reminderContent(note, insight).body, insight.original && insight.original !== insight.text ? `\nYazılan: ${insight.original}` : '');
   try {
     if (Platform.OS === 'ios') {
       const perm = await Calendar.requestRemindersPermissions();

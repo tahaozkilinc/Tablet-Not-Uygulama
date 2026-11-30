@@ -1,10 +1,12 @@
 /** Basit onay penceresi (iOS / Android). */
 import { Alert } from 'react-native';
 
-export function confirm(title: string, message: string, okLabel = 'Sil', destructive = true): Promise<boolean> {
+import { tx } from '../i18n';
+
+export function confirm(title: string, message: string, okLabel = tx('Sil'), destructive = true): Promise<boolean> {
   return new Promise((resolve) => {
     Alert.alert(title, message, [
-      { text: 'Vazgeç', style: 'cancel', onPress: () => resolve(false) },
+      { text: tx('Vazgeç'), style: 'cancel', onPress: () => resolve(false) },
       { text: okLabel, style: destructive ? 'destructive' : 'default', onPress: () => resolve(true) },
     ]);
   });

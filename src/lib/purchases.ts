@@ -8,6 +8,7 @@ import { Platform } from 'react-native';
 import Purchases, { LOG_LEVEL, type PurchasesPackage } from 'react-native-purchases';
 
 import { config } from './config';
+import { tx } from '../i18n';
 
 let configuredFor: string | null = null;
 
@@ -56,9 +57,9 @@ export async function getPlanOptions(): Promise<PlanOption[]> {
   const pkgs = offerings.current?.availablePackages ?? [];
   return pkgs.map((p) => ({
     id: p.identifier,
-    title: p.packageType === 'ANNUAL' ? 'Yıllık' : p.packageType === 'MONTHLY' ? 'Aylık' : p.product.title,
+    title: p.packageType === 'ANNUAL' ? tx('Yıllık') : p.packageType === 'MONTHLY' ? tx('Aylık') : p.product.title,
     price: p.product.priceString,
-    period: p.packageType === 'ANNUAL' ? 'yıl' : p.packageType === 'MONTHLY' ? 'ay' : '',
+    period: p.packageType === 'ANNUAL' ? tx('yıl') : p.packageType === 'MONTHLY' ? tx('ay') : '',
     pkg: p,
   }));
 }
@@ -70,7 +71,7 @@ export async function buy(option: PlanOption): Promise<boolean> {
     return true;
   } catch (e) {
     if ((e as { userCancelled?: boolean }).userCancelled) return false;
-    throw new Error('Satın alma tamamlanamadı. Ödemeniz alınmadıysa tekrar deneyebilirsiniz.');
+    throw new Error(tx('Satın alma tamamlanamadı. Ödemeniz alınmadıysa tekrar deneyebilirsiniz.'));
   }
 }
 

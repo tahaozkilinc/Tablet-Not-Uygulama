@@ -13,6 +13,7 @@
  * Desteklenen tasima: Streamable HTTP (tek uc nokta, JSON-RPC 2.0 POST).
  * React Native'e bagli degildir.
  */
+import { tx } from '../i18n';
 
 export const MCP_PROTOCOL_VERSION = '2025-06-18';
 
@@ -48,6 +49,7 @@ export interface McpCallResult {
 }
 
 export class McpError extends Error {
+  readonly userFacing = true;
   constructor(
     message: string,
     public readonly code: 'auth' | 'network' | 'protocol' | 'tool' | 'timeout',
@@ -135,15 +137,15 @@ export class McpClient {
       });
     } catch (e) {
       clearTimeout(timer);
-      if (controller.signal.aborted) throw new McpError('MCP sunucusu zamanında cevap vermedi.', 'timeout');
-      throw new McpError(`MCP sunucusuna bağlanılamadı: ${e instanceof Error ? e.message : String(e)}`, 'network');
+      if (controller.signal.aborted) throw new McpError(tx('MCP sunucusu zamanında cevap vermedi.'), 'timeout');
+      throw new McpError(tx('MCP sunucusuna bağlanılamadı: {0}', e instanceof Error ? e.message : String(e)), 'network');
     }
     try {
       const body = await res.text();
       return { res, body };
     } catch (e) {
-      if (controller.signal.aborted) throw new McpError('MCP sunucusu zamanında cevap vermedi.', 'timeout');
-      throw new McpError(`MCP yanıtı okunamadı: ${e instanceof Error ? e.message : String(e)}`, 'network');
+      if (controller.signal.aborted) throw new McpError(tx('MCP sunucusu zamanında cevap vermedi.'), 'timeout');
+      throw new McpError(tx('MCP yanıtı okunamadı: {0}', e instanceof Error ? e.message : String(e)), 'network');
     } finally {
       clearTimeout(timer);
     }
@@ -167,7 +169,7 @@ export class McpClient {
     const { res, body } = await this.post({ jsonrpc: '2.0', id, method, ...(params ? { params } : {}) }, timeoutMs);
 
     if (res.status === 401 || res.status === 403) {
-      throw new McpError('MCP sunucusu erişimi reddetti. Erişim belirtecini (token) kontrol edin.', 'auth');
+      throw new McpError(tx('MCP sunucusu erişimi reddetti. Erişim belirtecini (token) kontrol edin.'), 'auth');
     }
     // Oturum suresi dolmus: bir kez yeniden baglan.
     if (res.status === 404 && this.session?.id && !retried && method !== 'initialize') {
@@ -175,7 +177,7 @@ export class McpClient {
       return this.request<T>(method, params, timeoutMs, true);
     }
     if (!res.ok) {
-      throw new McpError(`MCP sunucusu hata döndürdü (${res.status}). ${body.slice(0, 200)}`, 'protocol');
+      throw new McpError(tx('MCP sunucusu hata döndürdü ({0}). {1}', res.status, body.slice(0, 200)), 'protocol');
     }
 
     if (method === 'initialize') {
@@ -192,12 +194,12 @@ export class McpClient {
         const parsed = JSON.parse(body) as JsonRpcMessage | JsonRpcMessage[];
         messages = Array.isArray(parsed) ? parsed : [parsed];
       } catch {
-        throw new McpError('MCP sunucusunun yanıtı anlaşılamadı.', 'protocol');
+        throw new McpError(tx('MCP sunucusunun yanıtı anlaşılamadı.'), 'protocol');
       }
     }
     const reply = messages.find((m) => m.id === id && (m.result !== undefined || m.error));
-    if (!reply) throw new McpError('MCP sunucusu bu isteğe cevap vermedi.', 'protocol');
-    if (reply.error) throw new McpError(`MCP hatası: ${reply.error.message}`, 'protocol');
+    if (!reply) throw new McpError(tx('MCP sunucusu bu isteğe cevap vermedi.'), 'protocol');
+    if (reply.error) throw new McpError(tx('MCP hatası: {0}', reply.error.message), 'protocol');
     return reply.result as T;
   }
 

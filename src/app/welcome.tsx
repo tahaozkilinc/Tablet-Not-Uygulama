@@ -17,22 +17,24 @@ import { fonts, PAPER, radius, useTheme } from '@/components/theme';
 import { Button, Text } from '@/components/ui';
 import { accountsEnabled } from '@/lib/config';
 import { markWelcomeSeen, SAMPLE_ID } from '@/lib/onboarding';
+import { tx } from '@/i18n';
 
-const STEPS = [
+/** Tanitim adimlari (dil degisince yeniden olusturulur). */
+const stepsFor = () => [
   {
     line: 0,
-    title: 'Kalemle yazın',
-    text: 'Toplantıda yeni bir not açın ve kağıda yazar gibi yazın. Yazmayı bıraktığınızda Hatt sayfayı okur ve temiz metne çevirir.',
+    title: tx('Kalemle yazın'),
+    text: tx('Toplantıda yeni bir not açın ve kağıda yazar gibi yazın. Yazmayı bıraktığınızda Hatt sayfayı okur ve temiz metne çevirir.'),
   },
   {
     line: 2,
-    title: 'Sorunuzu ? ile bitirin',
-    text: 'Soru işaretiyle biten ya da "araştır" yazan satırları Hatt yapay zekaya sorar; cevabı kaynağıyla notun yanına yazar.',
+    title: tx('Sorunuzu ? ile bitirin'),
+    text: tx('Soru işaretiyle biten ya da "araştır" yazan satırları Hatt yapay zekaya sorar; cevabı kaynağıyla notun yanına yazar.'),
   },
   {
     line: 4,
-    title: 'Tarih yazın, Hatt hatırlatsın',
-    text: '"Cumaya kadar", "yarın 15:00" gibi tarihli işler görev olur, takvime düşer ve zamanı gelince bildirim gelir.',
+    title: tx('Tarih yazın, Hatt hatırlatsın'),
+    text: tx('"Cumaya kadar", "yarın 15:00" gibi tarihli işler görev olur, takvime düşer ve zamanı gelince bildirim gelir.'),
   },
 ];
 
@@ -42,13 +44,13 @@ function Result({ step }: { step: number }) {
     return (
       <View style={[styles.result, { borderColor: t.border, backgroundColor: t.background }]}>
         <Text variant="overline" color={t.secondary}>
-          TEMİZ METİN
+          {tx('TEMİZ METİN')}
         </Text>
         <Text variant="headline" style={{ fontFamily: fonts.display, fontSize: 18, marginTop: 6 }}>
-          Haftalık bütçe toplantısı
+          {tx('Haftalık bütçe toplantısı')}
         </Text>
         <Text variant="subhead" color={t.secondary} style={{ marginTop: 2 }}>
-          2027 bütçesi onaylandı. Pazarlama %10 azalacak.
+          {tx('2027 bütçesi onaylandı. Pazarlama %10 azalacak.')}
         </Text>
       </View>
     );
@@ -58,13 +60,13 @@ function Result({ step }: { step: number }) {
       <View style={[styles.result, { borderColor: t.border, backgroundColor: t.background }]}>
         <View style={styles.row}>
           <Icon name="question" size={18} color={t.accent} />
-          <Text variant="headline">KDV iadesi ne zaman yatar?</Text>
+          <Text variant="headline">{tx('KDV iadesi ne zaman yatar?')}</Text>
         </View>
         <Text variant="subhead" style={{ marginTop: 6 }}>
-          Süre, iadenin türüne ve belgelere göre değişir; teminatla ya da YMM raporuyla verilen talepler genellikle daha hızlı sonuçlanır.
+          {tx('Süre, iadenin türüne ve belgelere göre değişir; teminatla ya da YMM raporuyla verilen talepler genellikle daha hızlı sonuçlanır.')}
         </Text>
         <Text variant="caption" color={t.tertiary} style={{ marginTop: 6 }}>
-          Kaynak: Gelir İdaresi Başkanlığı
+          {tx('Kaynak: Gelir İdaresi Başkanlığı')}
         </Text>
       </View>
     );
@@ -74,21 +76,22 @@ function Result({ step }: { step: number }) {
       <View style={styles.row}>
         <View style={[styles.circle, { borderColor: t.tertiary }]} />
         <View style={{ flex: 1 }}>
-          <Text variant="headline">Raporu bitir</Text>
+          <Text variant="headline">{tx('Raporu bitir')}</Text>
           <Text variant="footnote" color={t.accent}>
-            Cuma 18:00 · Ayşe
+            {tx('Cuma 18:00 · Ayşe')}
           </Text>
         </View>
         <Icon name="bell" size={18} color={t.accent} />
       </View>
       <Text variant="caption" color={t.secondary} style={{ marginTop: 8 }}>
-        Takvime eklendi, zamanında hatırlatılacak.
+        {tx('Takvime eklendi, zamanında hatırlatılacak.')}
       </Text>
     </View>
   );
 }
 
 export default function Welcome() {
+  const STEPS = stepsFor();
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const [step, setStep] = useState(0);
@@ -115,14 +118,14 @@ export default function Welcome() {
         <View style={styles.column}>
           <View style={styles.top}>
             <Wordmark size={28} />
-            {!last && <Button title="Atla" kind="plain" small onPress={() => void finish()} />}
+            {!last && <Button title={tx('Atla')} kind="plain" small onPress={() => void finish()} />}
           </View>
 
           <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
             {/* Kagit her temada beyazdir; ustundeki yazilar kagidin renkleriyle cizilir. */}
             <View style={[styles.paper, { backgroundColor: PAPER.bg, borderColor: t.border }]}>
               <Text variant="caption" color={PAPER.caption} style={{ marginBottom: 6 }}>
-                Kağıtta
+                {tx('Kağıtta')}
               </Text>
               <InkLine line={s.line} />
             </View>
@@ -152,19 +155,19 @@ export default function Welcome() {
 
           {!last ? (
             <View style={styles.buttons}>
-              {step > 0 && <Button title="Geri" kind="tinted" onPress={() => setStep(step - 1)} style={{ flex: 1 }} />}
-              <Button title="İleri" onPress={() => setStep(step + 1)} style={{ flex: 2 }} />
+              {step > 0 && <Button title={tx('Geri')} kind="tinted" onPress={() => setStep(step - 1)} style={{ flex: 1 }} />}
+              <Button title={tx('İleri')} onPress={() => setStep(step + 1)} style={{ flex: 2 }} />
             </View>
           ) : (
             <View style={{ marginTop: 24, gap: 10 }}>
-              <Button title="Örnek notu incele" onPress={() => void finish('sample')} />
-              <Button title="Hemen başla" kind="tinted" onPress={() => void finish()} />
+              <Button title={tx('Örnek notu incele')} onPress={() => void finish('sample')} />
+              <Button title={tx('Hemen başla')} kind="tinted" onPress={() => void finish()} />
               {!accountsEnabled && !aiReady && (
                 <View style={[styles.note, { backgroundColor: t.accentSoft }]}>
                   <Text variant="footnote">
-                    Kendi notlarınızın okunması için ücretsiz bir Gemini anahtarı bağlayın; Google hesabınızla 1 dakikada alınır.
+                    {tx('Kendi notlarınızın okunması için ücretsiz bir Gemini anahtarı bağlayın; Google hesabınızla 1 dakikada alınır.')}
                   </Text>
-                  <Button title="Yapay zekayı bağla" kind="plain" small onPress={() => void finish('settings')} style={{ alignSelf: 'flex-start', paddingHorizontal: 0 }} />
+                  <Button title={tx('Yapay zekayı bağla')} kind="plain" small onPress={() => void finish('settings')} style={{ alignSelf: 'flex-start', paddingHorizontal: 0 }} />
                 </View>
               )}
             </View>

@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from './theme';
 import { IconButton, Text } from './ui';
+import { tx } from '@/i18n';
 
 export function Header({
   title,
@@ -33,7 +34,7 @@ export function Header({
     <View style={{ backgroundColor: t.background, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.separator }}>
       <View style={[styles.wrap, { paddingTop: insets.top + 10 }, maxWidth ? { maxWidth: maxWidth + 8, width: '100%', alignSelf: 'center' } : null]}>
         <View style={styles.bar}>
-          {onBack ? <IconButton name="chevronLeft" label="Geri" onPress={onBack} color={t.label} size={24} style={{ marginLeft: -6 }} /> : null}
+          {onBack ? <IconButton name="chevronLeft" label={tx('Geri')} onPress={onBack} color={t.label} size={24} style={{ marginLeft: -6 }} /> : null}
           <View style={{ flexShrink: 1 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Text variant="largeTitle" numberOfLines={1}>

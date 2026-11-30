@@ -9,6 +9,7 @@ import { bannerUnitId, useAdsModule, useShowAds } from '@/lib/ads';
 
 import { useTheme } from './theme';
 import { Text } from './ui';
+import { tx } from '@/i18n';
 
 export function AdSlot({ style }: { style?: object }) {
   const t = useTheme();
@@ -20,7 +21,7 @@ export function AdSlot({ style }: { style?: object }) {
   return (
     <View style={[styles.wrap, { borderColor: t.border, backgroundColor: t.surface }, style]}>
       <Text variant="caption" color={t.tertiary} style={styles.label}>
-        Reklam
+        {tx('Reklam')}
       </Text>
       <BannerAd
         unitId={bannerUnitId(m)}

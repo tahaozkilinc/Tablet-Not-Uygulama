@@ -11,7 +11,7 @@ import { InkCanvas } from '@/components/InkCanvas';
 import { PAPER, PEN_COLORS, useTheme } from '@/components/theme';
 import { Button, IconButton, Text } from '@/components/ui';
 import {
-  CALIBRATION_STEPS,
+  calibrationSteps,
   canvasHeightFor,
   gridFor,
   saveStepSamples,
@@ -24,33 +24,35 @@ import { renderCalibrationSheet } from '@/lib/render';
 import { useSettings } from '@/lib/settings';
 import { PAGE_WIDTH, type Stroke } from '@/lib/types';
 import { friendlyMessage } from '@/lib/errors';
+import { tx } from '@/i18n';
 
 export default function CalibrationScreen() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const settings = useSettings();
   const calibration = useCalibration();
-  const firstOpen = CALIBRATION_STEPS.findIndex((s) => !calibration.completedSteps.includes(s.id));
-  const [index, setIndex] = useState(firstOpen === -1 ? CALIBRATION_STEPS.length : firstOpen);
+  const STEPS = calibrationSteps();
+  const firstOpen = STEPS.findIndex((s) => !calibration.completedSteps.includes(s.id));
+  const [index, setIndex] = useState(firstOpen === -1 ? STEPS.length : firstOpen);
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const [canvasW, setCanvasW] = useState(0);
   const [saving, setSaving] = useState(false);
-  const done = index >= CALIBRATION_STEPS.length;
-  const step = CALIBRATION_STEPS[Math.min(index, CALIBRATION_STEPS.length - 1)];
+  const done = index >= STEPS.length;
+  const step = STEPS[Math.min(index, STEPS.length - 1)];
   const grid = gridFor(step);
   const pageH = canvasHeightFor(step);
   const scale = canvasW / PAGE_WIDTH;
 
-  const filled = useMemo(() => groupStrokesByCell(strokes, grid), [strokes, grid]);
+  const filled = groupStrokesByCell(strokes, grid);
 
   const next = async () => {
     const empty = step.items.filter((_, i) => !filled.has(i));
     if (empty.length > step.items.length / 2) {
-      await confirm('Kutuların çoğu boş', 'Her kutuya üstünde yazan karakteri bir kez yazın.', 'Tamam', false);
+      await confirm(tx('Kutuların çoğu boş'), tx('Her kutuya üstünde yazan karakteri bir kez yazın.'), tx('Tamam'), false);
       return;
     }
     if (empty.length > 0) {
-      const ok = await confirm('Bazı kutular boş', `${empty.join(' ')} yazılmadı. Bunları atlayıp devam edilsin mi?`, 'Devam', false);
+      const ok = await confirm(tx('Bazı kutular boş'), tx('{0} yazılmadı. Bunları atlayıp devam edilsin mi?', empty.join(' ')), tx('Devam'), false);
       if (!ok) return;
     }
     setSaving(true);
@@ -62,7 +64,7 @@ export default function CalibrationScreen() {
     try {
       await saveStepSamples(step, perItem);
       const nextIndex = index + 1;
-      if (nextIndex >= CALIBRATION_STEPS.length) {
+      if (nextIndex >= STEPS.length) {
         // Referans sayfasini simdi olustur ki ilk okumada hazir olsun.
         const sheet = renderCalibrationSheet({ ...calibration, samples: { ...calibration.samples, ...perItem } });
         if (sheet) await setSheet(sheet.png, sheet.legend);
@@ -84,17 +86,17 @@ export default function CalibrationScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: t.background, paddingTop: insets.top + 6 }}>
       <View style={styles.head}>
-        <IconButton name="x" label="Kapat" onPress={() => router.back()} color={t.accent} />
+        <IconButton name="x" label={tx('Kapat')} onPress={() => router.back()} color={t.accent} />
         <View style={{ flex: 1, alignItems: 'center' }}>
-          <Text variant="headline">El yazınızı tanıtın</Text>
+          <Text variant="headline">{tx('El yazınızı tanıtın')}</Text>
           <Text variant="footnote" color={t.secondary}>
-            Adım {index + 1} / {CALIBRATION_STEPS.length}
+            {tx('Adım {0} / {1}', index + 1, STEPS.length)}
           </Text>
         </View>
         <View style={{ width: 40 }} />
       </View>
       <View style={[styles.progress, { backgroundColor: t.fill }]}>
-        <View style={{ width: `${(index / CALIBRATION_STEPS.length) * 100}%`, height: 4, borderRadius: 2, backgroundColor: t.accent }} />
+        <View style={{ width: `${(index / STEPS.length) * 100}%`, height: 4, borderRadius: 2, backgroundColor: t.accent }} />
       </View>
 
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 30 }]} scrollEnabled={false}>
@@ -103,8 +105,8 @@ export default function CalibrationScreen() {
         </Text>
         <Text variant="callout" color={t.secondary} style={{ marginTop: 4, marginBottom: 14 }}>
           {step.shape === 'word'
-            ? 'Her kutuya üstündeki ifadeyi normal yazınızla yazın.'
-            : 'Her kutuya üstünde yazan karakteri bir kez, toplantıda yazdığınız gibi yazın.'}
+            ? tx('Her kutuya üstündeki ifadeyi normal yazınızla yazın.')
+            : tx('Her kutuya üstünde yazan karakteri bir kez, toplantıda yazdığınız gibi yazın.')}
           {!step.hint.includes('/') ? ` ${step.hint}.` : ''}
         </Text>
 
@@ -156,20 +158,20 @@ export default function CalibrationScreen() {
         </View>
 
         <View style={styles.buttons}>
-          <Button title="Temizle" kind="plain" icon="eraser" onPress={() => setStrokes([])} disabled={!strokes.length} />
+          <Button title={tx('Temizle')} kind="plain" icon="eraser" onPress={() => setStrokes([])} disabled={!strokes.length} />
           <Button
-            title="Geri al"
+            title={tx('Geri al')}
             kind="plain"
             icon="undo"
             onPress={() => setStrokes((s) => s.slice(0, -1))}
             disabled={!strokes.length}
           />
           <View style={{ flex: 1 }} />
-          {index > 0 && <Button title="Önceki" kind="tinted" onPress={() => { setStrokes([]); setIndex(index - 1); }} />}
-          <Button title={index === CALIBRATION_STEPS.length - 1 ? 'Bitir' : 'Kaydet ve devam'} onPress={next} loading={saving} />
+          {index > 0 && <Button title={tx('Önceki')} kind="tinted" onPress={() => { setStrokes([]); setIndex(index - 1); }} />}
+          <Button title={index === STEPS.length - 1 ? tx('Bitir') : tx('Kaydet ve devam')} onPress={next} loading={saving} />
         </View>
         <Text variant="footnote" color={t.secondary} style={{ marginTop: 14 }}>
-          {'Kutuyu tam doldurmanız gerekmez; harfi normal boyutunuzda yazın. Bir kutuyu yanlış yazarsanız "Geri al" son çizgiyi siler.'}
+          {tx('Kutuyu tam doldurmanız gerekmez; harfi normal boyutunuzda yazın. Bir kutuyu yanlış yazarsanız "Geri al" son çizgiyi siler.')}
         </Text>
       </ScrollView>
     </View>
@@ -186,9 +188,9 @@ function Finished({ onClose, onRestart }: { onClose: () => void; onRestart: () =
   }, [calibration]);
   return (
     <ScrollView style={{ flex: 1, backgroundColor: t.background }} contentContainerStyle={{ paddingTop: insets.top + 30, padding: 24, alignItems: 'center' }}>
-      <Text variant="largeTitle">Hazır</Text>
+      <Text variant="largeTitle">{tx('Hazır')}</Text>
       <Text variant="callout" color={t.secondary} style={{ textAlign: 'center', marginTop: 8, maxWidth: 520 }}>
-        Kişisel yazı örnekleriniz kaydedildi. Hatt her notu okurken bu sayfayı kullanır. Yanlış okunan kelimeleri not ekranındaki Metin sekmesinden düzelttikçe daha da iyi okur.
+        {tx('Kişisel yazı örnekleriniz kaydedildi. Hatt her notu okurken bu sayfayı kullanır. Yanlış okunan kelimeleri not ekranındaki Metin sekmesinden düzelttikçe daha da iyi okur.')}
       </Text>
       {sheet && (
         <View style={[styles.sheet, { borderColor: t.separator }]}>
@@ -196,8 +198,8 @@ function Finished({ onClose, onRestart }: { onClose: () => void; onRestart: () =
         </View>
       )}
       <View style={{ flexDirection: 'row', gap: 12, marginTop: 24 }}>
-        <Button title="Baştan yaz" kind="tinted" onPress={onRestart} />
-        <Button title="Notlara dön" onPress={onClose} />
+        <Button title={tx('Baştan yaz')} kind="tinted" onPress={onRestart} />
+        <Button title={tx('Notlara dön')} onPress={onClose} />
       </View>
     </ScrollView>
   );

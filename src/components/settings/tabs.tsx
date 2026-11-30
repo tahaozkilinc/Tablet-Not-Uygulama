@@ -17,8 +17,9 @@ import { resetOnboarding } from '@/lib/onboarding';
 import { updateSettings, useSettings } from '@/lib/settings';
 
 import { font, radius, useTheme } from '../theme';
-import { Field, IconButton, Row, Section, Text } from '../ui';
-import { SETTINGS_PAGES, type SettingsSection, sectionSummary } from './pages';
+import { Field, IconButton, Row, Section, Segmented, Text } from '../ui';
+import { SETTINGS_SECTIONS, sectionSummary, settingsPages } from './pages';
+import { tx } from '@/i18n';
 
 export function ProfileTab() {
   const t = useTheme();
@@ -49,36 +50,36 @@ export function ProfileTab() {
         </View>
         <View style={{ flex: 1 }}>
           <Text variant="headline" style={{ fontSize: 18 }} numberOfLines={1}>
-            {name || 'Adınızı yazın'}
+            {name || tx('Adınızı yazın')}
           </Text>
           <Text variant="footnote" color={t.secondary} numberOfLines={2}>
             {accountsEnabled && account
-              ? `${account.email ?? ''}${account.email ? ' · ' : ''}${account.ent.plan === 'pro' ? 'Hatt Pro' : 'Ücretsiz plan'}`
-              : [s.profile.role, 'Bilgileriniz yalnızca bu cihazda saklanır'].filter(Boolean).join(' · ')}
+              ? `${account.email ?? ''}${account.email ? ' · ' : ''}${account.ent.plan === 'pro' ? tx('Hatt Pro') : tx('Ücretsiz plan')}`
+              : [s.profile.role, tx('Bilgileriniz yalnızca bu cihazda saklanır')].filter(Boolean).join(' · ')}
           </Text>
         </View>
       </View>
 
       {accountsEnabled && (
         <Section>
-          <Row title="Hesap ve üyelik" subtitle="Plan, abonelik, çıkış, hesabı silme" icon="person" chevron onPress={() => router.push('/profile')} last />
+          <Row title={tx('Hesap ve üyelik')} subtitle={tx('Plan, abonelik, çıkış, hesabı silme')} icon="person" chevron onPress={() => router.push('/profile')} last />
         </Section>
       )}
 
-      <Section title="Sizi tanısın" footer="Hatt isimleri, kısaltmaları ve konuları bu bilgilere göre daha doğru okur. Notlarda geçen yeni isimler sözlüğe kendiliğinden eklenir.">
-        <Field label="Adınız" value={s.profile.name} onChangeText={(v) => void updateSettings({ profile: { ...s.profile, name: v } })} autoCapitalize="words" />
-        <Field label="Göreviniz / şirketiniz" value={s.profile.role} onChangeText={(role) => void updateSettings({ profile: { ...s.profile, role } })} autoCapitalize="sentences" />
+      <Section title={tx('Sizi tanısın')} footer={tx('Hatt isimleri, kısaltmaları ve konuları bu bilgilere göre daha doğru okur. Notlarda geçen yeni isimler sözlüğe kendiliğinden eklenir.')}>
+        <Field label={tx('Adınız')} value={s.profile.name} onChangeText={(v) => void updateSettings({ profile: { ...s.profile, name: v } })} autoCapitalize="words" />
+        <Field label={tx('Göreviniz / şirketiniz')} value={s.profile.role} onChangeText={(role) => void updateSettings({ profile: { ...s.profile, role } })} autoCapitalize="sentences" />
         <Field
-          label="Sık konuştuğunuz konular"
+          label={tx('Sık konuştuğunuz konular')}
           value={s.profile.about}
           onChangeText={(about) => void updateSettings({ profile: { ...s.profile, about } })}
-          placeholder="ör. vergi, e-ticaret, satış raporları"
+          placeholder={tx('ör. vergi, e-ticaret, satış raporları')}
           multiline
           autoCapitalize="sentences"
         />
         <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12 }}>
           <Text variant="footnote" color={t.secondary}>
-            Kişisel sözlük (virgülle ayırın)
+            {tx('Kişisel sözlük (virgülle ayırın)')}
           </Text>
           <TextInput
             value={glossary}
@@ -92,17 +93,17 @@ export function ProfileTab() {
               })
             }
             multiline
-            placeholder="KDV, Ayşe Yılmaz, Q3 raporu"
+            placeholder={tx('KDV, Ayşe Yılmaz, Q3 raporu')}
             placeholderTextColor={t.tertiary}
             style={{ fontFamily: font, color: t.label, fontSize: 16, minHeight: 60, paddingVertical: 6 }}
           />
         </View>
       </Section>
 
-      <Section title="El yazınız" footer="Kalibrasyon ve düzeltmeleriniz yalnızca bu cihazda saklanır ve sadece okuma isteğiyle birlikte yapay zekaya gönderilir.">
-        <Row title="El yazısı kalibrasyonu" value={`Yüzde ${progress}`} chevron onPress={() => router.push('/calibration')} />
+      <Section title={tx('El yazınız')} footer={tx('Kalibrasyon ve düzeltmeleriniz yalnızca bu cihazda saklanır ve sadece okuma isteğiyle birlikte yapay zekaya gönderilir.')}>
+        <Row title={tx('El yazısı kalibrasyonu')} value={tx('Yüzde {0}', progress)} chevron onPress={() => router.push('/calibration')} />
         <Row
-          title="Öğrenilen düzeltmeler"
+          title={tx('Öğrenilen düzeltmeler')}
           value={String(calibration.corrections.length)}
           chevron
           onPress={() => setShowCorrections((v) => !v)}
@@ -113,8 +114,8 @@ export function ProfileTab() {
             <Row
               key={c.read + c.correct}
               title={`${c.read}  ->  ${c.correct}`}
-              subtitle={c.count > 1 ? `${c.count} kez` : undefined}
-              right={<IconButton name="trash" label="Sil" size={18} color={t.danger} onPress={() => void removeCorrection(c.read, c.correct)} />}
+              subtitle={c.count > 1 ? tx('{0} kez', c.count) : undefined}
+              right={<IconButton name="trash" label={tx('Sil')} size={18} color={t.danger} onPress={() => void removeCorrection(c.read, c.correct)} />}
               last={i === all.length - 1}
             />
           ))}
@@ -131,15 +132,16 @@ export function SystemTab() {
     void isConfigured().then(setAiReady);
   }, [s]);
 
-  const sections = Object.keys(SETTINGS_PAGES) as SettingsSection[];
+  const sections = SETTINGS_SECTIONS;
+  const pages = settingsPages();
   return (
     <>
       <Section>
         {sections.map((section, i) => (
           <Row
             key={section}
-            title={SETTINGS_PAGES[section].title}
-            icon={SETTINGS_PAGES[section].icon}
+            title={pages[section].title}
+            icon={pages[section].icon}
             value={sectionSummary(section, s, aiReady)}
             chevron
             onPress={() => router.push({ pathname: '/settings/[section]', params: { section } })}
@@ -148,9 +150,24 @@ export function SystemTab() {
         ))}
       </Section>
 
-      <Section title="Hakkında">
+      {/* Iki dilde de anlasilsin diye baslik her zaman iki dilde. */}
+      <Section title="Dil · Language" footer={tx('Uygulamanın dili. Notlarınız hangi dilde yazıldıysa o dilde okunur ve cevaplanır.')}>
+        <View style={{ padding: 12 }}>
+          <Segmented
+            value={s.language}
+            onChange={(language) => void updateSettings({ language })}
+            options={[
+              { value: 'auto', label: tx('Cihazın dili') },
+              { value: 'tr', label: 'Türkçe' },
+              { value: 'en', label: 'English' },
+            ]}
+          />
+        </View>
+      </Section>
+
+      <Section title={tx('Hakkında')}>
         <Row
-          title="Tanıtımı yeniden göster"
+          title={tx('Tanıtımı yeniden göster')}
           icon="sparkle"
           chevron
           onPress={() => {
@@ -160,7 +177,7 @@ export function SystemTab() {
             });
           }}
         />
-        <Row title="Sürüm" value={Constants.expoConfig?.version ?? '1.0.0'} last />
+        <Row title={tx('Sürüm')} value={Constants.expoConfig?.version ?? '1.0.0'} last />
       </Section>
     </>
   );

@@ -5,6 +5,7 @@ import { useSyncExternalStore } from 'react';
 
 import type { McpToolInfo } from '@/ai/mcpClient';
 
+import { applyLangPref, type LangPref } from '../i18n';
 import { getJson, setJson } from './kv';
 import { getSecret, setSecret } from './secrets';
 
@@ -77,6 +78,8 @@ export interface Settings {
   /** Acikken parmak yalnizca kaydirir, sadece kalem yazar (avuc reddi). */
   pencilOnly: boolean;
   onboarded: boolean;
+  /** Uygulamanin dili: cihazin dili (auto), Turkce ya da Ingilizce. */
+  language: LangPref;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -103,6 +106,7 @@ export const DEFAULT_SETTINGS: Settings = {
   penWidth: 2.6,
   pencilOnly: false,
   onboarded: false,
+  language: 'auto',
 };
 
 const KEY = 'settings:v1';
@@ -120,6 +124,7 @@ export async function loadSettings(): Promise<Settings> {
     research: { ...DEFAULT_SETTINGS.research, ...(stored.research ?? {}) },
   };
   loaded = true;
+  applyLangPref(current.language);
   listeners.forEach((l) => l());
   return current;
 }
@@ -130,6 +135,7 @@ export function getSettings(): Settings {
 
 export async function updateSettings(patch: Partial<Settings>): Promise<void> {
   current = { ...current, ...patch };
+  if (patch.language) applyLangPref(patch.language);
   listeners.forEach((l) => l());
   await setJson(KEY, current);
 }

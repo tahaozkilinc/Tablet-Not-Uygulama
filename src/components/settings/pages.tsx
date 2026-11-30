@@ -20,39 +20,43 @@ import { Icon } from '../Icon';
 import { ResearchSettings } from '../ResearchSettings';
 import { useTheme } from '../theme';
 import { Button, Field, Row, Section, Segmented, Text } from '../ui';
+import { tx } from '@/i18n';
 
 export type SettingsSection = 'ai' | 'writing' | 'reminders' | 'advanced';
 
-export const SETTINGS_PAGES: Record<SettingsSection, { title: string; icon: IconName }> = {
-  ai: { title: 'Yapay zeka', icon: 'sparkle' },
-  writing: { title: 'Yazma ve okuma', icon: 'pen' },
-  reminders: { title: 'Takvim ve hatırlatmalar', icon: 'bell' },
-  advanced: { title: 'Gelişmiş', icon: 'settings' },
-};
+export const SETTINGS_SECTIONS: SettingsSection[] = ['ai', 'writing', 'reminders', 'advanced'];
+
+/** Sayfa basliklari ve ikonlari (dil degisince yeniden olusturulur). */
+export const settingsPages = (): Record<SettingsSection, { title: string; icon: IconName }> => ({
+  ai: { title: tx('Yapay zeka'), icon: 'sparkle' },
+  writing: { title: tx('Yazma ve okuma'), icon: 'pen' },
+  reminders: { title: tx('Takvim ve hatırlatmalar'), icon: 'bell' },
+  advanced: { title: tx('Gelişmiş'), icon: 'settings' },
+});
 
 export function isSettingsSection(v: unknown): v is SettingsSection {
-  return typeof v === 'string' && v in SETTINGS_PAGES;
+  return typeof v === 'string' && (SETTINGS_SECTIONS as string[]).includes(v);
 }
 
-const READ_DELAYS = [
-  { value: '0', label: 'Kapalı' },
-  { value: '4', label: '4 sn' },
-  { value: '6', label: '6 sn' },
-  { value: '12', label: '12 sn' },
+const readDelays = () => [
+  { value: '0', label: tx('Kapalı') },
+  { value: '4', label: tx('4 sn') },
+  { value: '6', label: tx('6 sn') },
+  { value: '12', label: tx('12 sn') },
 ];
 
-const REMINDER_LEADS = [
-  { value: '0', label: 'Zamanında' },
-  { value: '15', label: '15 dk önce' },
-  { value: '60', label: '1 saat önce' },
-  { value: '1440', label: '1 gün önce' },
+const reminderLeads = () => [
+  { value: '0', label: tx('Zamanında') },
+  { value: '15', label: tx('15 dk önce') },
+  { value: '60', label: tx('1 saat önce') },
+  { value: '1440', label: tx('1 gün önce') },
 ];
 
 /** Listede sayfa adinin yaninda gorunen kisa ozet. */
 export function sectionSummary(section: SettingsSection, s: Settings, aiReady: boolean): string | undefined {
-  if (section === 'ai') return aiReady ? researcherLabel(s) : 'Bağlı değil';
-  if (section === 'writing') return s.autoAnalyzeSeconds ? `${s.autoAnalyzeSeconds} sn sonra okur` : 'Okuma elle';
-  if (section === 'reminders') return REMINDER_LEADS.find((o) => o.value === String(s.reminderLeadMinutes))?.label;
+  if (section === 'ai') return aiReady ? researcherLabel(s) : tx('Bağlı değil');
+  if (section === 'writing') return s.autoAnalyzeSeconds ? tx('{0} sn sonra okur', s.autoAnalyzeSeconds) : tx('Okuma elle');
+  if (section === 'reminders') return reminderLeads().find((o) => o.value === String(s.reminderLeadMinutes))?.label;
   return undefined;
 }
 
@@ -72,19 +76,19 @@ function useByok(): boolean {
 
 // ---------------------------------------------------------------- yapay zeka
 
-const KEY_LABEL: Record<ProviderId, string> = {
-  gemini: 'Gemini API anahtarı (ücretsiz)',
-  claude: 'Anthropic API anahtarı',
-  openai: 'OpenAI API anahtarı',
-  server: 'Sunucu erişim belirteci',
-};
+const keyLabel = (): Record<ProviderId, string> => ({
+  gemini: tx('Gemini API anahtarı (ücretsiz)'),
+  claude: tx('Anthropic API anahtarı'),
+  openai: tx('OpenAI API anahtarı'),
+  server: tx('Sunucu erişim belirteci'),
+});
 
-const KEY_HINT: Record<ProviderId, string> = {
-  gemini: 'AIza... ya da AQ...',
+const keyHint = (): Record<ProviderId, string> => ({
+  gemini: tx('AIza... ya da AQ...'),
   claude: 'sk-ant-...',
   openai: 'sk-...',
-  server: 'isteğe bağlı',
-};
+  server: tx('isteğe bağlı'),
+});
 
 function AiSettings() {
   const byok = useByok();
@@ -125,7 +129,7 @@ function KeySection() {
     setKey(cleaned);
     await setApiKey(s.provider, cleaned);
     if (!cleaned) {
-      setTestMsg({ ok: false, text: 'Anahtar silindi.' });
+      setTestMsg({ ok: false, text: tx('Anahtar silindi.') });
       return;
     }
     setTesting(true);
@@ -141,31 +145,31 @@ function KeySection() {
 
   return (
     <Section
-      title="Notu okuyan yapay zeka"
+      title={tx('Notu okuyan yapay zeka')}
       footer={
         s.provider === 'server'
-          ? 'Uygulamayı başkalarına açtığınızda önerilen yol: API anahtarı sizin sunucunuzda durur, uygulamada bulunmaz. Kurulum için rehbere bakın.'
+          ? tx('Uygulamayı başkalarına açtığınızda önerilen yol: API anahtarı sizin sunucunuzda durur, uygulamada bulunmaz. Kurulum için rehbere bakın.')
           : s.provider === 'gemini'
-            ? 'Ücretsiz anahtar: aistudio.google.com/apikey adresinde Google hesabınızla "Create API key" deyin ve anahtarı buraya yapıştırın. Anahtar yalnızca bu cihazda saklanır.'
-            : 'Anahtar yalnızca bu cihazda saklanır. Kişisel kullanım içindir; uygulamayı başkalarına dağıtırken Gelişmiş > "Kendi sunucumu kullan" seçeneğini kullanın.'
+            ? tx('Ücretsiz anahtar: aistudio.google.com/apikey adresinde Google hesabınızla "Create API key" deyin ve anahtarı buraya yapıştırın. Anahtar yalnızca bu cihazda saklanır.')
+            : tx('Anahtar yalnızca bu cihazda saklanır. Kişisel kullanım içindir; uygulamayı başkalarına dağıtırken Gelişmiş > "Kendi sunucumu kullan" seçeneğini kullanın.')
       }>
       <View style={{ padding: 12 }}>
         <Segmented
           value={s.provider}
           onChange={(provider) => void updateSettings({ provider })}
           options={[
-            { value: 'gemini', label: 'Gemini (ücretsiz)' },
-            { value: 'claude', label: 'Claude' },
-            { value: 'openai', label: 'ChatGPT' },
+            { value: 'gemini', label: tx('Gemini (ücretsiz)') },
+            { value: 'claude', label: tx('Claude') },
+            { value: 'openai', label: tx('ChatGPT') },
             // Kendi sunucusu Gelismis sayfasindan acilir; aciksa burada da gorunur.
-            ...(s.provider === 'server' ? [{ value: 'server' as const, label: 'Sunucu' }] : []),
+            ...(s.provider === 'server' ? [{ value: 'server' as const, label: tx('Sunucu') }] : []),
           ]}
         />
       </View>
       {s.provider === 'gemini' && <GeminiNotice />}
       {s.provider === 'server' && (
         <Field
-          label="Sunucu adresi"
+          label={tx('Sunucu adresi')}
           value={s.serverUrl}
           onChangeText={(serverUrl) => void updateSettings({ serverUrl: serverUrl.trim() })}
           placeholder="https://hatt-sunucu.ornek.com"
@@ -173,15 +177,15 @@ function KeySection() {
         />
       )}
       <Field
-        label={KEY_LABEL[s.provider]}
+        label={keyLabel()[s.provider]}
         value={key}
         onChangeText={setKey}
         secureTextEntry
-        placeholder={keyLoaded ? KEY_HINT[s.provider] : 'yükleniyor'}
+        placeholder={keyLoaded ? keyHint()[s.provider] : tx('yükleniyor')}
       />
       {s.provider === 'gemini' && <GeminiModelPicker />}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}>
-        <Button title="Kaydet ve test et" small onPress={saveKey} loading={testing} />
+        <Button title={tx('Kaydet ve test et')} small onPress={saveKey} loading={testing} />
         {testMsg && (
           <Text variant="footnote" color={testMsg.ok ? t.success : t.danger} style={{ flex: 1 }} numberOfLines={3}>
             {testMsg.text}
@@ -198,10 +202,10 @@ function GeminiNotice() {
   return (
     <View style={{ marginHorizontal: 12, marginBottom: 8, padding: 12, borderRadius: 10, backgroundColor: t.warningSoft }}>
       <Text variant="footnote" style={{ fontWeight: '600' }}>
-        Ücretsiz model hakkında
+        {tx('Ücretsiz model hakkında')}
       </Text>
       <Text variant="footnote" color={t.secondary} style={{ marginTop: 4 }}>
-        Google, ücretsiz kullanımda gönderilen not görüntülerini ve metinleri kendi ürünlerini geliştirmek için kullanabilir; bunlar Google çalışanlarınca incelenebilir. Gizli toplantılar için Claude ya da ChatGPT anahtarı kullanın.
+        {tx('Google, ücretsiz kullanımda gönderilen not görüntülerini ve metinleri kendi ürünlerini geliştirmek için kullanabilir; bunlar Google çalışanlarınca incelenebilir. Gizli toplantılar için Claude ya da ChatGPT anahtarı kullanın.')}
       </Text>
     </View>
   );
@@ -220,14 +224,14 @@ function GeminiModelPicker() {
   if (!models || !models.length) {
     return (
       <Text variant="footnote" color={t.secondary} style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
-        Model: {s.geminiModel || 'anahtar test edilince en uygun ücretsiz model seçilir'}
+        {tx('Model:')} {s.geminiModel || tx('anahtar test edilince en uygun ücretsiz model seçilir')}
       </Text>
     );
   }
   return (
     <View style={{ paddingHorizontal: 12, paddingBottom: 4 }}>
       <Text variant="footnote" color={t.secondary} style={{ marginBottom: 6, marginLeft: 4 }}>
-        Model (hepsi ücretsiz)
+        {tx('Model (hepsi ücretsiz)')}
       </Text>
       {models.slice(0, 6).map((m) => {
         const active = m.id === s.geminiModel;
@@ -243,7 +247,7 @@ function GeminiModelPicker() {
               {m.label}
             </Text>
             <Text variant="caption" color={t.tertiary}>
-              ücretsiz
+              {tx('ücretsiz')}
             </Text>
           </Pressable>
         );
@@ -259,27 +263,27 @@ function WritingSettings() {
   const s = useSettings();
   return (
     <>
-      <Section title="Yazma">
+      <Section title={tx('Yazma')}>
         <Row
-          title="Yalnızca kalemle yaz"
-          subtitle="Parmak sayfayı kaydırır, avucunuz yazı bırakmaz"
+          title={tx('Yalnızca kalemle yaz')}
+          subtitle={tx('Parmak sayfayı kaydırır, avucunuz yazı bırakmaz')}
           switchValue={s.pencilOnly}
           onSwitch={(pencilOnly) => void updateSettings({ pencilOnly })}
           last
         />
       </Section>
-      <Section title="Okuma" footer="Hatt siz yazmayı bıraktıktan bu kadar süre sonra el yazınızı okur ve temiz metne çevirir.">
+      <Section title={tx('Okuma')} footer={tx('Hatt siz yazmayı bıraktıktan bu kadar süre sonra el yazınızı okur ve temiz metne çevirir.')}>
         <View style={{ padding: 12, gap: 8 }}>
           <Text variant="subhead" color={t.secondary}>
-            Otomatik okuma
+            {tx('Otomatik okuma')}
           </Text>
-          <Segmented value={String(s.autoAnalyzeSeconds)} onChange={(v) => void updateSettings({ autoAnalyzeSeconds: Number(v) })} options={READ_DELAYS} />
+          <Segmented value={String(s.autoAnalyzeSeconds)} onChange={(v) => void updateSettings({ autoAnalyzeSeconds: Number(v) })} options={readDelays()} />
         </View>
       </Section>
-      <Section title="Sorular" footer={'Soru işaretiyle biten ya da "araştır" yazan satırların cevabı, kaynağıyla birlikte notun yanına yazılır.'}>
+      <Section title={tx('Sorular')} footer={tx('Soru işaretiyle biten ya da "araştır" yazan satırların cevabı, kaynağıyla birlikte notun yanına yazılır.')}>
         <Row
-          title="Soruları otomatik cevapla"
-          subtitle={`Cevaplayan: ${researcherLabel(s)}`}
+          title={tx('Soruları otomatik cevapla')}
+          subtitle={tx('Cevaplayan: {0}', researcherLabel(s))}
           switchValue={s.autoAnswer}
           onSwitch={(autoAnswer) => void updateSettings({ autoAnswer })}
           last
@@ -296,26 +300,24 @@ function ReminderSettings() {
   const s = useSettings();
   return (
     <Section
-      title="Takvim ve hatırlatmalar"
-      footer={`Görevler Hatt'ın kendi takvimine eklenir ve hatırlatmayı Hatt kurar; bildirimde işin ne olduğu ve hangi toplantıdan geldiği yazar. İsterseniz ${
-        Platform.OS === 'ios' ? 'Hatırlatıcılar uygulamasına' : 'telefonun takvimine'
-      } de kopyası eklenir.`}>
+      title={tx('Takvim ve hatırlatmalar')}
+      footer={tx('Görevler Hatt\'ın kendi takvimine eklenir ve hatırlatmayı Hatt kurar; bildirimde işin ne olduğu ve hangi toplantıdan geldiği yazar. İsterseniz {0} de kopyası eklenir.', Platform.OS === 'ios' ? tx('Hatırlatıcılar uygulamasına') : tx('telefonun takvimine'))}>
       <Row
-        title={Platform.OS === 'ios' ? 'Hatırlatıcılar uygulamasına da ekle' : 'Telefonun takvimine de ekle'}
+        title={Platform.OS === 'ios' ? tx('Hatırlatıcılar uygulamasına da ekle') : tx('Telefonun takvimine de ekle')}
         switchValue={s.systemReminders}
         onSwitch={(systemReminders) => void updateSettings({ systemReminders })}
       />
       <Row
-        title="Toplantı adını otomatik yaz"
-        subtitle="Yeni not açarken takvimdeki güncel toplantı başlık olur"
+        title={tx('Toplantı adını otomatik yaz')}
+        subtitle={tx('Yeni not açarken takvimdeki güncel toplantı başlık olur')}
         switchValue={s.meetingAutofill}
         onSwitch={(meetingAutofill) => void updateSettings({ meetingAutofill })}
       />
       <View style={{ padding: 12, gap: 8 }}>
         <Text variant="subhead" color={t.secondary}>
-          Ne zaman hatırlatılsın
+          {tx('Ne zaman hatırlatılsın')}
         </Text>
-        <Segmented value={String(s.reminderLeadMinutes)} onChange={(v) => void updateSettings({ reminderLeadMinutes: Number(v) })} options={REMINDER_LEADS} />
+        <Segmented value={String(s.reminderLeadMinutes)} onChange={(v) => void updateSettings({ reminderLeadMinutes: Number(v) })} options={reminderLeads()} />
       </View>
     </Section>
   );
@@ -330,17 +332,17 @@ function AdvancedSettings() {
     <>
       {byok && (
         <Section
-          title="Yapay zeka (gelişmiş)"
-          footer="Uygulamayı başkalarına açtığınızda önerilen yol kendi sunucunuzdur: API anahtarı sunucuda durur, uygulamada bulunmaz. Kurulum için rehbere bakın.">
+          title={tx('Yapay zeka (gelişmiş)')}
+          footer={tx('Uygulamayı başkalarına açtığınızda önerilen yol kendi sunucunuzdur: API anahtarı sunucuda durur, uygulamada bulunmaz. Kurulum için rehbere bakın.')}>
           <Row
-            title="Kendi sunucumu kullan"
+            title={tx('Kendi sunucumu kullan')}
             switchValue={s.provider === 'server'}
             onSwitch={(on) => void updateSettings({ provider: on ? 'server' : 'gemini' })}
             last={s.provider !== 'claude' && s.provider !== 'openai'}
           />
           {(s.provider === 'claude' || s.provider === 'openai') && (
             <Field
-              label="Model adı"
+              label={tx('Model adı')}
               value={s.provider === 'claude' ? s.claudeModel : s.openaiModel}
               onChangeText={(v) => void updateSettings(s.provider === 'claude' ? { claudeModel: v.trim() } : { openaiModel: v.trim() })}
               last

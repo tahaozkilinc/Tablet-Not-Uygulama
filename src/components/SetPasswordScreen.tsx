@@ -13,6 +13,7 @@ import { Wordmark } from './LoginScreen';
 import { useTheme } from './theme';
 import { Button, Input, Text } from './ui';
 import { friendlyMessage } from '@/lib/errors';
+import { tx } from '@/i18n';
 
 export function SetPasswordScreen() {
   const t = useTheme();
@@ -25,7 +26,7 @@ export function SetPasswordScreen() {
   const email = getSession()?.user.email ?? '';
 
   const problem = passwordProblem(pw, email);
-  const mismatch = pw2.length > 0 && pw !== pw2 ? 'Şifreler aynı değil.' : null;
+  const mismatch = pw2.length > 0 && pw !== pw2 ? tx('Şifreler aynı değil.') : null;
 
   const save = async () => {
     setTouched(true);
@@ -35,7 +36,7 @@ export function SetPasswordScreen() {
     try {
       await updatePassword(pw);
     } catch (e) {
-      setError(friendlyMessage(e, 'Şifre güncellenemedi. Tekrar deneyin.'));
+      setError(friendlyMessage(e, tx('Şifre güncellenemedi. Tekrar deneyin.')));
     } finally {
       setBusy(false);
     }
@@ -47,13 +48,13 @@ export function SetPasswordScreen() {
         <View style={styles.column}>
           <Wordmark size={36} />
           <Text variant="title" style={{ marginTop: 28, marginBottom: 6 }}>
-            Yeni şifre belirleyin
+            {tx('Yeni şifre belirleyin')}
           </Text>
           <Text variant="callout" color={t.secondary} style={{ marginBottom: 20 }}>
-            {email ? `${email} hesabı için yeni bir şifre seçin.` : 'Hesabınız için yeni bir şifre seçin.'}
+            {email ? tx('{0} hesabı için yeni bir şifre seçin.', email) : tx('Hesabınız için yeni bir şifre seçin.')}
           </Text>
           <Input
-            label="Yeni şifre"
+            label={tx('Yeni şifre')}
             value={pw}
             onChangeText={setPw}
             secureTextEntry
@@ -64,7 +65,7 @@ export function SetPasswordScreen() {
             error={touched ? problem : null}
           />
           <Input
-            label="Yeni şifre (tekrar)"
+            label={tx('Yeni şifre (tekrar)')}
             value={pw2}
             onChangeText={setPw2}
             secureTextEntry
@@ -76,10 +77,10 @@ export function SetPasswordScreen() {
             error={mismatch}
           />
           <Text variant="caption" color={t.tertiary} style={{ marginTop: -4, marginBottom: 12 }}>
-            En az 8 karakter; harf ve rakam içermeli.
+            {tx('En az 8 karakter; harf ve rakam içermeli.')}
           </Text>
-          <Button title="Şifreyi kaydet" onPress={save} loading={busy} />
-          <Button title="Vazgeç" kind="plain" onPress={() => void signOut()} style={{ marginTop: 6 }} />
+          <Button title={tx('Şifreyi kaydet')} onPress={save} loading={busy} />
+          <Button title={tx('Vazgeç')} kind="plain" onPress={() => void signOut()} style={{ marginTop: 6 }} />
           {error && (
             <Text variant="footnote" color={t.danger} style={{ marginTop: 12 }}>
               {error}

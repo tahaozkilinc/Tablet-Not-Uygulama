@@ -13,18 +13,19 @@ import { formatDateTime, parseIso, formatRelative } from './dates';
 import { buildNoteHtml } from './noteHtml';
 import { renderNoteImages } from './render';
 import type { Note } from './types';
+import { tx } from '../i18n';
 
 export function noteToPlainText(note: Note): string {
   const lines: string[] = [note.title, formatDateTime(new Date(note.createdAt)), ''];
   if (note.meeting) {
-    lines.push(`Toplantı: ${note.meeting.eventTitle}`);
-    if (note.meeting.attendees.length) lines.push(`Katılımcılar: ${note.meeting.attendees.join(', ')}`);
+    lines.push(tx('Toplantı: {0}', note.meeting.eventTitle));
+    if (note.meeting.attendees.length) lines.push(tx('Katılımcılar: {0}', note.meeting.attendees.join(', ')));
     lines.push('');
   }
-  if (note.analysis?.summary) lines.push('ÖZET', note.analysis.summary, '');
+  if (note.analysis?.summary) lines.push(tx('ÖZET'), note.analysis.summary, '');
   const tasks = note.insights.filter((i) => i.kind === 'task' || i.kind === 'reminder');
   if (tasks.length) {
-    lines.push('GÖREVLER');
+    lines.push(tx('GÖREVLER'));
     for (const i of tasks) {
       const due = parseIso(i.due);
       lines.push(
@@ -35,7 +36,7 @@ export function noteToPlainText(note: Note): string {
   }
   const qs = note.insights.filter((i) => i.kind === 'question' || i.kind === 'research');
   if (qs.length) {
-    lines.push('SORULAR VE ARAŞTIRMALAR');
+    lines.push(tx('SORULAR VE ARAŞTIRMALAR'));
     for (const i of qs) {
       lines.push(`- ${i.text}`);
       if (i.answer && i.status === 'answered') lines.push(`  ${i.answer.replace(/\n/g, '\n  ')}`);
@@ -46,7 +47,7 @@ export function noteToPlainText(note: Note): string {
   if (decisions.length) {
     lines.push('KARARLAR', ...decisions.map((i) => `- ${i.text}`), '');
   }
-  if (note.analysis?.text) lines.push('NOT METNİ', note.analysis.text);
+  if (note.analysis?.text) lines.push(tx('NOT METNİ'), note.analysis.text);
   return lines.join('\n');
 }
 

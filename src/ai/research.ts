@@ -8,6 +8,7 @@
  * Bu dosyadaki yardimcilar saftir (React Native'e bagli degildir) ve test edilir.
  */
 import type { JsonSchema, McpCallResult, McpToolInfo } from './mcpClient';
+import { tx } from '../i18n';
 
 export interface ResearchPromptInput {
   question: string;
@@ -25,24 +26,24 @@ export interface ResearchPromptInput {
 export function buildResearchPrompt(i: ResearchPromptInput): string {
   // "Istatistiki verileri arastir" gibi zaten talimat olan satirlara tekrar "arastir" eklenmez.
   const isInstruction = /araştır|arastir|incele|öğren|ogren|kontrol et|bak\b|bul\b/i.test(i.question);
-  const head = i.kind === 'research' && !isInstruction ? `Şunu araştır: ${i.question}` : i.question;
+  const head = i.kind === 'research' && !isInstruction ? tx('Şunu araştır: {0}', i.question) : i.question;
   const lines = [head, ''];
   if (i.sendContext) {
-    lines.push('Bağlam (bu soru bir toplantı notundan geliyor):');
-    lines.push(`- Not başlığı: ${i.noteTitle}`);
+    lines.push(tx('Bağlam (bu soru bir toplantı notundan geliyor):'));
+    lines.push(tx('- Not başlığı: {0}', i.noteTitle));
     const who = [i.profile.name, i.profile.role].filter(Boolean).join(', ');
-    if (who) lines.push(`- Soran kişi: ${who}`);
-    if (i.profile.about) lines.push(`- İlgi alanları: ${i.profile.about}`);
-    if (i.glossary.length) lines.push(`- Sık geçen terimler: ${i.glossary.slice(0, 40).join(', ')}`);
-    lines.push(`- Tarih: ${i.now}`);
+    if (who) lines.push(tx('- Soran kişi: {0}', who));
+    if (i.profile.about) lines.push(tx('- İlgi alanları: {0}', i.profile.about));
+    if (i.glossary.length) lines.push(tx('- Sık geçen terimler: {0}', i.glossary.slice(0, 40).join(', ')));
+    lines.push(tx('- Tarih: {0}', i.now));
     const note = i.noteText.trim();
     if (note) {
-      lines.push('', 'Not metni:', note.length > 3000 ? note.slice(0, 3000) + ' ...' : note);
+      lines.push('', tx('Not metni:'), note.length > 3000 ? note.slice(0, 3000) + ' ...' : note);
     }
     lines.push('');
   }
   lines.push(
-    'Türkçe, kısa ve net cevap ver: önce 1-2 cümlelik doğrudan cevap, sonra önemli rakamlar, tarihler ve maddeler. Kullandığın kaynakların bağlantılarını ekle.',
+    tx('Türkçe, kısa ve net cevap ver: önce 1-2 cümlelik doğrudan cevap, sonra önemli rakamlar, tarihler ve maddeler. Kullandığın kaynakların bağlantılarını ekle.'),
   );
   return lines.join('\n');
 }
@@ -173,7 +174,7 @@ export function extractAnswer(result: McpCallResult): ResearchAnswer {
     }
   }
   const raw = parts.join('\n\n').trim();
-  if (result.isError) throw new Error(raw || 'MCP aracı hata döndürdü.');
+  if (result.isError) throw new Error(raw || tx('MCP aracı hata döndürdü.'));
   // Markdown baglantilarindan basliklari al, sonra duz adresleri topla.
   for (const m of raw.matchAll(/\[([^\]]+)\]\((https?:[^)]+)\)/g)) {
     if (!sources.has(m[2])) sources.set(m[2], m[1]);
@@ -183,7 +184,7 @@ export function extractAnswer(result: McpCallResult): ResearchAnswer {
     if (!sources.has(url)) sources.set(url, hostOf(url));
   }
   const answer = cleanMarkdown(raw);
-  if (!answer) throw new Error('MCP aracı boş cevap döndürdü.');
+  if (!answer) throw new Error(tx('MCP aracı boş cevap döndürdü.'));
   return {
     answer,
     sources: [...sources.entries()].slice(0, 8).map(([url, title]) => ({ url, title })),

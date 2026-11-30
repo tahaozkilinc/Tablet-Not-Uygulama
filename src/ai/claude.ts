@@ -14,11 +14,14 @@ import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { explainProviderError } from './keys';
 import { ANALYZE_SYSTEM, ANSWER_SYSTEM, analyzeUserText, answerUserText, legendText } from './prompts';
 import { type AnalysisResult, AnalysisSchema, type AnalyzeInput, type AnswerInput, type AnswerResult } from './schema';
+import { tx } from '../i18n';
 
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 const MCP_BETA = 'mcp-client-2025-11-20';
 
 export class AiError extends Error {
+  /** Mesaj kullaniciya gosterilecek sekilde yazilmistir (bkz. lib/errors.ts). */
+  readonly userFacing = true;
   constructor(
     message: string,
     public readonly code: 'auth' | 'rate' | 'refusal' | 'network' | 'bad_output' | 'payment' | 'quota' | 'other',
@@ -44,7 +47,7 @@ const KIND_CODE = { quota: 'quota', auth: 'auth', busy: 'rate', model: 'other', 
 export function toAiError(err: unknown): AiError {
   if (err instanceof AiError) return err;
   if (err instanceof Anthropic.APIConnectionError) {
-    return new AiError('İnternet bağlantısı kurulamadı. Bağlantınızı kontrol edip tekrar deneyin.', 'network');
+    return new AiError(tx('İnternet bağlantısı kurulamadı. Bağlantınızı kontrol edip tekrar deneyin.'), 'network');
   }
   if (err instanceof Anthropic.APIError) {
     // Kredi bitti, anahtar gecersiz, model yok, yogunluk: kullaniciya ne yapacagini soyleyen mesaj.
@@ -79,13 +82,13 @@ export async function analyzeWithClaude(client: Anthropic, input: AnalyzeInput):
       messages: [{ role: 'user', content }],
     });
     if (response.stop_reason === 'refusal') {
-      throw new AiError('Bu sayfa güvenlik filtresine takıldı ve okunamadı.', 'refusal');
+      throw new AiError(tx('Bu sayfa güvenlik filtresine takıldı ve okunamadı.'), 'refusal');
     }
     if (response.stop_reason === 'max_tokens') {
-      throw new AiError('Not çok uzun; yanıt yarıda kesildi. Notu bölmeyi deneyin.', 'bad_output');
+      throw new AiError(tx('Not çok uzun; yanıt yarıda kesildi. Notu bölmeyi deneyin.'), 'bad_output');
     }
     const parsed = response.parsed_output;
-    if (!parsed) throw new AiError('Yapay zekadan geçerli bir yanıt alınamadı.', 'bad_output');
+    if (!parsed) throw new AiError(tx('Yapay zekadan geçerli bir yanıt alınamadı.'), 'bad_output');
     return parsed;
   } catch (err) {
     throw toAiError(err);
@@ -127,9 +130,9 @@ export async function answerWithClaude(client: Anthropic, input: AnswerInput): P
       if (response.stop_reason !== 'pause_turn') break;
       messages.push({ role: 'assistant', content: response.content });
     }
-    if (!response) throw new AiError('Yanıt alınamadı.', 'other');
+    if (!response) throw new AiError(tx('Yanıt alınamadı.'), 'other');
     if (response.stop_reason === 'refusal') {
-      throw new AiError('Bu soru güvenlik filtresine takıldı ve cevaplanamadı.', 'refusal');
+      throw new AiError(tx('Bu soru güvenlik filtresine takıldı ve cevaplanamadı.'), 'refusal');
     }
     const texts: string[] = [];
     const sources = new Map<string, string>();
@@ -142,7 +145,7 @@ export async function answerWithClaude(client: Anthropic, input: AnswerInput): P
       }
     }
     const answer = texts.join('').trim();
-    if (!answer) throw new AiError('Boş yanıt döndü.', 'bad_output');
+    if (!answer) throw new AiError(tx('Boş yanıt döndü.'), 'bad_output');
     return {
       answer,
       sources: [...sources.entries()].slice(0, 6).map(([url, title]) => ({ url, title })),

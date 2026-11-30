@@ -7,6 +7,7 @@ import * as Calendar from 'expo-calendar';
 import { Platform } from 'react-native';
 
 import type { MeetingInfo } from './types';
+import { tx } from '../i18n';
 
 export async function findCurrentMeeting(now = new Date()): Promise<MeetingInfo | null> {
   if (Platform.OS === 'web') return null;
@@ -39,7 +40,7 @@ export async function findCurrentMeeting(now = new Date()): Promise<MeetingInfo 
       attendees = [];
     }
     return {
-      eventTitle: hit.e.title || 'Toplantı',
+      eventTitle: hit.e.title || tx('Toplantı'),
       start: hit.start.toISOString(),
       end: hit.end.toISOString(),
       attendees,

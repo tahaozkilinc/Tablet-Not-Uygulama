@@ -4,9 +4,11 @@
  */
 import { useSyncExternalStore } from 'react';
 
+import { getLang } from '../i18n';
 import { getJson, setJson } from './kv';
 import { putNote } from './notes';
 import sampleInk from './sampleInk.json';
+import sampleInkEn from './sampleInk.en.json';
 import type { Insight, Note } from './types';
 
 interface State {
@@ -64,17 +66,23 @@ function fridayOffset(d: Date): number {
   return day < 5 && day !== 0 ? 5 - day : day === 0 ? 5 : 12 - day;
 }
 
+/** Ornek notun el yazisi (uygulamanin diline gore). */
+export function sampleInkFor(): { scale: number; strokes: number[][] } {
+  return getLang() === 'en' ? sampleInkEn : sampleInk;
+}
+
 /**
  * Ornek not: el yazisi (Hershey Script fontu, kamu mali) ve Hatt'in bu sayfayi
  * okudugunda uretecegi sonuclar. Yapay zeka cagrilmaz; tarihler bugune gore.
  */
 export function buildSampleNote(now = new Date()): Note {
   const t0 = now.getTime() - 20 * 60_000;
-  const strokes = (sampleInk as { scale: number; strokes: number[][] }).strokes.map((pts, i) => ({
+  const ink = sampleInkFor();
+  const strokes = ink.strokes.map((pts, i) => ({
     id: `ornek${i}`,
     color: '#1F1C17',
     width: 2.6,
-    points: pts.map((v) => v / sampleInk.scale),
+    points: pts.map((v) => v / ink.scale),
     t: t0 + i * 400,
   }));
   const last = strokes[strokes.length - 1].t;
@@ -86,18 +94,32 @@ export function buildSampleNote(now = new Date()): Note {
     createdAt: last,
     ...p,
   });
-  const text = [
-    'Haftalık bütçe toplantısı',
-    '- 2027 bütçesi onaylandı',
-    '- KDV iadesi ne zaman yatar?',
-    '- Rakip fiyatlarını araştır?',
-    '- Rapor cumaya kadar bitsin - Ayşe',
-    "- Yarın 15:00 Mehmet'i ara",
-    'Karar: pazarlama %10 azalacak',
-  ].join('\n');
+  const en = getLang() === 'en';
+  const text = (
+    en
+      ? [
+          'Weekly budget meeting',
+          '- 2027 budget approved',
+          '- When is the VAT refund paid?',
+          '- Research competitor prices?',
+          '- Report due Friday - Ayse',
+          '- Call Mehmet tomorrow 3 pm',
+          'Decision: marketing cut by 10%',
+        ]
+      : [
+          'Haftalık bütçe toplantısı',
+          '- 2027 bütçesi onaylandı',
+          '- KDV iadesi ne zaman yatar?',
+          '- Rakip fiyatlarını araştır?',
+          '- Rapor cumaya kadar bitsin - Ayşe',
+          "- Yarın 15:00 Mehmet'i ara",
+          'Karar: pazarlama %10 azalacak',
+        ]
+  ).join('\n');
+  const sampleAnswer = en ? 'Sample answer' : 'Örnek cevap';
   return {
     id: SAMPLE_ID,
-    title: 'Örnek: Haftalık bütçe toplantısı',
+    title: en ? 'Sample: Weekly budget meeting' : 'Örnek: Haftalık bütçe toplantısı',
     createdAt: t0,
     updatedAt: t0,
     height: 1600,
@@ -106,10 +128,12 @@ export function buildSampleNote(now = new Date()): Note {
     meeting: null,
     textEdited: false,
     analysis: {
-      title: 'Haftalık bütçe toplantısı',
+      title: en ? 'Weekly budget meeting' : 'Haftalık bütçe toplantısı',
       text,
       rawText: text,
-      summary: '2027 bütçesi onaylandı; pazarlama bütçesi yüzde 10 azalacak. Ayşe raporu cuma günü teslim edecek.',
+      summary: en
+        ? 'The 2027 budget was approved; the marketing budget will be cut by 10%. Ayse will deliver the report on Friday.'
+        : '2027 bütçesi onaylandı; pazarlama bütçesi yüzde 10 azalacak. Ayşe raporu cuma günü teslim edecek.',
       analyzedAt: last + 8000,
       strokesUntil: last,
       uncertain: [],
@@ -118,26 +142,28 @@ export function buildSampleNote(now = new Date()): Note {
       ins({
         id: 'o1',
         kind: 'question',
-        text: 'KDV iadesi ne zaman yatar?',
+        text: en ? 'When is the VAT refund paid?' : 'KDV iadesi ne zaman yatar?',
         status: 'answered',
-        answer:
-          'Süre, iadenin türüne ve talebin nasıl belgelendiğine göre değişir: vergi dairesi talebi ve belgeleri inceledikten sonra iade yapılır. Teminatla ya da YMM raporuyla verilen talepler genellikle daha hızlı sonuçlanır. Güncel süreler için Gelir İdaresi Başkanlığı rehberine bakın.',
-        sources: [{ title: 'Gelir İdaresi Başkanlığı', url: 'https://www.gib.gov.tr' }],
-        answeredBy: 'Örnek cevap',
+        answer: en
+          ? 'It depends on the type of refund and how the claim is documented: the tax office pays after reviewing the claim and the documents. Claims backed by a guarantee or an auditor report are usually settled faster. Check your tax authority for current timelines.'
+          : 'Süre, iadenin türüne ve talebin nasıl belgelendiğine göre değişir: vergi dairesi talebi ve belgeleri inceledikten sonra iade yapılır. Teminatla ya da YMM raporuyla verilen talepler genellikle daha hızlı sonuçlanır. Güncel süreler için Gelir İdaresi Başkanlığı rehberine bakın.',
+        sources: [en ? { title: 'Revenue Administration (GIB)', url: 'https://www.gib.gov.tr' } : { title: 'Gelir İdaresi Başkanlığı', url: 'https://www.gib.gov.tr' }],
+        answeredBy: sampleAnswer,
       }),
       ins({
         id: 'o2',
         kind: 'research',
-        text: 'Rakip fiyatlarını araştır',
+        text: en ? 'Research competitor prices' : 'Rakip fiyatlarını araştır',
         status: 'answered',
-        answer:
-          'Bu örnek notta gerçek araştırma yapılmadı. Kendi notunuzda "araştır" ya da soru işaretiyle biten satırlar yapay zekaya gider; cevap kaynaklarıyla birlikte burada görünür.',
-        answeredBy: 'Örnek cevap',
+        answer: en
+          ? 'No real research was done for this sample note. In your own notes, lines ending with a question mark or saying "research" go to the AI; the answer appears here with its sources.'
+          : 'Bu örnek notta gerçek araştırma yapılmadı. Kendi notunuzda "araştır" ya da soru işaretiyle biten satırlar yapay zekaya gider; cevap kaynaklarıyla birlikte burada görünür.',
+        answeredBy: sampleAnswer,
       }),
-      ins({ id: 'o3', kind: 'task', text: 'Raporu bitir', assignee: 'Ayşe', due: at(now, fridayOffset(now), 18) }),
-      ins({ id: 'o4', kind: 'reminder', text: "Mehmet'i ara", due: at(now, 1, 15) }),
-      ins({ id: 'o5', kind: 'decision', text: '2027 bütçesi onaylandı' }),
-      ins({ id: 'o6', kind: 'decision', text: 'Pazarlama bütçesi yüzde 10 azalacak' }),
+      ins({ id: 'o3', kind: 'task', text: en ? 'Finish the report' : 'Raporu bitir', assignee: en ? 'Ayse' : 'Ayşe', due: at(now, fridayOffset(now), 18) }),
+      ins({ id: 'o4', kind: 'reminder', text: en ? 'Call Mehmet' : "Mehmet'i ara", due: at(now, 1, 15) }),
+      ins({ id: 'o5', kind: 'decision', text: en ? '2027 budget approved' : '2027 bütçesi onaylandı' }),
+      ins({ id: 'o6', kind: 'decision', text: en ? 'Marketing budget cut by 10%' : 'Pazarlama bütçesi yüzde 10 azalacak' }),
     ],
   };
 }

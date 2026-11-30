@@ -1,4 +1,5 @@
 /** Web onizlemesi: magaza odemesi yoktur. */
+import { tx } from '../i18n';
 export interface PlanOption {
   id: string;
   title: string;
@@ -14,7 +15,7 @@ export async function getPlanOptions(): Promise<PlanOption[]> {
   return [];
 }
 export async function buy(_o: PlanOption): Promise<boolean> {
-  throw new Error('Web sürümünde satın alma yok.');
+  throw new Error(tx('Web sürümünde satın alma yok.'));
 }
 export async function restore() {}
 export const manageSubscriptionsUrl = () => 'https://apps.apple.com/account/subscriptions';

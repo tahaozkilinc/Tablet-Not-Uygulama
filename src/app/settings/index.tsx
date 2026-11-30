@@ -8,6 +8,7 @@ import { Header } from '@/components/Header';
 import { ProfileTab, SystemTab } from '@/components/settings/tabs';
 import { useTheme } from '@/components/theme';
 import { Segmented } from '@/components/ui';
+import { tx } from '@/i18n';
 
 type Tab = 'profile' | 'system';
 
@@ -19,7 +20,7 @@ export default function SettingsScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: t.background }}>
-      <Header title="Ayarlar" onBack={() => router.back()} maxWidth={760} />
+      <Header title={tx('Ayarlar')} onBack={() => router.back()} maxWidth={760} />
       <ScrollView
         contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40, maxWidth: 760, width: '100%', alignSelf: 'center' }}
         keyboardShouldPersistTaps="handled">
@@ -27,8 +28,8 @@ export default function SettingsScreen() {
           value={tab}
           onChange={setTab}
           options={[
-            { value: 'profile', label: 'Profil' },
-            { value: 'system', label: 'Sistem ayarları' },
+            { value: 'profile', label: tx('Profil') },
+            { value: 'system', label: tx('Sistem ayarları') },
           ]}
           style={{ marginBottom: 20 }}
         />

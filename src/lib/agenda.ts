@@ -6,6 +6,7 @@
 import { dayKey, formatDayMonth, formatTime, parseIso } from './dates';
 import { isActionable } from './insights';
 import type { Insight, Note } from './types';
+import { tx } from '../i18n';
 
 export interface AgendaEntry {
   note: Note;
@@ -54,7 +55,7 @@ export function buildAgenda(notes: Note[], now = new Date()): Agenda {
 
 /** Kullanici basligi degistirmediyse not bir "toplanti notu" degil, sade nottur. */
 function isPlainNote(note: Note): boolean {
-  return !note.meeting && /^Not, /.test(note.title);
+  return !note.meeting && /^(Not|Note), /.test(note.title);
 }
 
 /** "Bütçe toplantısı, 29 Kasım" ya da "Not, 29 Kas 09:30" */
@@ -70,8 +71,8 @@ export function relatedLabel(note: Note): string {
  */
 export function reminderContent(note: Note, insight: Insight): { title: string; body: string } {
   const due = parseIso(insight.due);
-  const parts = [`${isPlainNote(note) ? 'Not' : 'Toplantı'}: ${relatedLabel(note)}`];
-  if (insight.assignee) parts.push(`Sorumlu: ${insight.assignee}`);
-  if (due) parts.push(`Son tarih ${formatTime(due)}`);
+  const parts = [`${isPlainNote(note) ? 'Not' : tx('Toplantı')}: ${relatedLabel(note)}`];
+  if (insight.assignee) parts.push(tx('Sorumlu: {0}', insight.assignee));
+  if (due) parts.push(tx('Son tarih {0}', formatTime(due)));
   return { title: insight.text, body: parts.join(' · ') };
 }
