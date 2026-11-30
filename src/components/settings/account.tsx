@@ -72,12 +72,6 @@ export function AccountPage() {
     }
   };
 
-  const signOutAndWipe = async () => {
-    if (await confirm(tx('Bu cihazdaki veriler silinsin mi?'), tx('Notlarınız, ayarlarınız ve hatırlatmalarınız bu cihazdan kalıcı olarak silinir.'), tx('Sil ve çık'))) {
-      await act('wipe', () => logout(true));
-    }
-  };
-
   return (
     <>
       <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
@@ -138,9 +132,6 @@ export function AccountPage() {
         {config.supportEmail ? <Row title={tx('Destek')} value={config.supportEmail} onPress={() => void Linking.openURL(`mailto:${config.supportEmail}`)} last /> : null}
       </Section>
 
-      <Section footer={tx('Ortak kullanılan bir cihazdaysanız: notlarınız, ayarlarınız ve hatırlatmalarınız bu cihazdan silinir, hesabınız kalır.')}>
-        <Row title={tx('Çıkış yap ve bu cihazdaki verileri sil')} icon="trash" iconColor={t.danger} destructive onPress={() => void signOutAndWipe()} last />
-      </Section>
     </>
   );
 }
