@@ -48,7 +48,9 @@ export function ProfilePage() {
             {name || tx('Adınızı yazın')}
           </Text>
           <Text variant="footnote" color={t.secondary} numberOfLines={2}>
-            {accountsEnabled && account
+            {accountsEnabled && account?.guest
+              ? `${tx('Misafir')} · ${tx('{0} soru hakkınız kaldı', account.guestLeft ?? 0)}`
+              : accountsEnabled && account
               ? `${account.email ?? ''}${account.email ? ' · ' : ''}${account.ent.plan === 'pro' ? tx('Hatt Pro') : tx('Ücretsiz plan')}`
               : [s.profile.role, tx('Bilgileriniz yalnızca bu cihazda saklanır')].filter(Boolean).join(' · ')}
           </Text>

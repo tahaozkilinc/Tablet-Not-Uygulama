@@ -13,6 +13,8 @@ import { createRemoteJWKSet, type JWTPayload, jwtVerify } from 'jose';
 export interface AuthUser {
   id: string;
   email: string | null;
+  /** Misafir (Supabase anonim girisi): yalnizca kisa deneme hakki vardir. */
+  guest?: boolean;
 }
 
 export type TokenVerifier = (token: string) => Promise<AuthUser>;
@@ -25,14 +27,16 @@ export function isUuid(v: unknown): v is string {
   return typeof v === 'string' && UUID_RE.test(v);
 }
 
-function toUser(payload: JWTPayload): AuthUser {
+function toUser(payload: JWTPayload, allowGuests: boolean): AuthUser {
   const role = (payload as { role?: unknown }).role;
   // Yalnizca giris yapmis kullanici belirtecleri; "anon" ve "service_role" kabul edilmez.
   if (role !== 'authenticated') throw new AuthError('role');
   if (!isUuid(payload.sub)) throw new AuthError('sub');
-  if ((payload as { is_anonymous?: unknown }).is_anonymous === true) throw new AuthError('anonymous');
+  const guest = (payload as { is_anonymous?: unknown }).is_anonymous === true;
+  // Misafir oturumu yalnizca sunucu misafir denemesine izin veriyorsa kabul edilir.
+  if (guest && !allowGuests) throw new AuthError('anonymous');
   const email = (payload as { email?: unknown }).email;
-  return { id: payload.sub, email: typeof email === 'string' ? email : null };
+  return { id: payload.sub, email: typeof email === 'string' ? email : null, ...(guest ? { guest: true } : {}) };
 }
 
 export interface VerifierOptions {
@@ -41,6 +45,8 @@ export interface VerifierOptions {
   jwtSecret?: string;
   /** Testler icin: JWKS yerine dogrudan anahtar. */
   jwks?: Parameters<typeof jwtVerify>[1];
+  /** Misafir (anonim) oturumlari kabul et. */
+  allowGuests?: boolean;
 }
 
 export function createSupabaseVerifier(opts: VerifierOptions): TokenVerifier {
@@ -59,7 +65,7 @@ export function createSupabaseVerifier(opts: VerifierOptions): TokenVerifier {
         clockTolerance: 30,
         requiredClaims: ['exp', 'sub'],
       });
-      return toUser(payload);
+      return toUser(payload, !!opts.allowGuests);
     } catch (e) {
       if (e instanceof AuthError) throw e;
       throw new AuthError('invalid');

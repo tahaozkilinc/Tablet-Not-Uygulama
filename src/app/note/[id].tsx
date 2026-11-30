@@ -16,6 +16,7 @@ import { Tip } from '@/components/Tip';
 import { Button, IconButton, Text } from '@/components/ui';
 import { Icon } from '@/components/Icon';
 import { featuresActive } from '@/lib/account';
+import { setVisibleNote } from '@/lib/answerNotify';
 import { isAnswerable } from '@/lib/insights';
 import { confirm, notify } from '@/lib/confirm';
 import { copyNote, emailNote, sharePdf } from '@/lib/export';
@@ -66,6 +67,12 @@ export default function NoteScreen() {
   useEffect(() => {
     void isConfigured().then(setAiReady);
   }, [settings]);
+
+  // Bu not ekrandayken cevap bildirimi gonderilmez (kirmizi rozet yeterli).
+  useEffect(() => {
+    setVisibleNote(id);
+    return () => setVisibleNote(null);
+  }, [id]);
 
   // Cevaplar: panel kapaliyken gelen cevap ekranda belli edilir (telefonda panel kapalidir).
   // Not acildiginda var olan cevaplar "gorulmus" sayilir; panel kapaninca yeniler de gorulmus olur.

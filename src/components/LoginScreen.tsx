@@ -16,11 +16,14 @@ import {
   enabledProviders,
   type OAuthProvider,
   sendPasswordReset,
+  signInAsGuest,
   signInWithAppleNative,
   signInWithEmail,
   signInWithProvider,
   signUpWithEmail,
+  takeLoginIntent,
 } from '@/lib/auth';
+import { GUEST_QUESTIONS } from '@/lib/config';
 import { openLegal } from '@/lib/legal';
 import { isValidEmail, passwordProblem } from '@/lib/password';
 
@@ -31,7 +34,7 @@ import { Button, IconButton, Input, Notice, Text } from './ui';
 import { friendlyMessage } from '@/lib/errors';
 import { tx } from '@/i18n';
 
-type Busy = OAuthProvider | 'apple-native' | 'email' | null;
+type Busy = OAuthProvider | 'apple-native' | 'email' | 'guest' | null;
 type Mode = 'start' | 'login' | 'signup' | 'reset';
 
 function ProviderButton({ id, label, icon, busy, onPress }: { id: OAuthProvider; label: string; icon: ReactNode; busy: Busy; onPress: () => void }) {
@@ -74,7 +77,8 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
   const [info, setInfo] = useState<string | null>(null);
   const [nativeApple, setNativeApple] = useState(false);
   const [providers, setProviders] = useState<EnabledProviders | null>(null);
-  const [mode, setMode] = useState<Mode>('start');
+  // Misafir "Ucretsiz uye ol" dediyse giris ekrani dogrudan uyelik adimiyla acilir.
+  const [mode, setMode] = useState<Mode>(() => takeLoginIntent() ?? 'start');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -212,6 +216,13 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
                   {tx('Hesabınız yok mu?')} <Text variant="subhead" color={t.accent} style={{ fontWeight: '600' }}>{tx('Üye olun')}</Text>
                 </Text>
               </Pressable>
+              {/* Uye olmadan kisa deneme: birkac soru sorup sistemi gorme. */}
+              <View style={[styles.guest, { borderColor: t.border }]}>
+                <Button title={tx('Misafir olarak dene')} kind="plain" icon="person" onPress={() => run('guest', signInAsGuest)} loading={busy === 'guest'} disabled={!!busy} />
+                <Text variant="caption" color={t.tertiary} style={{ textAlign: 'center' }}>
+                  {tx('Üye olmadan {0} soru sorup Hatt\'ı deneyin.', GUEST_QUESTIONS)}
+                </Text>
+              </View>
             </>
           ) : (
             <View>
@@ -316,9 +327,6 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
           {mode === 'start' && formError ? <View style={{ marginTop: 14 }}>{formError}</View> : null}
           {(info ?? notice) && <Notice tone="success" message={(info ?? notice)!} style={{ marginTop: 16 }} />}
 
-          <Text variant="footnote" color={t.secondary} style={{ marginTop: 28 }}>
-            {tx('Ücretsiz kullanın. Daha iyi okuma ve reklamsız kullanım için Hatt Pro.')}
-          </Text>
         </View>
 
         <Text variant="caption" color={t.tertiary} style={styles.legal}>
@@ -346,6 +354,7 @@ const styles = StyleSheet.create({
   divider: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 16 },
   line: { flex: 1, height: StyleSheet.hairlineWidth },
   nameRow: { flexDirection: 'row', gap: 12 },
+  guest: { marginTop: 20, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, alignItems: 'center', gap: 2 },
   links: { flexDirection: 'row', flexWrap: 'wrap', gap: 18, marginTop: 16 },
   legal: { textAlign: 'center', maxWidth: 440, marginTop: 32 },
 });

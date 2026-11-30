@@ -99,12 +99,16 @@ function baseConfig(): ServerConfig {
   };
 }
 
-async function start(overrides: Partial<ServerConfig> = {}, extra: Partial<Deps> = {}) {
+async function start(overrides: Partial<ServerConfig> = {}, extra: Partial<Deps> = {}, opts: { allowGuests?: boolean } = {}) {
   cfg = { ...baseConfig(), ...overrides };
   const jwk = await exportJWK(keys.publicKey);
   const deps: Deps = {
     config: cfg,
-    verify: createSupabaseVerifier({ supabaseUrl: SUPA, jwks: await import('jose').then((j) => j.importJWK({ ...jwk, alg: 'ES256' }, 'ES256')) }),
+    verify: createSupabaseVerifier({
+      supabaseUrl: SUPA,
+      jwks: await import('jose').then((j) => j.importJWK({ ...jwk, alg: 'ES256' }, 'ES256')),
+      allowGuests: opts.allowGuests,
+    }),
     ai: {
       analyze: async (input) => {
         if (aiFails) throw aiFails;
@@ -366,6 +370,78 @@ describe('Edge Function surumu', () => {
     expect(stripPrefix('/functions/v1/hatt-api/health')).toBe('/health');
     expect(stripPrefix('/hatt-api')).toBe('/');
     expect(stripPrefix('/hatt-apix/v1/me')).toBe('/hatt-apix/v1/me');
+  });
+});
+
+describe('misafir denemesi', () => {
+  const G = '33333333-3333-4333-8333-333333333333';
+  const guestToken = () => token({ sub: G, is_anonymous: true, email: undefined });
+
+  it('misafir oturumu varsayilan olarak reddedilir', async () => {
+    expect((await req('/v1/answer', { token: await guestToken(), body: answerBody() })).status).toBe(401);
+  });
+
+  it('misafir 3 soru sorabilir; sonra uye olmasi istenir, Claude hic cagrilmaz', async () => {
+    await stop();
+    await start({ guestAnswers: 3 }, {}, { allowGuests: true });
+    const t = await guestToken();
+    for (let i = 0; i < 3; i++) expect((await req('/v1/answer', { token: t, body: answerBody() })).status).toBe(200);
+    const r = await req('/v1/answer', { token: t, body: answerBody() });
+    expect(r.status).toBe(402);
+    expect(((await r.json()) as { code: string }).code).toBe('guest_limit');
+    expect(calls.freeAnswer).toHaveLength(3);
+    expect(calls.answer).toHaveLength(0);
+  });
+
+  it('basarisiz istek misafirin hakkini harcamaz', async () => {
+    const seen: [string, number][] = [];
+    await stop();
+    await start({}, { guestUsage: async (_u, kind, _l, _g, delta = 1) => (seen.push([kind, delta]), 'ok'), freeAi: undefined }, { allowGuests: true });
+    const r = await req('/v1/answer', { token: await guestToken(), body: answerBody() });
+    expect(r.status).toBe(503);
+    expect(seen).toEqual([]);
+  });
+
+  it('yapay zeka hatasinda hak geri verilir', async () => {
+    const seen: [string, number][] = [];
+    // Ucretsiz model hata verirse:
+    await stop();
+    await start(
+      {},
+      {
+        guestUsage: async (_u, kind, _l, _g, delta = 1) => (seen.push([kind, delta]), 'ok'),
+        freeAi: {
+          ...geminiFreeAi({ apiKey: 'AIza-test', models: ['gemini-3.8-flash'], freeTier: true }),
+          answer: async () => {
+            throw new AiError('yogun', 'rate');
+          },
+        },
+      },
+      { allowGuests: true },
+    );
+    const r = await req('/v1/answer', { token: await guestToken(), body: answerBody() });
+    expect(r.status).toBe(503);
+    expect(seen).toEqual([
+      ['answer', 1],
+      ['answer', -1],
+    ]);
+  });
+
+  it('gunluk misafir tavani doldugunda anlasilir hata', async () => {
+    await stop();
+    await start({}, { guestUsage: async () => 'global_limit' }, { allowGuests: true });
+    const r = await req('/v1/answer', { token: await guestToken(), body: answerBody() });
+    expect(r.status).toBe(429);
+    expect(((await r.json()) as { code: string }).code).toBe('guest_busy');
+  });
+
+  it('misafir hesap ve abonelik islemleri yapamaz', async () => {
+    await stop();
+    await start({}, {}, { allowGuests: true });
+    const t = await guestToken();
+    expect((await req('/v1/subscription/refresh', { token: t, body: {} })).status).toBe(403);
+    expect((await req('/v1/account', { method: 'DELETE', token: t })).status).toBe(403);
+    expect(calls.deleted).toEqual([]);
   });
 });
 

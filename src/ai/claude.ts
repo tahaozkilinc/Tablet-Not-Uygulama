@@ -24,7 +24,7 @@ export class AiError extends Error {
   readonly userFacing = true;
   constructor(
     message: string,
-    public readonly code: 'auth' | 'rate' | 'refusal' | 'network' | 'bad_output' | 'payment' | 'quota' | 'other',
+    public readonly code: 'auth' | 'rate' | 'refusal' | 'network' | 'bad_output' | 'payment' | 'quota' | 'guest' | 'other',
   ) {
     super(message);
   }

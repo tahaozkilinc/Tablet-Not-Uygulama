@@ -147,7 +147,7 @@ export function AccountAiSection() {
               })}
             </View>
           )}
-          <Row title={tx('Hatt Pro\'ya geç')} icon="sparkle" chevron onPress={() => router.push('/paywall')} last />
+          {profile?.guest ? null : <Row title={tx('Hatt Pro\'ya geç')} icon="sparkle" chevron onPress={() => router.push('/paywall')} last />}
         </Section>
       )}
     </>

@@ -11,7 +11,7 @@ import { font, fonts, useTheme } from '@/components/theme';
 import { AdSlot } from '@/components/AdSlot';
 import { Tip } from '@/components/Tip';
 import { Button, EmptyState, IconButton, Pill, Text } from '@/components/ui';
-import { useProfile } from '@/lib/account';
+import { becomeMember, useProfile } from '@/lib/account';
 import { calibrationProgress, useCalibration } from '@/lib/calibration';
 import { accountsEnabled } from '@/lib/config';
 import { confirm, notify } from '@/lib/confirm';
@@ -135,8 +135,27 @@ export default function NotesScreen() {
         />
       </View>
 
-      {(progress < 1 || !aiReady || planNotice) && (
+      {(progress < 1 || !aiReady || planNotice || profile?.guest) && (
         <View style={styles.banners}>
+          {/* Misafir: kalan soru hakki ve ucretsiz uyelik */}
+          {profile?.guest && (
+            <View style={[styles.banner, { backgroundColor: t.surface, borderColor: profile.guestLeft ? t.border : t.danger }]}>
+              <View style={[styles.bannerIcon, { backgroundColor: profile.guestLeft ? t.accentSoft : t.dangerSoft }]}>
+                <Icon name="person" color={profile.guestLeft ? t.accent : t.danger} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text variant="headline">
+                  {profile.guestLeft ? tx('Misafir olarak deniyorsunuz') : tx('Misafir deneme hakkınız doldu')}
+                </Text>
+                <Text variant="footnote" color={t.secondary}>
+                  {profile.guestLeft
+                    ? tx('{0} soru hakkınız kaldı. Ücretsiz üye olunca sınırsız devam edersiniz; notlarınız cihazda kalır.', profile.guestLeft)
+                    : tx('Notlarınız bu cihazda kalır. Ücretsiz üye olarak sorularınızı sormaya devam edin.')}
+                </Text>
+              </View>
+              <Button title={tx('Ücretsiz üye ol')} small onPress={() => void becomeMember()} />
+            </View>
+          )}
           {planNotice && (
             <Pressable onPress={() => router.push('/paywall')} style={[styles.banner, { backgroundColor: t.surface, borderColor: t.border }]}>
               <View style={[styles.bannerIcon, { backgroundColor: t.accentSoft }]}>

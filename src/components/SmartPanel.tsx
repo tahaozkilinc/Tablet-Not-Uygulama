@@ -24,6 +24,7 @@ import { Icon } from './Icon';
 import { font, useTheme } from './theme';
 import { Button, IconButton, Segmented, Text } from './ui';
 import { friendlyMessage } from '@/lib/errors';
+import { becomeMember, useProfile } from '@/lib/account';
 import { tx } from '@/i18n';
 
 /** Panel sekmeleri yan yana: her biri tek bir konuyu gosterir, uzun bir liste olmaz. */
@@ -198,6 +199,15 @@ function StatusLine({ readState, note, hasNewInk, aiReady }: { readState: ReadSt
     );
   }
   if (readState.state === 'error') {
+    if (readState.code === 'guest') {
+      return (
+        <Pressable onPress={() => void becomeMember()} accessibilityRole="button">
+          <Text variant="footnote" color={t.danger} numberOfLines={4}>
+            {readState.message} <Text variant="footnote" color={t.accent} style={{ fontWeight: '600' }}>{tx('Ücretsiz üye ol')}</Text>
+          </Text>
+        </Pressable>
+      );
+    }
     if (readState.code === 'payment') {
       return (
         <Pressable onPress={() => router.push('/paywall')}>
@@ -281,6 +291,7 @@ function QuestionCard({ noteId, insight, fresh }: { noteId: string; insight: Ins
     }
   };
   const researchReady = useResearchReady();
+  const guest = useProfile()?.guest === true;
   const answering = insight.status === 'answering';
   return (
     <View style={[styles.card, { backgroundColor: t.surface, borderColor: fresh ? t.success : t.border }, fresh && { borderWidth: 1.5 }]}>
@@ -329,9 +340,12 @@ function QuestionCard({ noteId, insight, fresh }: { noteId: string; insight: Ins
               )}
             </>
           ) : insight.status === 'error' ? (
-            <Text variant="footnote" color={t.danger}>
-              {insight.answer || tx('Cevaplanamadı.')}
-            </Text>
+            <>
+              <Text variant="footnote" color={t.danger}>
+                {insight.answer || tx('Cevaplanamadı.')}
+              </Text>
+              {guest ? <Button title={tx('Ücretsiz üye ol')} small onPress={() => void becomeMember()} style={{ alignSelf: 'flex-start', marginTop: 8 }} /> : null}
+            </>
           ) : researchReady ? (
             <Text variant="footnote" color={t.secondary}>
               {tx('Henüz cevaplanmadı.')}

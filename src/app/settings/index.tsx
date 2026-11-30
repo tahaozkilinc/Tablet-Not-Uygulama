@@ -35,7 +35,11 @@ export default function SettingsScreen() {
   const pages = settingsPages();
   const profile = useProfile();
   // Hesap satirinin altinda kim olarak giris yapildigi gorunur.
-  const accountLine = profile ? [profile.fullName, profile.email].filter(Boolean).join(' · ') : undefined;
+  const accountLine = profile?.guest
+    ? `${tx('Misafir')} · ${tx('{0} soru hakkınız kaldı', profile.guestLeft ?? 0)}`
+    : profile
+      ? [profile.fullName, profile.email].filter(Boolean).join(' · ')
+      : undefined;
 
   useEffect(() => {
     void isConfigured().then(setAiReady);

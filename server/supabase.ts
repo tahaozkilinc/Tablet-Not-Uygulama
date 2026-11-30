@@ -68,3 +68,19 @@ export function usageCounter(url: string, serviceKey: string, fetchImpl: Fetch =
     return (await r.json()) === true;
   };
 }
+
+/** Misafir sayaci: bump_guest_usage() ile omur boyu hak ve gunluk toplam tavan. */
+export function guestCounter(url: string, serviceKey: string, fetchImpl: Fetch = fetch) {
+  const base = url.replace(/\/$/, '');
+  return async (uid: string, kind: 'analyze' | 'answer', limit: number, globalLimit: number, delta: 1 | -1 = 1): Promise<'ok' | 'user_limit' | 'global_limit'> => {
+    assertUuid(uid);
+    const r = await fetchImpl(`${base}/rest/v1/rpc/bump_guest_usage`, {
+      method: 'POST',
+      headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_user: uid, p_kind: kind, p_limit: limit, p_global: globalLimit, p_delta: delta }),
+    });
+    if (!r.ok) throw new Error(`guest usage ${r.status}`);
+    const v = (await r.json()) as string;
+    return v === 'user_limit' || v === 'global_limit' ? v : 'ok';
+  };
+}

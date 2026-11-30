@@ -45,6 +45,10 @@ export interface ServerConfig {
   requireEntitlement: boolean;
   /** false: kullanici hesabini API ile kendisi silemez (silme talep formuyla istenir). */
   allowSelfDelete?: boolean;
+  /** Misafir denemesi: misafir basina toplam soru ve okuma hakki, butun misafirler icin gunluk tavan. */
+  guestAnswers?: number;
+  guestReads?: number;
+  guestDailyTotal?: number;
   trustProxy: boolean;
 }
 
@@ -68,6 +72,8 @@ export interface Deps {
    * omurlu (edge) calisiyorsa bellek ici sayac yetmez. limit asildiysa false.
    */
   usage?: (uid: string, kind: 'analyze' | 'answer', limit: number) => Promise<boolean>;
+  /** Misafir sayaci (omur boyu). delta -1: basarisiz istegin hakki geri verilir. */
+  guestUsage?: (uid: string, kind: 'analyze' | 'answer', limit: number, globalLimit: number, delta?: 1 | -1) => Promise<'ok' | 'user_limit' | 'global_limit'>;
   admin?: { deleteUser(uid: string): Promise<void> };
   now?: () => number;
   log?: (line: Record<string, unknown>) => void;
@@ -225,6 +231,46 @@ export function createHandler(deps: Deps) {
     return deps.freeAi;
   }
 
+  // Bellek ici misafir sayaci (veritabani sayaci verilmediginde; testler ve kisisel sunucu).
+  const guestCounts = new Map<string, number>();
+
+  /** Misafirin hakkini kullanir; bittiyse anlasilir bir hatayla durdurur. */
+  async function takeGuestTurn(user: AuthUser, kind: 'analyze' | 'answer') {
+    const limit = kind === 'answer' ? (cfg.guestAnswers ?? 3) : (cfg.guestReads ?? 25);
+    const global = cfg.guestDailyTotal ?? 2000;
+    let r: 'ok' | 'user_limit' | 'global_limit';
+    if (deps.guestUsage) {
+      r = await deps.guestUsage(user.id, kind, limit, global);
+    } else {
+      const key = `${kind}:${user.id}`;
+      const n = guestCounts.get(key) ?? 0;
+      r = n >= limit ? 'user_limit' : 'ok';
+      if (r === 'ok') guestCounts.set(key, n + 1);
+    }
+    if (r === 'user_limit') {
+      throw new HttpError(
+        402,
+        kind === 'answer'
+          ? 'Misafir deneme hakkınız doldu. Sorularınıza devam etmek için ücretsiz üye olun.'
+          : 'Misafir denemesinde okuma hakkınız doldu. Devam etmek için ücretsiz üye olun.',
+        'guest_limit',
+      );
+    }
+    if (r === 'global_limit') {
+      throw new HttpError(429, 'Misafir denemesi şu an çok yoğun. Ücretsiz üye olarak hemen devam edebilirsiniz.', 'guest_busy');
+    }
+  }
+
+  /** Istek basarisiz olduysa misafirin hakki geri verilir. */
+  async function refundGuestTurn(user: AuthUser, kind: 'analyze' | 'answer') {
+    if (deps.guestUsage) {
+      await deps.guestUsage(user.id, kind, 0, 0, -1).catch(() => {});
+      return;
+    }
+    const key = `${kind}:${user.id}`;
+    guestCounts.set(key, Math.max(0, (guestCounts.get(key) ?? 0) - 1));
+  }
+
   function mapAiError(e: AiError): HttpError {
     switch (e.code) {
       case 'refusal':
@@ -281,6 +327,40 @@ export function createHandler(deps: Deps) {
     }
 
     const user = await authenticate(req);
+
+    // Misafir: yalnizca okuma, soru ve model listesi; hepsi ucretsiz modelle ve sinirli.
+    if (user.guest) {
+      if (path === '/v1/models') {
+        await rate(user, 'other');
+        const free = requireFreeAi();
+        const list = await free.models();
+        send(res, 200, { plan: 'free', guest: true, freeTier: free.freeTier, models: list.map((m) => ({ id: m.id, label: free.label(m.id), free: true })) }, cors);
+        return { status: 200, uid: user.id };
+      }
+      if (path !== '/v1/analyze' && path !== '/v1/answer') throw new HttpError(403, 'Bu işlem için ücretsiz üye olun.', 'guest');
+      const kind = path === '/v1/analyze' ? 'analyze' : 'answer';
+      await rate(user, 'other');
+      checkFreeRegion(req);
+      const parsed = (kind === 'analyze' ? AnalyzeSchema : AnswerSchema).safeParse(await readJson(req, kind === 'analyze' ? cfg.maxBodyBytes : 256 * 1024));
+      if (!parsed.success) throw new HttpError(400, 'Eksik ya da geçersiz alanlar.', 'bad_request');
+      const free = requireFreeAi();
+      await takeGuestTurn(user, kind);
+      try {
+        const { model: wanted, ...input } = parsed.data;
+        const model = await free.resolveModel(wanted);
+        if (kind === 'analyze') {
+          const { model: used, ...out } = await free.analyze({ ...(input as Omit<AnalyzeInput, 'model'>), model });
+          send(res, 200, { ...out, readBy: free.label(used ?? model) }, cors);
+        } else {
+          const { model: used, ...out } = await free.answer({ ...(input as Omit<AnswerInput, 'model'>), model });
+          send(res, 200, { ...out, answeredBy: free.label(used ?? model) }, cors);
+        }
+      } catch (e) {
+        await refundGuestTurn(user, kind);
+        throw e;
+      }
+      return { status: 200, uid: user.id };
+    }
 
     if (path === '/v1/me') {
       await rate(user, 'other');

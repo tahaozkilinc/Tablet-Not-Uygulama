@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
 
 import { tx } from '@/i18n';
-import { loadProfile, logout, refreshSubscription, updateName, useProfile } from '@/lib/account';
+import { becomeMember, loadProfile, logout, refreshSubscription, updateName, useProfile } from '@/lib/account';
 import { config } from '@/lib/config';
 import { confirm, notify } from '@/lib/confirm';
 import { formatDate } from '@/lib/dates';
@@ -20,6 +20,7 @@ import { openLegal } from '@/lib/legal';
 import { manageSubscriptionsUrl, purchasesAvailable, restore } from '@/lib/purchases';
 
 import { font, radius, useTheme } from '../theme';
+import { Icon } from '../Icon';
 import { Button, Row, Section, Text } from '../ui';
 
 const PROVIDER: Record<string, string> = { google: 'Google', azure: 'Microsoft', apple: 'Apple' };
@@ -45,6 +46,35 @@ export function AccountPage() {
   }, []);
 
   if (!profile) return <ActivityIndicator style={{ marginTop: 40 }} />;
+
+  // Misafir: ad, e-posta ve abonelik yok; kalan soru hakki ve ucretsiz uyelik.
+  if (profile.guest) {
+    return (
+      <>
+        <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
+          <View style={[styles.avatar, { backgroundColor: t.accentSoft }]}>
+            <Icon name="person" size={28} color={t.accent} />
+          </View>
+          <View style={{ flex: 1, minWidth: 190 }}>
+            <Text variant="headline" style={{ fontSize: 20 }}>
+              {tx('Misafir')}
+            </Text>
+            <Text variant="subhead" color={t.secondary}>
+              {profile.guestLeft ? tx('{0} soru hakkınız kaldı', profile.guestLeft) : tx('Misafir deneme hakkınız doldu')}
+            </Text>
+          </View>
+        </View>
+        <Section footer={tx('Ücretsiz üye olunca sorularınızı sınırsız sorarsınız. Bu cihazdaki notlarınız olduğu gibi kalır.')}>
+          <Row title={tx('Ücretsiz üye ol')} icon="person" iconColor={t.accent} onPress={() => void becomeMember()} chevron />
+          <Row title={tx('Çıkış yap')} icon="logout" iconColor={t.danger} destructive onPress={() => void askSignOut()} last />
+        </Section>
+        <Section>
+          <Row title={tx('Gizlilik politikası')} onPress={() => openLegal('privacy')} chevron />
+          <Row title={tx('Kullanım koşulları')} onPress={() => openLegal('terms')} chevron last />
+        </Section>
+      </>
+    );
+  }
 
   const ent = profile.ent;
   const initials = (profile.fullName || profile.email || '?')

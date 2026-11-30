@@ -6,8 +6,9 @@ import * as Notifications from 'expo-notifications';
 import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
 
-import { accessToken, getSession, signOut, supabase } from './auth';
-import { accountsEnabled, config, serverEnabled } from './config';
+import { accessToken, getSession, setLoginIntent, signOut, supabase } from './auth';
+import { confirm } from './confirm';
+import { accountsEnabled, config, GUEST_QUESTIONS, serverEnabled } from './config';
 import { computeEntitlement, type Entitlement } from './entitlement';
 import { clearKv } from './kv';
 import { deleteNote, listNotes } from './notes';
@@ -22,6 +23,10 @@ export interface Profile {
   fullName: string;
   provider: string;
   ent: Entitlement;
+  /** Misafir (uye olmadan deneme). */
+  guest: boolean;
+  /** Misafirin kalan soru hakki (misafir degilse null). */
+  guestLeft: number | null;
 }
 
 let profile: Profile | null = null;
@@ -79,7 +84,10 @@ export async function loadProfile(): Promise<Profile | null> {
     });
   }
   const meta = session.user.user_metadata ?? {};
+  const guest = session.user.is_anonymous === true;
   profile = {
+    guest,
+    guestLeft: guest ? await guestQuestionsLeft() : null,
     id: session.user.id,
     email: session.user.email ?? null,
     fullName: (data?.full_name as string | null) ?? (meta.full_name as string | undefined) ?? (meta.name as string | undefined) ?? '',
@@ -88,6 +96,43 @@ export async function loadProfile(): Promise<Profile | null> {
   };
   emit();
   return profile;
+}
+
+// ---------------------------------------------------------------- misafir
+
+/** Misafirin kalan soru hakki (sunucunun tuttugu sayactan). */
+async function guestQuestionsLeft(): Promise<number> {
+  if (!supabase) return GUEST_QUESTIONS;
+  const { data } = await supabase.from('guest_usage').select('count').eq('kind', 'answer').maybeSingle();
+  return Math.max(0, GUEST_QUESTIONS - ((data?.count as number | undefined) ?? 0));
+}
+
+/** Bir soru cevaplaninca ya da hak bitince misafirin kalan hakkini yeniler. */
+export async function refreshGuestUsage(): Promise<void> {
+  if (!profile?.guest) return;
+  profile = { ...profile, guestLeft: await guestQuestionsLeft() };
+  emit();
+}
+
+/** Misafir "uye ol" dediginde: misafir oturumu kapanir, giris ekrani uyelik adimiyla acilir. Notlar cihazda kalir. */
+export async function becomeMember(): Promise<void> {
+  setLoginIntent('signup');
+  await logout(false);
+}
+
+let guestPromptShown = false;
+/** Misafirin hakki bitince bir kez sorar: ucretsiz uye olmak ister mi? */
+export async function promptGuestSignup(): Promise<void> {
+  if (guestPromptShown || !profile?.guest) return;
+  guestPromptShown = true;
+  const ok = await confirm(
+    tx('Misafir deneme hakkınız doldu'),
+    tx('Notlarınız bu cihazda kalır. Ücretsiz üye olarak sorularınızı sormaya devam edebilirsiniz.'),
+    tx('Ücretsiz üye ol'),
+    false,
+  );
+  if (ok) await becomeMember();
+  else guestPromptShown = false;
 }
 
 export async function updateName(name: string): Promise<void> {

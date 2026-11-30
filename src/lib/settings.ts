@@ -61,6 +61,8 @@ export interface Settings {
   webSearch: boolean;
   /** Gorevleri cihazin Hatirlaticilar / Takvim uygulamasina da eklesin mi (Hatt'ın kendi takvimine her zaman eklenir). */
   systemReminders: boolean;
+  /** Telefonda: soru cevaplaninca bildirim gonder (not ekranda acik degilse). */
+  answerNotifications: boolean;
   /** Yeni not acarken takvimdeki guncel toplantiyi baslik olarak kullansin mi. */
   meetingAutofill: boolean;
   /** Hatirlaticinin teslim zamanindan kac dakika once calacagi. */
@@ -100,6 +102,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoAnswer: true,
   webSearch: true,
   systemReminders: false,
+  answerNotifications: true,
   meetingAutofill: true,
   reminderLeadMinutes: 0,
   profile: { name: '', role: '', about: '' },

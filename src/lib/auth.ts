@@ -267,6 +267,30 @@ function authFailure(err: { code?: string; status?: number; name?: string; messa
   }
 }
 
+/**
+ * Misafir olarak dene: e-posta istemeden kisa bir oturum acilir (Supabase anonim
+ * giris). Misafir Hatt'in ucretsiz yapay zekasiyla birkac soru sorabilir.
+ */
+export async function signInAsGuest(): Promise<void> {
+  if (!supabase) throw new Error(tx('Hesap sistemi yapılandırılmamış.'));
+  const { error } = await supabase.auth.signInAnonymously();
+  if (!error) return;
+  if (error.code === 'anonymous_provider_disabled') throw new AuthFailure(tx('Misafir girişi şu an kapalı. E-posta ile ücretsiz üye olabilirsiniz.'), 'other');
+  if (error.code === 'over_request_rate_limit') throw new AuthFailure(tx('Bu ağdan çok fazla misafir girişi yapıldı. Biraz sonra tekrar deneyin ya da ücretsiz üye olun.'), 'rate');
+  throw authFailure(error);
+}
+
+/** Giris ekrani bir sonraki acilista hangi adimla baslasin (ornegin misafir "Uye ol" dediyse). */
+let loginIntent: 'signup' | null = null;
+export function setLoginIntent(mode: 'signup' | null): void {
+  loginIntent = mode;
+}
+export function takeLoginIntent(): 'signup' | null {
+  const m = loginIntent;
+  loginIntent = null;
+  return m;
+}
+
 export async function signInWithEmail(email: string, password: string): Promise<void> {
   if (!supabase) throw new Error(tx('Hesap sistemi yapılandırılmamış.'));
   const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });

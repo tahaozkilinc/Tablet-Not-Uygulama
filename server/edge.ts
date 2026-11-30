@@ -27,7 +27,7 @@ import { createHandler } from './app';
 import { createSupabaseVerifier } from './auth';
 import { stripPrefix } from './edgePath';
 import { geminiFreeAi } from './freeAi';
-import { revenueCat, supabaseAdmin, usageCounter } from './supabase';
+import { guestCounter, revenueCat, supabaseAdmin, usageCounter } from './supabase';
 
 // Deno'da Buffer genel degisken degildir; app.ts govdeyi Buffer ile okur.
 (globalThis as { Buffer?: typeof Buffer }).Buffer ??= Buffer;
@@ -67,9 +67,13 @@ const handler = createHandler({
     requireEntitlement: true,
     // Hesap uygulamadan ya da API'den silinmez; silme talep formuyla istenir.
     allowSelfDelete: false,
+    // Misafir denemesi: 3 soru, 25 okuma; butun misafirler icin gunde en fazla 2000 istek.
+    guestAnswers: Number(env('GUEST_ANSWERS') || 3),
+    guestReads: Number(env('GUEST_READS') || 25),
+    guestDailyTotal: Number(env('GUEST_DAILY_TOTAL') || 2000),
     trustProxy: true,
   },
-  verify: createSupabaseVerifier({ supabaseUrl }),
+  verify: createSupabaseVerifier({ supabaseUrl, allowGuests: true }),
   ai: claude
     ? {
         analyze: (input) => analyzeWithClaude(claude, input),
@@ -80,6 +84,7 @@ const handler = createHandler({
   profiles: admin,
   admin,
   usage: usageCounter(supabaseUrl, serviceKey),
+  guestUsage: guestCounter(supabaseUrl, serviceKey),
   revenuecat: env('REVENUECAT_SECRET_KEY') ? revenueCat(env('REVENUECAT_SECRET_KEY')!) : undefined,
   log: (line) => console.log(JSON.stringify(line)),
 });

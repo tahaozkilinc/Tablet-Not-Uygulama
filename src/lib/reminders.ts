@@ -13,6 +13,7 @@ import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 
 import { reminderContent } from './agenda';
+import { offerNotifications } from './answerNotify';
 import { parseIso } from './dates';
 import type { Insight, Note } from './types';
 import { tx } from '../i18n';
@@ -41,13 +42,10 @@ async function ensureChannel() {
   channelReady = true;
 }
 
+/** Hatirlatici kurulurken: izin yoksa once ne ise yaradigi anlatilarak bir kez sorulur. */
 export async function ensureNotificationPermission(): Promise<boolean> {
   if (Platform.OS === 'web') return false;
-  const cur = await Notifications.getPermissionsAsync();
-  if (cur.granted) return true;
-  if (!cur.canAskAgain) return false;
-  const req = await Notifications.requestPermissionsAsync();
-  return req.granted;
+  return offerNotifications();
 }
 
 export function reminderTime(insight: Insight, leadMinutes: number): Date | null {

@@ -87,15 +87,23 @@ export default function RootLayout() {
     void initAds();
   }, [showApp]);
 
-  // Hatirlatici bildirimine dokunulunca ilgili notu ac.
+  // Hatirlatici ya da cevap bildirimine dokunulunca ilgili notu ac. Uygulama
+  // kapaliyken bildirimle acildiysa da (son bildirim yaniti) ayni not acilir.
   useEffect(() => {
-    if (Platform.OS === 'web') return;
-    const sub = Notifications.addNotificationResponseReceivedListener((resp) => {
+    if (Platform.OS === 'web' || !showApp) return;
+    let lastHandled = '';
+    const open = (resp: Notifications.NotificationResponse | null) => {
+      if (!resp || resp.notification.request.identifier === lastHandled) return;
+      lastHandled = resp.notification.request.identifier;
       const noteId = resp.notification.request.content.data?.noteId;
       if (typeof noteId === 'string') router.push({ pathname: '/note/[id]', params: { id: noteId } });
-    });
+    };
+    void Notifications.getLastNotificationResponseAsync()
+      .then(open)
+      .catch(() => {});
+    const sub = Notifications.addNotificationResponseReceivedListener(open);
     return () => sub.remove();
-  }, []);
+  }, [showApp]);
 
   if (!showApp) return null;
 

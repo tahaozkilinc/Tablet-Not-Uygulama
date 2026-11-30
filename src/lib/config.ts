@@ -29,6 +29,9 @@ export const config = {
   adsPreview: process.env.EXPO_PUBLIC_ADS_PREVIEW === '1',
 };
 
+/** Misafir denemesinde sorulabilecek soru sayisi (sunucudaki GUEST_ANSWERS ile ayni). */
+export const GUEST_QUESTIONS = 3;
+
 /** Giris (e-posta, Google, Apple, Microsoft) ve profil acik mi? Yalnizca Supabase yeter. */
 export const accountsEnabled = !!(config.supabaseUrl && config.supabaseAnonKey);
 

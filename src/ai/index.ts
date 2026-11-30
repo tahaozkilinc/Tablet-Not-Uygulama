@@ -19,7 +19,8 @@ import { canAutoTitle, isActionable, isAnswerable, mergeGlossary, mergeInsights 
 import { flushNote, getNote, updateNote } from '@/lib/notes';
 import { addToSystem, cancelReminder, scheduleReminder } from '@/lib/reminders';
 import { renderCalibrationSheet, renderNoteImages } from '@/lib/render';
-import { featuresActive } from '@/lib/account';
+import { featuresActive, promptGuestSignup, refreshGuestUsage } from '@/lib/account';
+import { notifyAnswer, offerNotifications } from '@/lib/answerNotify';
 import { accessToken } from '@/lib/auth';
 import { accountsEnabled, config, serverEnabled } from '@/lib/config';
 import { getApiKey, getMcpToken, getSettings, type McpServer, type Settings, updateSettings } from '@/lib/settings';
@@ -434,6 +435,7 @@ async function readOnce(noteId: string) {
   } catch (err) {
     const message = friendlyMessage(err);
     setReadState(noteId, { state: 'error', message, code: err instanceof AiError ? err.code : undefined });
+    if (err instanceof AiError && err.code === 'guest') void promptGuestSignup();
   }
 }
 
@@ -540,6 +542,8 @@ export async function answerInsight(noteId: string, insightId: string): Promise<
   if (!note || !ins || !isAnswerable(ins)) return;
   answering.add(insightId);
   patchInsight(noteId, insightId, { status: 'answering' });
+  // Telefonda ilk soruda: cevap gelince haber verebilmek icin bildirim izni (bir kez, aciklamayla).
+  void offerNotifications();
   try {
     const s = getSettings();
     const req: ResearchRequest = {
@@ -561,11 +565,17 @@ export async function answerInsight(noteId: string, insightId: string): Promise<
       sources: res.sources,
       answeredBy: (res as AnswerResult & { answeredBy?: string }).answeredBy ?? researcherLabel(),
     });
+    void refreshGuestUsage();
+    void notifyAnswer(noteId, insightId);
   } catch (err) {
     patchInsight(noteId, insightId, {
       status: 'error',
       answer: friendlyMessage(err),
     });
+    if (err instanceof AiError && err.code === 'guest') {
+      void refreshGuestUsage();
+      void promptGuestSignup();
+    }
   } finally {
     answering.delete(insightId);
     await flushNote(noteId);

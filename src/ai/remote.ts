@@ -31,11 +31,21 @@ async function post<T>(baseUrl: string, token: string, path: string, body: unkno
   } catch {
     throw new AiError(tx('Sunucuya bağlanılamadı. Adresi ve internet bağlantısını kontrol edin.'), 'network');
   }
-  const json = (await res.json().catch(() => null)) as { error?: string; code?: AiError['code'] } | T | null;
+  const json = (await res.json().catch(() => null)) as { error?: string; code?: string } | T | null;
   if (!res.ok) {
-    const e = json as { error?: string; code?: AiError['code'] } | null;
+    const e = json as { error?: string; code?: string } | null;
     // 402: deneme bitti / abonelik yok -> uygulama abonelik ekranini gosterir.
-    const code: AiError['code'] = res.status === 402 ? 'payment' : res.status === 401 ? 'auth' : res.status === 429 ? 'rate' : 'other';
+    // Misafirin deneme hakki bitti ya da misafir denemesi yogun: uye olmaya yonlendirilir.
+    const code: AiError['code'] =
+      e?.code === 'guest_limit' || e?.code === 'guest_busy' || e?.code === 'guest'
+        ? 'guest'
+        : res.status === 402
+          ? 'payment'
+          : res.status === 401
+            ? 'auth'
+            : res.status === 429
+              ? 'rate'
+              : 'other';
     // Sunucunun mesaji Turkcedir; uygulama Ingilizceyse sozlukten cevrilir.
     throw new AiError(e?.error ? tx(e.error) : tx('Sunucu hatası ({0})', res.status), code);
   }

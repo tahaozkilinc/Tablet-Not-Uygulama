@@ -10,6 +10,7 @@ import { availableGeminiModels, researcherLabel, testConnection } from '@/ai';
 import type { GeminiModelInfo } from '@/ai/gemini';
 import { cleanApiKey } from '@/ai/keys';
 import { saveAiKey, setAiPreference } from '@/lib/account';
+import { type NotificationPermission, notificationPermission, requestNotifications } from '@/lib/answerNotify';
 import { getSession } from '@/lib/auth';
 import { accountsEnabled, serverEnabled } from '@/lib/config';
 import { getApiKey, type ProviderId, type Settings, updateSettings, useSettings } from '@/lib/settings';
@@ -335,10 +336,39 @@ function WritingSettings() {
 
 // ---------------------------------------------------------------- takvim
 
+/** Telefonda bildirimler: izin durumu ve cevap bildirimi. Web surumunde gosterilmez. */
+function NotificationSettings() {
+  const s = useSettings();
+  const [perm, setPerm] = useState<NotificationPermission | null>(null);
+  useEffect(() => {
+    void notificationPermission().then(setPerm);
+  }, []);
+  if (Platform.OS === 'web' || !perm || perm === 'unsupported') return null;
+  const permText = perm === 'granted' ? tx('İzin verildi') : perm === 'blocked' ? tx('Kapalı (telefon ayarlarından açın)') : tx('İzin ver');
+  return (
+    <Section title={tx('Bildirimler')} footer={tx('Hatırlatmalar ve cevaplar bildirimle gelir. Not ekranda açıkken cevap için bildirim gönderilmez; sağdaki sekmede kırmızı rozet görünür.')}>
+      <Row
+        title={tx('Bildirim izni')}
+        value={permText}
+        chevron={perm !== 'granted'}
+        onPress={perm === 'granted' ? undefined : () => void requestNotifications().then(() => notificationPermission().then(setPerm))}
+      />
+      <Row
+        title={tx('Cevap gelince bildirim gönder')}
+        switchValue={s.answerNotifications}
+        onSwitch={(answerNotifications) => void updateSettings({ answerNotifications })}
+        last
+      />
+    </Section>
+  );
+}
+
 function ReminderSettings() {
   const t = useTheme();
   const s = useSettings();
   return (
+    <>
+    <NotificationSettings />
     <Section
       title={tx('Takvim ve hatırlatmalar')}
       footer={tx('Görevler Hatt\'ın kendi takvimine eklenir ve hatırlatmayı Hatt kurar; bildirimde işin ne olduğu ve hangi toplantıdan geldiği yazar. İsterseniz {0} de kopyası eklenir.', Platform.OS === 'ios' ? tx('Hatırlatıcılar uygulamasına') : tx('telefonun takvimine'))}>
@@ -360,6 +390,7 @@ function ReminderSettings() {
         <Segmented value={String(s.reminderLeadMinutes)} onChange={(v) => void updateSettings({ reminderLeadMinutes: Number(v) })} options={reminderLeads()} />
       </View>
     </Section>
+    </>
   );
 }
 
