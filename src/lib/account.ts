@@ -130,9 +130,19 @@ export async function wipeLocalData(): Promise<void> {
 }
 
 /** Hesabi kalici olarak siler (App Store ve Google Play kurali). */
+/**
+ * Hesabi kalici olarak siler. Hatt sunucusu varsa o siler; yoksa Supabase'deki
+ * delete_my_account() fonksiyonu yalnizca oturumun sahibini siler.
+ */
 export async function deleteAccount(): Promise<void> {
-  const r = await api('/v1/account', 'DELETE');
-  if (!r.ok) throw new Error(tx('Hesap silinemedi. Lütfen tekrar deneyin.'));
+  if (serverEnabled) {
+    const r = await api('/v1/account', 'DELETE');
+    if (!r.ok) throw new Error(tx('Hesap silinemedi. Lütfen tekrar deneyin.'));
+  } else {
+    if (!supabase) throw new Error(tx('Hesap sistemi yapılandırılmamış.'));
+    const { error } = await supabase.rpc('delete_my_account');
+    if (error) throw new Error(tx('Hesap silinemedi. Lütfen tekrar deneyin.'));
+  }
   await wipeLocalData();
   await resetPurchases();
   await signOut();

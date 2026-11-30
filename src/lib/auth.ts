@@ -215,6 +215,10 @@ function emailAuthMessage(err: { code?: string; status?: number; name?: string; 
     case 'signup_disabled':
     case 'email_provider_disabled':
       return tx('E-posta ile üyelik şu an kapalı.');
+    case 'email_address_not_authorized':
+    case 'email_address_invalid':
+      // Supabase'in hazir e-postasi yalnizca proje ekibine gider; e-posta servisi kurulmadiysa.
+      return tx('Doğrulama e-postası gönderilemedi. Google ile girişi deneyin ya da biraz sonra tekrar deneyin.');
     case 'invalid_credentials':
     case 'user_not_found':
       return tx('E-posta ya da şifre hatalı.');
