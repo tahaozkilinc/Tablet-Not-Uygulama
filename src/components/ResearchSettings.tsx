@@ -15,6 +15,7 @@ import { type McpServer, setMcpToken, updateSettings, useSettings } from '@/lib/
 import { Icon } from './Icon';
 import { useTheme } from './theme';
 import { Button, Field, IconButton, Row, Section, Segmented, Text } from './ui';
+import { friendlyMessage } from '@/lib/errors';
 
 export function ResearchSettings() {
   const t = useTheme();
@@ -36,7 +37,7 @@ export function ResearchSettings() {
       const tools = await refreshMcpTools(serverId);
       if (tools.length === 0) setToolError('Bu sunucu hiç araç sunmuyor.');
     } catch (e) {
-      setToolError(e instanceof Error ? e.message : String(e));
+      setToolError(friendlyMessage(e));
     } finally {
       setLoading(null);
     }
@@ -55,7 +56,7 @@ export function ResearchSettings() {
       const res = await testResearch('KDV ne demek?');
       setTestMsg({ ok: true, text: res.answer.slice(0, 280) + (res.answer.length > 280 ? ' ...' : '') });
     } catch (e) {
-      setTestMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+      setTestMsg({ ok: false, text: friendlyMessage(e) });
     } finally {
       setTesting(false);
     }

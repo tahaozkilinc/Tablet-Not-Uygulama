@@ -102,7 +102,9 @@ export default function Welcome() {
 
   const finish = async (to?: 'sample' | 'settings') => {
     await markWelcomeSeen();
-    router.back();
+    // Tanitim ekranindayken sayfa yenilendiyse geri gidilecek ekran yoktur.
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
     if (to === 'sample') router.push({ pathname: '/note/[id]', params: { id: SAMPLE_ID } });
     if (to === 'settings') router.push({ pathname: '/settings/[section]', params: { section: 'ai' } });
   };

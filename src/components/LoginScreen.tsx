@@ -25,6 +25,7 @@ import { AppleLogo, GoogleLogo, MicrosoftLogo } from './BrandIcons';
 import { BrandDot } from './Header';
 import { fonts, radius, useTheme } from './theme';
 import { Button, Input, Text } from './ui';
+import { friendlyMessage } from '@/lib/errors';
 
 type Busy = OAuthProvider | 'apple-native' | 'email' | null;
 type Mode = 'start' | 'login' | 'signup' | 'reset';
@@ -94,7 +95,7 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
     try {
       await fn();
     } catch (e) {
-      if (!(e instanceof AuthCancelled)) setError(e instanceof Error ? e.message : 'Giriş yapılamadı.');
+      if (!(e instanceof AuthCancelled)) setError(friendlyMessage(e, 'Giriş yapılamadı. Tekrar deneyin.'));
     } finally {
       setBusy(null);
     }

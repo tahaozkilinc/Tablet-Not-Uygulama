@@ -4,6 +4,8 @@
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
+import { notify } from './confirm';
+import { friendlyMessage } from './errors';
 import { uid } from './ink';
 import { getJson, setJson } from './kv';
 import { deleteNoteFile, listNoteFileIds, readNoteFile, writeNoteFile } from './noteFiles';
@@ -137,9 +139,23 @@ function scheduleWrite(id: string) {
     id,
     setTimeout(() => {
       pendingWrites.delete(id);
-      void flushNote(id);
+      flushNote(id).catch(reportSaveError);
     }, 600),
   );
+}
+
+// Arka planda kaydedilemeyen not sessizce kaybolmasin: kullaniciya anlasilir bir
+// uyari gosterilir (yazarken art arda cikmasin diye iki dakikada en fazla bir kez).
+let lastSaveWarning = 0;
+export function reportSaveError(e: unknown) {
+  if (Date.now() - lastSaveWarning < 120_000) return;
+  lastSaveWarning = Date.now();
+  notify('Not kaydedilemedi', friendlyMessage(e));
+}
+
+/** Notu hemen kaydeder; kaydedilemezse uyari gosterir ama akisi durdurmaz. */
+export async function flushNoteSafe(id: string): Promise<void> {
+  await flushNote(id).catch(reportSaveError);
 }
 
 export async function flushNote(id: string): Promise<void> {

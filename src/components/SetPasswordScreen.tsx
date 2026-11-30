@@ -12,6 +12,7 @@ import { passwordProblem } from '@/lib/password';
 import { Wordmark } from './LoginScreen';
 import { useTheme } from './theme';
 import { Button, Input, Text } from './ui';
+import { friendlyMessage } from '@/lib/errors';
 
 export function SetPasswordScreen() {
   const t = useTheme();
@@ -34,7 +35,7 @@ export function SetPasswordScreen() {
     try {
       await updatePassword(pw);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Şifre güncellenemedi.');
+      setError(friendlyMessage(e, 'Şifre güncellenemedi. Tekrar deneyin.'));
     } finally {
       setBusy(false);
     }

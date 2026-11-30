@@ -13,6 +13,7 @@ import { refreshSubscription, useProfile } from '@/lib/account';
 import { config } from '@/lib/config';
 import { notify } from '@/lib/confirm';
 import { buy, getPlanOptions, type PlanOption, purchasesAvailable, restore } from '@/lib/purchases';
+import { friendlyMessage } from '@/lib/errors';
 
 const BENEFITS = [
   'En iyi okuma modeli: Claude Opus 5.5',
@@ -60,7 +61,7 @@ export default function PaywallScreen() {
         router.back();
       }
     } catch (e) {
-      notify('Satın alma', e instanceof Error ? e.message : String(e));
+      notify('Satın alma', friendlyMessage(e));
     } finally {
       setBusy(null);
     }
@@ -73,7 +74,7 @@ export default function PaywallScreen() {
       await refreshSubscription();
       notify('Tamam', 'Satın alımlarınız kontrol edildi.');
     } catch (e) {
-      notify('Geri yükleme', e instanceof Error ? e.message : String(e));
+      notify('Geri yükleme', friendlyMessage(e));
     } finally {
       setBusy(null);
     }

@@ -12,6 +12,7 @@ import { router } from 'expo-router';
 
 import { answerInsight, isResearchConfigured, learnFromEdit, type ReadState, researcherLabel, setInsightDue, toggleInsightDone } from '@/ai';
 import { accountsEnabled } from '@/lib/config';
+import { notify } from '@/lib/confirm';
 import { formatRelative, formatTime, parseIso, quickDueOptions } from '@/lib/dates';
 import { isAnswerable, KIND_LABEL } from '@/lib/insights';
 import { useSettings } from '@/lib/settings';
@@ -21,6 +22,7 @@ import { AdSlot } from './AdSlot';
 import { Icon } from './Icon';
 import { font, useTheme } from './theme';
 import { Button, IconButton, Segmented, Text } from './ui';
+import { friendlyMessage } from '@/lib/errors';
 
 /** Panel sekmeleri yan yana: her biri tek bir konuyu gosterir, uzun bir liste olmaz. */
 type Tab = 'questions' | 'summary' | 'tasks' | 'text';
@@ -438,8 +440,13 @@ function TextTab({ note }: { note: Note }) {
             loading={saving}
             onPress={async () => {
               setSaving(true);
-              await learnFromEdit(note.id, text);
-              setSaving(false);
+              try {
+                await learnFromEdit(note.id, text);
+              } catch (e) {
+                notify('Düzeltme kaydedilemedi', friendlyMessage(e));
+              } finally {
+                setSaving(false);
+              }
             }}
           />
           <Button title="Vazgeç" small kind="plain" onPress={() => setText(original)} />

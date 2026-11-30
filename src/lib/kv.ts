@@ -21,3 +21,8 @@ export async function setJson(key: string, value: unknown): Promise<void> {
 export async function removeKey(key: string): Promise<void> {
   await AsyncStorage.removeItem(key);
 }
+
+/** Bu cihazdaki butun Hatt ayarlarini siler (cikista "verileri sil"). */
+export async function clearKv(): Promise<void> {
+  await AsyncStorage.clear();
+}

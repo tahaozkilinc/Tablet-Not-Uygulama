@@ -12,6 +12,7 @@ import { cleanApiKey } from '@/ai/keys';
 import { useProfile } from '@/lib/account';
 import { accountsEnabled, config } from '@/lib/config';
 import { getApiKey, type ProviderId, setApiKey, type Settings, updateSettings, useSettings } from '@/lib/settings';
+import { friendlyMessage } from '@/lib/errors';
 
 import { AccountAiSection } from '../AccountAiSection';
 import type { IconName } from '../Icon';
@@ -118,7 +119,7 @@ function KeySection() {
     try {
       cleaned = cleanApiKey(s.provider, key);
     } catch (e) {
-      setTestMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+      setTestMsg({ ok: false, text: friendlyMessage(e) });
       return;
     }
     setKey(cleaned);
@@ -132,7 +133,7 @@ function KeySection() {
     try {
       setTestMsg({ ok: true, text: await testConnection() });
     } catch (e) {
-      setTestMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+      setTestMsg({ ok: false, text: friendlyMessage(e) });
     } finally {
       setTesting(false);
     }

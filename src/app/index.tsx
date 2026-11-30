@@ -14,7 +14,8 @@ import { Button, EmptyState, IconButton, Pill, Text } from '@/components/ui';
 import { useProfile } from '@/lib/account';
 import { calibrationProgress, useCalibration } from '@/lib/calibration';
 import { accountsEnabled } from '@/lib/config';
-import { confirm } from '@/lib/confirm';
+import { confirm, notify } from '@/lib/confirm';
+import { friendlyMessage } from '@/lib/errors';
 import { formatRelative } from '@/lib/dates';
 import { findCurrentMeeting } from '@/lib/meeting';
 import { ensureSampleNote, useOnboarding } from '@/lib/onboarding';
@@ -87,13 +88,16 @@ export default function NotesScreen() {
       const meeting = settings.meetingAutofill ? await findCurrentMeeting() : null;
       const note = await createNote(meeting);
       router.push({ pathname: '/note/[id]', params: { id: note.id } });
+    } catch (e) {
+      notify('Yeni not açılamadı', friendlyMessage(e));
     } finally {
       setCreating(false);
     }
   };
 
   const remove = async (m: NoteMeta) => {
-    if (await confirm('Not silinsin mi?', `"${m.title}" kalıcı olarak silinecek.`)) await deleteNote(m.id);
+    if (!(await confirm('Not silinsin mi?', `"${m.title}" kalıcı olarak silinecek.`))) return;
+    await deleteNote(m.id).catch((e: unknown) => notify('Not silinemedi', friendlyMessage(e)));
   };
 
   return (

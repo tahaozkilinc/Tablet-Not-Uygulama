@@ -45,6 +45,7 @@ import { McpClient, McpError, type McpToolInfo } from './mcpClient';
 import { analyzeRemote, answerRemote, listModelsRemote } from './remote';
 import { buildArguments, buildResearchPrompt, effectiveResearchMode, extractAnswer, isAllowedMcpUrl, pickDefaultTool } from './research';
 import type { AnalysisResult, AnalyzeInput, AnswerInput, AnswerResult, PersonalContext } from './schema';
+import { friendlyMessage } from '@/lib/errors';
 
 export { AiError };
 
@@ -344,7 +345,7 @@ async function researchViaMcp(req: ResearchRequest): Promise<AnswerResult> {
     return extractAnswer(result);
   } catch (e) {
     if (e instanceof McpError) throw new AiError(e.message, e.code === 'auth' ? 'auth' : e.code === 'network' ? 'network' : 'other');
-    throw new AiError(e instanceof Error ? e.message : String(e), 'other');
+    throw new AiError(friendlyMessage(e), 'other');
   }
 }
 
@@ -426,7 +427,7 @@ async function readOnce(noteId: string) {
     await applyAnalysis(noteId, result, strokesUntil);
     setReadState(noteId, IDLE);
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = friendlyMessage(err);
     setReadState(noteId, { state: 'error', message, code: err instanceof AiError ? err.code : undefined });
   }
 }
@@ -557,7 +558,7 @@ export async function answerInsight(noteId: string, insightId: string): Promise<
   } catch (err) {
     patchInsight(noteId, insightId, {
       status: 'error',
-      answer: err instanceof Error ? err.message : String(err),
+      answer: friendlyMessage(err),
     });
   } finally {
     answering.delete(insightId);

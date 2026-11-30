@@ -14,6 +14,7 @@ import { config } from '@/lib/config';
 import { confirm, notify } from '@/lib/confirm';
 import { formatDate } from '@/lib/dates';
 import { manageSubscriptionsUrl, purchasesAvailable, restore } from '@/lib/purchases';
+import { friendlyMessage } from '@/lib/errors';
 
 const PROVIDER: Record<string, string> = { google: 'Google', azure: 'Microsoft', apple: 'Apple' };
 
@@ -57,7 +58,7 @@ export default function ProfileScreen() {
     try {
       await fn();
     } catch (e) {
-      notify('İşlem tamamlanamadı', e instanceof Error ? e.message : String(e));
+      notify('İşlem tamamlanamadı', friendlyMessage(e));
     } finally {
       setBusy(null);
     }

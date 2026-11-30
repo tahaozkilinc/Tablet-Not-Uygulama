@@ -2,7 +2,6 @@
  * Hesap: profil, abonelik durumu, sunucu islemleri (abonelik yenileme, hesap
  * silme) ve cihazdaki verileri temizleme.
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
@@ -10,6 +9,7 @@ import { Platform } from 'react-native';
 import { accessToken, getSession, signOut, supabase } from './auth';
 import { accountsEnabled, config } from './config';
 import { computeEntitlement, type Entitlement } from './entitlement';
+import { clearKv } from './kv';
 import { deleteNote, listNotes } from './notes';
 import { resetPurchases } from './purchases';
 import { SECRET_KEYS, setMcpToken, getSettings } from './settings';
@@ -124,7 +124,7 @@ export async function wipeLocalData(): Promise<void> {
   for (const m of getSettings().mcpServers) await setMcpToken(m.id, '');
   for (const k of Object.values(SECRET_KEYS)) await setSecret(k, '');
   if (Platform.OS !== 'web') await Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});
-  await AsyncStorage.clear();
+  await clearKv();
 }
 
 /** Hesabi kalici olarak siler (App Store ve Google Play kurali). */

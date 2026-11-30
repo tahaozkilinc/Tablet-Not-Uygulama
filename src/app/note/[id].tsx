@@ -16,9 +16,10 @@ import { Button, IconButton, Text } from '@/components/ui';
 import { featuresActive } from '@/lib/account';
 import { confirm, notify } from '@/lib/confirm';
 import { copyNote, emailNote, sharePdf } from '@/lib/export';
-import { flushNote, peekNote, updateNote, useNote } from '@/lib/notes';
+import { flushNoteSafe, peekNote, updateNote, useNote } from '@/lib/notes';
 import { updateSettings, useSettings } from '@/lib/settings';
 import type { Stroke } from '@/lib/types';
+import { friendlyMessage } from '@/lib/errors';
 
 /** Ust cubuk ve arac satiri yukseklikleri (acilir menulerin konumu icin): 44 px dugme + bosluklar. */
 const BAR = 55;
@@ -73,7 +74,7 @@ export default function NoteScreen() {
     const fresh = n ? n.strokes.filter((st) => st.t > since).length : 0;
     const delay = fresh >= 5 || !n?.analysis ? secs : Math.max(secs, 15);
     idleTimer.current = setTimeout(() => {
-      void flushNote(id).then(() => readNote(id));
+      void flushNoteSafe(id).then(() => readNote(id));
     }, delay * 1000);
   }, [id, settings.autoAnalyzeSeconds, aiReady]);
 
@@ -153,7 +154,7 @@ export default function NoteScreen() {
 
   const goBack = async () => {
     if (idleTimer.current) clearTimeout(idleTimer.current);
-    await flushNote(id);
+    await flushNoteSafe(id);
     // Okunmamis yazi kaldiysa arka planda oku.
     if (hasNewInk && aiReady) void readNote(id);
     if (router.canGoBack()) router.back();
@@ -178,7 +179,7 @@ export default function NoteScreen() {
 
   const share = async (what: 'pdf' | 'mail' | 'copy') => {
     setShareOpen(false);
-    await flushNote(id);
+    await flushNoteSafe(id);
     try {
       if (what === 'pdf') await sharePdf(note);
       if (what === 'copy') {
@@ -187,7 +188,7 @@ export default function NoteScreen() {
       }
       if (what === 'mail' && !(await emailNote(note))) notify('E-posta', 'Bu cihazda e-posta hesabı ayarlı değil.');
     } catch (e) {
-      notify('Paylaşılamadı', e instanceof Error ? e.message : String(e));
+      notify('Paylaşılamadı', friendlyMessage(e));
     }
   };
 
@@ -369,7 +370,7 @@ export default function NoteScreen() {
                   return;
                 }
                 if (idleTimer.current) clearTimeout(idleTimer.current);
-                void flushNote(id).then(() => readNote(id));
+                void flushNoteSafe(id).then(() => readNote(id));
               }}
             />
           </View>

@@ -16,6 +16,7 @@ import { updateSettings, useSettings } from '@/lib/settings';
 import { Icon } from './Icon';
 import { useTheme } from './theme';
 import { Row, Section, Segmented, Text } from './ui';
+import { friendlyMessage } from '@/lib/errors';
 
 export function AccountAiSection() {
   const t = useTheme();
@@ -32,7 +33,7 @@ export function AccountAiSection() {
         setModels(m);
         setError(null);
       })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+      .catch((e: unknown) => setError(friendlyMessage(e)));
   }, [profile]);
 
   if (pro) {

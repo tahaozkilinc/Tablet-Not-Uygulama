@@ -18,11 +18,12 @@ import {
   setSheet,
   useCalibration,
 } from '@/lib/calibration';
-import { confirm } from '@/lib/confirm';
+import { confirm, notify } from '@/lib/confirm';
 import { groupStrokesByCell } from '@/lib/ink';
 import { renderCalibrationSheet } from '@/lib/render';
 import { useSettings } from '@/lib/settings';
 import { PAGE_WIDTH, type Stroke } from '@/lib/types';
+import { friendlyMessage } from '@/lib/errors';
 
 export default function CalibrationScreen() {
   const t = useTheme();
@@ -58,16 +59,22 @@ export default function CalibrationScreen() {
       const list = filled.get(i);
       if (list?.length) perItem[item] = list;
     });
-    await saveStepSamples(step, perItem);
-    setStrokes([]);
-    setSaving(false);
-    const nextIndex = index + 1;
-    if (nextIndex >= CALIBRATION_STEPS.length) {
-      // Referans sayfasini simdi olustur ki ilk okumada hazir olsun.
-      const sheet = renderCalibrationSheet({ ...calibration, samples: { ...calibration.samples, ...perItem } });
-      if (sheet) await setSheet(sheet.png, sheet.legend);
+    try {
+      await saveStepSamples(step, perItem);
+      const nextIndex = index + 1;
+      if (nextIndex >= CALIBRATION_STEPS.length) {
+        // Referans sayfasini simdi olustur ki ilk okumada hazir olsun.
+        const sheet = renderCalibrationSheet({ ...calibration, samples: { ...calibration.samples, ...perItem } });
+        if (sheet) await setSheet(sheet.png, sheet.legend);
+      }
+      setStrokes([]);
+      setIndex(nextIndex);
+    } catch (e) {
+      // Yazilanlar ekranda kalir; kullanici yer acip tekrar deneyebilir.
+      notify('Kaydedilemedi', friendlyMessage(e));
+    } finally {
+      setSaving(false);
     }
-    setIndex(nextIndex);
   };
 
   if (done) {
