@@ -8,6 +8,7 @@ import { isConfigured } from '@/ai';
 import { Header } from '@/components/Header';
 import { Icon } from '@/components/Icon';
 import { font, fonts, useTheme } from '@/components/theme';
+import { AdSlot } from '@/components/AdSlot';
 import { Tip } from '@/components/Tip';
 import { Button, EmptyState, IconButton, Pill, Text } from '@/components/ui';
 import { useProfile } from '@/lib/account';
@@ -196,6 +197,7 @@ export default function NotesScreen() {
           keyExtractor={(m) => m.id}
           contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 24 }}
           columnWrapperStyle={columns > 1 ? { gap: 12 } : undefined}
+          ListFooterComponent={<AdSlot style={{ marginTop: 16 }} />}
           ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
           ListEmptyComponent={
             query ? (

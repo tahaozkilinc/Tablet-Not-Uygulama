@@ -53,11 +53,15 @@ jobs:
         run: npx expo prebuild --platform android --no-install
         env:
           CI: 1
+          # Hesapsiz deneme APK'sinda reklam yerleri Google'in test reklamlariyla gosterilir.
+          EXPO_PUBLIC_ADS_PREVIEW: '1'
 
       - name: APK derle
         working-directory: android
         # Son 8-10 yilin telefon ve tabletleri arm64; derleme suresi ve dosya boyutu icin yalnizca bu mimari.
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
+        env:
+          EXPO_PUBLIC_ADS_PREVIEW: '1'
 
       - name: Dosyayi adlandir
         run: |

@@ -16,6 +16,7 @@ import { isAnswerable, KIND_LABEL } from '@/lib/insights';
 import { useSettings } from '@/lib/settings';
 import type { Insight, Note } from '@/lib/types';
 
+import { AdSlot } from './AdSlot';
 import { Icon } from './Icon';
 import { font, useTheme } from './theme';
 import { Button, IconButton, Segmented, Text } from './ui';
@@ -134,6 +135,7 @@ export function SmartPanel({
               </View>
             </Group>
           ) : null}
+          <AdSlot style={{ marginTop: 8 }} />
         </ScrollView>
       ) : (
         <TextTab key={note.analysis?.text ?? ''} note={note} />

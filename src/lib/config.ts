@@ -19,6 +19,11 @@ export const config = {
   privacyUrl: process.env.EXPO_PUBLIC_PRIVACY_URL ?? '',
   termsUrl: process.env.EXPO_PUBLIC_TERMS_URL ?? '',
   supportEmail: process.env.EXPO_PUBLIC_SUPPORT_EMAIL ?? '',
+  /** AdMob reklam birimi kimlikleri (bos ise Google'in test reklamlari). */
+  admobBannerAndroid: process.env.EXPO_PUBLIC_ADMOB_BANNER_ANDROID ?? '',
+  admobBannerIos: process.env.EXPO_PUBLIC_ADMOB_BANNER_IOS ?? '',
+  /** Hesapsiz (kisisel) derlemede reklam yerlerini test reklamlariyla goster (onizleme). */
+  adsPreview: process.env.EXPO_PUBLIC_ADS_PREVIEW === '1',
 };
 
 /** Giris, profil ve ucretli uyelik acik mi? */

@@ -22,6 +22,7 @@ import { loadProfile } from '@/lib/account';
 import { handleAuthLink, useRecovery, useSession } from '@/lib/auth';
 import { loadCalibration } from '@/lib/calibration';
 import { loadOnboarding } from '@/lib/onboarding';
+import { initAds } from '@/lib/ads';
 import { accountsEnabled } from '@/lib/config';
 import { initPurchases } from '@/lib/purchases';
 import { initNotifications } from '@/lib/reminders';
@@ -73,7 +74,10 @@ export default function RootLayout() {
 
   const showApp = ready && fontsReady && (!accountsEnabled || authReady);
   useEffect(() => {
-    if (showApp) void SplashScreen.hideAsync().catch(() => {});
+    if (!showApp) return;
+    void SplashScreen.hideAsync().catch(() => {});
+    // Reklamlar (yalnizca ucretsiz plan): gerekirse onay penceresi, sonra baslatma.
+    void initAds();
   }, [showApp]);
 
   // Hatirlatici bildirimine dokunulunca ilgili notu ac.
