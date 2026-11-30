@@ -9,7 +9,16 @@
  *   Krallik'taki kullanicilara sunulamaz (freeTier=true iken sunucu bu
  *   bolgeleri reddeder).
  */
-import { analyzeWithGemini, answerWithGemini, type GeminiModelInfo, listGeminiModels, makeGeminiClient, pickGeminiModel } from '../src/ai/gemini';
+import {
+  analyzeWithGemini,
+  answerWithGemini,
+  geminiFallbackOrder,
+  type GeminiModelInfo,
+  listGeminiModels,
+  makeGeminiClient,
+  pickGeminiModel,
+  withGeminiFallback,
+} from '../src/ai/gemini';
 import { modelLabel } from '../src/ai/models';
 import type { AnalysisResult, AnalyzeInput, AnswerInput, AnswerResult } from '../src/ai/schema';
 
@@ -20,8 +29,9 @@ export interface FreeAi {
   /** Istenen model izinliyse o, degilse en uygun ucretsiz model. */
   resolveModel(wanted?: string): Promise<string>;
   label(model: string): string;
-  analyze(input: AnalyzeInput): Promise<AnalysisResult>;
-  answer(input: AnswerInput): Promise<AnswerResult>;
+  /** model: istek o model yogun oldugu icin baska bir modelle yapildiysa kullanilan model. */
+  analyze(input: AnalyzeInput): Promise<AnalysisResult & { model?: string }>;
+  answer(input: AnswerInput): Promise<AnswerResult & { model?: string }>;
 }
 
 const HOUR = 3_600_000;
@@ -51,9 +61,18 @@ export function geminiFreeAi(opts: { apiKey: string; models?: string[]; freeTier
       );
     },
     label: (model) => `${modelLabel('gemini', model)}${opts.freeTier ? ' · ücretsiz' : ''}`,
-    analyze: (input) => analyzeWithGemini(client, input),
+    async analyze(input) {
+      const order = geminiFallbackOrder((await models()).map((m) => m.id), input.model);
+      const { result, model } = await withGeminiFallback(order, (m) => analyzeWithGemini(client, { ...input, model: m }));
+      return { ...result, model };
+    },
     // Gemini, Google aramasiyla cevaplar; MCP baglantilari uygulamadan dogrudan kullanilir.
-    answer: (input) => answerWithGemini(client, { ...input, mcpServers: [] }),
+    async answer(input) {
+      const order = geminiFallbackOrder((await models()).map((m) => m.id), input.model);
+      const { result, model } = await withGeminiFallback(order, (m) => answerWithGemini(client, { ...input, model: m, mcpServers: [] }));
+      const { searched: _searched, ...answer } = result;
+      return { ...answer, model };
+    },
   };
 }
 

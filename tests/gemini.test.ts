@@ -2,18 +2,22 @@
  * Gemini (ucretsiz surum): Google'in sunucusu taklit edilerek istegin bicimi,
  * cevabin okunmasi, model listesi ve hata mesajlari denenir.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   analyzeWithGemini,
   answerWithGemini,
+  geminiFallbackOrder,
   GEMINI_PREFERRED,
   listGeminiModels,
   makeGeminiClient,
   pickGeminiModel,
+  resetGeminiCooldown,
+  withGeminiFallback,
 } from '@/ai/gemini';
 import { cleanApiKey } from '@/ai/keys';
 import { modelLabel } from '@/ai/models';
+import { geminiFreeAi } from '../server/freeAi';
 import type { AnalyzeInput } from '@/ai/schema';
 
 const KEY = 'AIza' + 'x'.repeat(35);
@@ -158,10 +162,125 @@ describe('Gemini hata mesajlari ve anahtar bicimi', () => {
     mockFetch(() => ({ status: 403, json: 'blocked by proxy' }));
     await expect(analyzeWithGemini(makeGeminiClient(KEY), input)).rejects.toMatchObject({ code: 'network', message: expect.stringMatching(/Google'a ulaşılamadı/) });
   });
-  it('anahtar bicimi: Gemini anahtari AIza ile baslar; yanlis yere girilen anahtar yakalanir', () => {
+  it('anahtar bicimi: eski (AIza) ve yeni (AQ.) Google anahtarlari kabul edilir; yanlis yere girilen anahtar yakalanir', () => {
+    const NEW_KEY = 'AQ.' + 'Ab8_x-'.repeat(8);
     expect(cleanApiKey('gemini', ` ${KEY}\n`)).toBe(KEY);
+    expect(cleanApiKey('gemini', ` "${NEW_KEY}" `)).toBe(NEW_KEY);
     expect(() => cleanApiKey('gemini', 'sk-ant-api03-' + 'a'.repeat(60))).toThrow(/Claude ya da ChatGPT/);
-    expect(() => cleanApiKey('gemini', 'merhaba-dunya-1234567890')).toThrow(/AIza/);
+    expect(() => cleanApiKey('gemini', 'merhaba-1234')).toThrow(/eksik ya da hatalı/);
     expect(() => cleanApiKey('claude', KEY)).toThrow(/Gemini/);
+    expect(() => cleanApiKey('openai', NEW_KEY)).toThrow(/Gemini/);
+  });
+});
+
+describe('Gemini: yogun modelden siradakine gecis', () => {
+  beforeEach(() => resetGeminiCooldown());
+  const busy = { status: 503, json: { error: { code: 503, status: 'UNAVAILABLE', message: 'This model is currently experiencing high demand.' } } };
+  const quota = { status: 429, json: { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'You exceeded your current quota.' } } };
+
+  it('sira: once istenen model, sonra tercih sirasi; ses/gorsel/onizleme modelleri atlanir', () => {
+    const available = ['gemini-3.5-flash-lite', 'gemini-3.8-flash-tts', 'gemini-3-flash-preview', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-omni-1.2-flash'];
+    expect(geminiFallbackOrder(available, 'gemini-3.8-flash')).toEqual(['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite']);
+    const many = ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
+    // Bir baska Flash'tan sonra hizli Lite modeller gelir.
+    expect(geminiFallbackOrder(many, 'gemini-3.8-flash')).toEqual(['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest']);
+    expect(geminiFallbackOrder(available, 'gemini-3.5-flash-lite')[0]).toBe('gemini-3.5-flash-lite');
+  });
+
+  it('model yogunsa (503) ya da kotasi dolmussa (429) bir sonrakiyle okunur', async () => {
+    mockFetch((url) => (url.includes('gemini-3.8-flash') ? busy : url.includes('gemini-3.6-flash') ? quota : ok(JSON.stringify(ANALYSIS))));
+    const order = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+    const { result, model } = await withGeminiFallback(order, (m) => analyzeWithGemini(makeGeminiClient(KEY), { ...input, model: m }));
+    expect(model).toBe('gemini-3.5-flash-lite');
+    expect(result.title).toBe('Bütçe toplantısı');
+    expect(calls).toHaveLength(3);
+  });
+
+  it('anahtar hatasi gibi baska hatalarda diger modeller denenmez', async () => {
+    mockFetch(() => ({ status: 400, json: { error: { code: 400, status: 'INVALID_ARGUMENT', message: 'API key not valid. Please pass a valid API key.' } } }));
+    await expect(
+      withGeminiFallback(['gemini-3.8-flash', 'gemini-3.6-flash'], (m) => analyzeWithGemini(makeGeminiClient(KEY), { ...input, model: m })),
+    ).rejects.toMatchObject({ code: 'auth' });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('yogun cikan model bir sure sona alinir, sonraki istek bosta olanla baslar', async () => {
+    mockFetch((url) => (url.includes('gemini-3.8-flash') ? busy : ok(JSON.stringify(ANALYSIS))));
+    const order = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+    const run = (m: string) => analyzeWithGemini(makeGeminiClient(KEY), { ...input, model: m });
+    let t = 1_000;
+    await withGeminiFallback(order, run, () => t);
+    expect(calls).toHaveLength(2);
+    calls = [];
+    t += 60_000;
+    expect((await withGeminiFallback(order, run, () => t)).model).toBe('gemini-3.5-flash-lite');
+    expect(calls.map((c) => c.url.includes('lite'))).toEqual([true]);
+    calls = [];
+    t += 11 * 60_000;
+    await withGeminiFallback(order, run, () => t);
+    expect(calls[0].url).toContain('gemini-3.8-flash');
+  });
+
+  it('cevap vermeyen model zaman asimiyla birakilir ve siradakine gecilir', async () => {
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('gemini-3.8-flash')) {
+        return new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))));
+      }
+      return Promise.resolve(new Response(JSON.stringify(ok(JSON.stringify(ANALYSIS)).json), { status: 200 }));
+    });
+    const client = makeGeminiClient(KEY, 30);
+    const { model } = await withGeminiFallback(['gemini-3.8-flash', 'gemini-3.5-flash-lite'], (m) => analyzeWithGemini(client, { ...input, model: m }));
+    expect(model).toBe('gemini-3.5-flash-lite');
+  });
+
+  it('hepsi yogunsa son hata anlasilir bicimde iletilir', async () => {
+    mockFetch(() => busy);
+    await expect(
+      withGeminiFallback(['gemini-3.8-flash', 'gemini-3.6-flash'], (m) => analyzeWithGemini(makeGeminiClient(KEY), { ...input, model: m })),
+    ).rejects.toMatchObject({ code: 'rate', message: expect.stringMatching(/yoğun/) });
+    expect(calls).toHaveLength(2);
+  });
+});
+
+describe('Gemini: Google aramasinin kotasi olmayan anahtar', () => {
+  beforeEach(() => resetGeminiCooldown());
+  const q = { model: 'gemini-3.6-flash', question: 'KDV ne demek?', kind: 'question' as const, noteText: '', noteTitle: '', now: '', webSearch: true, profile: { name: '', role: '', about: '' }, mcpServers: [] };
+
+  it('arama 429 donerse ayni modelle aramasiz cevaplanir ve bu belirtilir; bir sonraki soru dogrudan aramasiz gider', async () => {
+    mockFetch((_url, body) =>
+      body.tools
+        ? { status: 429, json: { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'You exceeded your current quota' } } }
+        : ok('KDV, katma değer vergisidir.'),
+    );
+    const r = await answerWithGemini(makeGeminiClient(KEY), q);
+    expect(r).toMatchObject({ answer: 'KDV, katma değer vergisidir.', searched: false, sources: [] });
+    expect(calls.map((c) => !!c.body.tools)).toEqual([true, false]);
+    expect(calls[1].body.contents[0].parts[0].text).toMatch(/search is not available/);
+    calls = [];
+    await answerWithGemini(makeGeminiClient(KEY), q);
+    expect(calls.map((c) => !!c.body.tools)).toEqual([false]);
+  });
+
+  it('arama calisiyorsa kaynaklarla doner', async () => {
+    mockFetch(() => ok('KDV, katma değer vergisidir.', { groundingMetadata: { groundingChunks: [{ web: { uri: 'https://www.gib.gov.tr', title: 'GİB' } }] } }));
+    const r = await answerWithGemini(makeGeminiClient(KEY), q);
+    expect(r.searched).toBe(true);
+    expect(r.sources).toEqual([{ url: 'https://www.gib.gov.tr', title: 'GİB' }]);
+  });
+});
+
+describe('Sunucu (ucretsiz plan): yogun modelden siradakine gecis', () => {
+  it('kullanilan model cevapla birlikte doner, etiket ona gore yazilir', async () => {
+    resetGeminiCooldown();
+    mockFetch((url) =>
+      url.includes('gemini-3.8-flash')
+        ? { status: 503, json: { error: { code: 503, status: 'UNAVAILABLE', message: 'high demand' } } }
+        : ok(JSON.stringify(ANALYSIS)),
+    );
+    const free = geminiFreeAi({ apiKey: KEY, models: ['gemini-3.8-flash', 'gemini-3.5-flash-lite'], freeTier: true });
+    const out = await free.analyze({ ...input, model: 'gemini-3.8-flash' });
+    expect(out.model).toBe('gemini-3.5-flash-lite');
+    expect(free.label(out.model!)).toBe('Gemini 3.5 Flash Lite · ücretsiz');
   });
 });

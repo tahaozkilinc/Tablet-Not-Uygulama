@@ -27,7 +27,18 @@ import { diffWords } from '@/lib/textdiff';
 import type { Insight, Note } from '@/lib/types';
 
 import { AiError, analyzeWithClaude, answerWithClaude, makeClaudeClient, toAiError } from './claude';
-import { analyzeWithGemini, answerWithGemini, type GeminiModelInfo, listGeminiModels, makeGeminiClient, pickGeminiModel, pingGemini, toGeminiError } from './gemini';
+import {
+  analyzeWithGemini,
+  answerWithGemini,
+  geminiFallbackOrder,
+  type GeminiModelInfo,
+  listGeminiModels,
+  makeGeminiClient,
+  pickGeminiModel,
+  pingGemini,
+  toGeminiError,
+  withGeminiFallback,
+} from './gemini';
 import { modelLabel } from './models';
 import { analyzeWithOpenAi, answerWithOpenAi, makeOpenAiClient, toOpenAiError } from './openai';
 import { McpClient, McpError, type McpToolInfo } from './mcpClient';
@@ -98,6 +109,15 @@ async function geminiModel(): Promise<string> {
   return id;
 }
 
+/** Secili model yogunsa siradaki ucretsiz modellerle dener; kullanilan modeli de dondurur. */
+async function runGemini<T>(run: (model: string) => Promise<T>): Promise<{ result: T; model: string }> {
+  const first = await geminiModel();
+  const available = (await availableGeminiModels().catch(() => [])).map((m) => m.id);
+  return withGeminiFallback(geminiFallbackOrder(available, first), run);
+}
+
+const geminiLabel = (model: string) => `${modelLabel('gemini', model)} · ücretsiz`;
+
 /** Ekranda "Okundu · ..." yaninda gosterilen model adi. */
 /** Render icinde cagrilirken guncel ayarlar verilmeli (React Compiler degismeyen cagrilari onbellege alir). */
 export function readerLabel(s: Settings = getSettings()): string {
@@ -129,8 +149,9 @@ async function callAnalyze(input: Omit<AnalyzeInput, 'model'>): Promise<Analysis
   const key = await getApiKey(s.provider);
   if (!key) throw new AiError('Yapay zeka bağlantısı yok. Ayarlar > Yapay zeka bölümünden anahtar girin.', 'auth');
   if (s.provider === 'gemini') {
-    const model = await geminiModel();
-    return { ...(await analyzeWithGemini(makeGeminiClient(key), { ...input, model })), readBy: readerLabel() };
+    const client = makeGeminiClient(key);
+    const { result, model } = await runGemini((m) => analyzeWithGemini(client, { ...input, model: m }));
+    return { ...result, readBy: geminiLabel(model) };
   }
   if (s.provider === 'openai') {
     return { ...(await analyzeWithOpenAi(makeOpenAiClient(key), { ...input, model: s.openaiModel })), readBy: readerLabel() };
@@ -158,7 +179,11 @@ async function callAnswer(input: Omit<AnswerInput, 'model' | 'mcpServers'>): Pro
   if (!key) throw new AiError('Yapay zeka bağlantısı yok. Ayarlar > Yapay zeka bölümünden anahtar girin.', 'auth');
   if (s.provider === 'gemini') {
     // Gemini cevaplarken Google aramasini kullanir (MCP baglantilari "Benim yapay zekam" modunda calisir).
-    return answerWithGemini(makeGeminiClient(key), { ...input, model: await geminiModel(), mcpServers: [] });
+    const client = makeGeminiClient(key);
+    const { result, model } = await runGemini((m) => answerWithGemini(client, { ...input, model: m, mcpServers: [] }));
+    const { searched, ...answer } = result;
+    const label = geminiLabel(model) + (input.webSearch && !searched ? ' · internette aranmadı' : '');
+    return { ...answer, answeredBy: label } as AnswerResult;
   }
   if (s.provider === 'openai') {
     return answerWithOpenAi(makeOpenAiClient(key), { ...input, model: s.openaiModel, mcpServers });
@@ -189,13 +214,15 @@ export async function testConnection(): Promise<string> {
     try {
       const models = await availableGeminiModels(true);
       if (!models.length) throw new AiError('Bu anahtarla kullanılabilen bir Gemini modeli bulunamadı.', 'other');
-      const model = pickGeminiModel(
-        models.map((m) => m.id),
-        s.geminiModel,
-      );
-      await pingGemini(makeGeminiClient(key), model);
-      await updateSettings({ geminiModel: model });
-      return `Bağlantı başarılı: ${modelLabel('gemini', model)} (ücretsiz). Hatt notlarınızı okumaya hazır.`;
+      const ids = models.map((m) => m.id);
+      const preferred = pickGeminiModel(ids, s.geminiModel);
+      const client = makeGeminiClient(key);
+      const { model } = await withGeminiFallback(geminiFallbackOrder(ids, preferred), (m) => pingGemini(client, m));
+      // Tercih edilen model kaydedilir; o an yogunsa istekler kendiliginden siradakine gider.
+      await updateSettings({ geminiModel: preferred });
+      const busyNote =
+        model === preferred ? '' : ` ${modelLabel('gemini', preferred)} şu an çok yoğun; o açılana kadar ${modelLabel('gemini', model)} kullanılacak.`;
+      return `Bağlantı başarılı: ${modelLabel('gemini', model)} (ücretsiz). Hatt notlarınızı okumaya hazır.${busyNote}`;
     } catch (e) {
       throw toGeminiError(e);
     }

@@ -318,8 +318,8 @@ export function createHandler(deps: Deps) {
       } else {
         const free = requireFreeAi();
         const model = await free.resolveModel(wanted);
-        const out = await free.analyze({ ...input, model });
-        send(res, 200, { ...out, readBy: free.label(model) }, cors);
+        const { model: used, ...out } = await free.analyze({ ...input, model });
+        send(res, 200, { ...out, readBy: free.label(used ?? model) }, cors);
       }
       return { status: 200, uid: user.id };
     }
@@ -335,8 +335,8 @@ export function createHandler(deps: Deps) {
     } else {
       const free = requireFreeAi();
       const model = await free.resolveModel(wanted);
-      const out = await free.answer({ ...input, model });
-      send(res, 200, { ...out, answeredBy: free.label(model) }, cors);
+      const { model: used, ...out } = await free.answer({ ...input, model });
+      send(res, 200, { ...out, answeredBy: free.label(used ?? model) }, cors);
     }
     return { status: 200, uid: user.id };
   }

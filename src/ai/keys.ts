@@ -11,15 +11,17 @@ export function cleanApiKey(provider: KeyProvider, raw: string): string {
   // Kopyalarken gelen bosluk, satir sonu, tirnak ve gorunmez karakterler atilir.
   const key = raw.replace(/[\s"'`​-‍﻿]/g, '');
   if (!key) return '';
-  const looksGemini = /^AIza[0-9A-Za-z_-]{30,}$/.test(key);
+  // Google anahtarlari eskiden "AIza", yenileri "AQ." ile baslar. Google bicimi
+  // degistirebildigi icin baska bir baslangic reddedilmez; anahtari asil
+  // dogrulayan "Kaydet ve test et" ile yapilan gercek istektir.
+  const looksGemini = /^(AIza[0-9A-Za-z_-]{30,}|AQ\.[0-9A-Za-z_.-]{30,})$/.test(key);
   if (provider === 'gemini') {
     if (key.startsWith('sk-')) {
       throw new KeyFormatError('Bu bir Claude ya da ChatGPT anahtarı. Üstteki seçimden doğru yapay zekayı seçin.');
     }
-    if (!key.startsWith('AIza')) {
-      throw new KeyFormatError('Gemini anahtarı "AIza" ile başlar. aistudio.google.com/apikey adresinden ücretsiz anahtar alıp tamamını kopyalayın.');
+    if (key.length < 30 || !/^[0-9A-Za-z_.-]+$/.test(key)) {
+      throw new KeyFormatError('Anahtar eksik ya da hatalı kopyalanmış görünüyor. aistudio.google.com/apikey adresinden anahtarın tamamını kopyalayıp yeniden yapıştırın.');
     }
-    if (key.length < 35) throw new KeyFormatError('Anahtar eksik kopyalanmış görünüyor. Tamamını kopyalayıp yeniden yapıştırın.');
   }
   if (provider !== 'gemini' && provider !== 'server' && looksGemini) {
     throw new KeyFormatError('Bu bir Google Gemini anahtarı. Üstteki seçimden Gemini\'yi seçin.');

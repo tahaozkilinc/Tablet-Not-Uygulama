@@ -37,7 +37,9 @@ export function makeGeminiClient(apiKey: string, timeoutMs = 120_000): GeminiCli
 /** Ucretsiz katmanda en iyi sonuc veren modeller, tercih sirasiyla (ilk bulunan secilir). */
 export const GEMINI_PREFERRED = [
   'gemini-3.8-flash',
+  'gemini-3.7-flash',
   'gemini-3.6-flash',
+  'gemini-3.5-flash',
   'gemini-flash-latest',
   'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
@@ -68,10 +70,13 @@ class GeminiHttpError extends Error {
   }
 }
 
-async function call<T>(c: GeminiClient, path: string, body?: unknown): Promise<T> {
+/** Tek bir model denemesinin en uzun suresi; asilirsa siradaki modele gecilir. */
+const TIMEOUT = { ping: 15_000, analyze: 60_000, answer: 60_000 };
+
+async function call<T>(c: GeminiClient, path: string, body?: unknown, timeoutMs = c.timeoutMs): Promise<T> {
   // AbortSignal.timeout her platformda yok; zamanlayiciyla iptal edilir.
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), c.timeoutMs);
+  const timer = setTimeout(() => ctrl.abort(), Math.min(timeoutMs, c.timeoutMs));
   let res: Response;
   try {
     res = await fetch(`${BASE}${path}`, {
@@ -81,6 +86,8 @@ async function call<T>(c: GeminiClient, path: string, body?: unknown): Promise<T
       signal: ctrl.signal,
     });
   } catch {
+    // Google yogunken bazi modeller hic cevap vermiyor: bu bir yogunluk durumudur.
+    if (ctrl.signal.aborted) throw new AiError('Yapay zeka zamanında cevap vermedi (Google şu an çok yoğun). Biraz sonra tekrar denenecek.', 'rate');
     throw new AiError('İnternet bağlantısı kurulamadı. Bağlantınızı kontrol edip tekrar deneyin.', 'network');
   } finally {
     clearTimeout(timer);
@@ -150,10 +157,64 @@ export function pickGeminiModel(available: string[], wanted?: string): string {
   return GEMINI_PREFERRED.find((id) => available.includes(id)) ?? available[0] ?? GEMINI_PREFERRED[0];
 }
 
+/**
+ * Bir model o an yogunsa (Google 503 doner) ya da o modelin ucretsiz kotasi
+ * dolmussa (429) siradaki ucretsiz modele gecilir; kullanici hata gormez.
+ */
+export function isModelUnavailable(err: unknown): boolean {
+  return err instanceof AiError && (err.code === 'rate' || err.code === 'quota');
+}
+
+/**
+ * Once istenen model, sonra bir baska Flash modeli, sonra iki hizli Flash-Lite
+ * modeli: yogunluk genellikle ayni anda butun Flash ailesini vurur, Lite
+ * modeller ise cogu zaman hemen cevap verir.
+ */
+export function geminiFallbackOrder(available: string[], first: string, max = 4): string[] {
+  const usable = available.filter((id) => !/tts|image|audio|live|omni|preview/.test(id));
+  const ranked = [...new Set([...GEMINI_PREFERRED.filter((id) => usable.includes(id)), ...usable])].filter((id) => id !== first);
+  const lite = ranked.filter((id) => id.includes('lite'));
+  const full = ranked.filter((id) => !id.includes('lite'));
+  return [...new Set([first, ...full.slice(0, 1), ...lite.slice(0, 2), ...full.slice(1), ...lite.slice(2)])].slice(0, max);
+}
+
+// Yogun ya da cevapsiz kalan modeller bir sure sona alinir (her istekte bastan beklenmesin).
+const COOL_DOWN_MS = 10 * 60_000;
+const busyUntil = new Map<string, number>();
+
+/** Istegi sirayla modellerde dener; yogunluk ve kota disindaki hatalar hemen iletilir. */
+export async function withGeminiFallback<T>(
+  models: string[],
+  run: (model: string) => Promise<T>,
+  now: () => number = Date.now,
+): Promise<{ result: T; model: string }> {
+  const resting = (m: string) => (busyUntil.get(m) ?? 0) > now();
+  const order = [...models.filter((m) => !resting(m)), ...models.filter(resting)];
+  let last: unknown = new AiError('Kullanılabilen bir Gemini modeli bulunamadı.', 'other');
+  for (const model of order) {
+    try {
+      const result = await run(model);
+      busyUntil.delete(model);
+      return { result, model };
+    } catch (e) {
+      last = e;
+      if (!isModelUnavailable(e)) throw e;
+      busyUntil.set(model, now() + COOL_DOWN_MS);
+    }
+  }
+  throw last;
+}
+
+/** Testler icin: dinlenen modelleri ve kapali aramayi sifirlar. */
+export function resetGeminiCooldown(): void {
+  busyUntil.clear();
+  searchOffUntil.clear();
+}
+
 /** Kisa bir deneme istegi (anahtar ve kota dogrulamasi). */
 export async function pingGemini(client: GeminiClient, model: string): Promise<void> {
   try {
-    await call<GenerateResponse>(client, modelPath(model), { contents: [{ role: 'user', parts: [{ text: 'Yalnızca "tamam" yaz.' }] }] });
+    await call<GenerateResponse>(client, modelPath(model), { contents: [{ role: 'user', parts: [{ text: 'Yalnızca "tamam" yaz.' }] }] }, TIMEOUT.ping);
   } catch (err) {
     throw toGeminiError(err);
   }
@@ -192,7 +253,7 @@ export async function analyzeWithGemini(client: GeminiClient, input: AnalyzeInpu
       contents: [{ role: 'user', parts }],
       systemInstruction: { parts: [{ text: ANALYZE_SYSTEM }] },
       generationConfig: { responseMimeType: 'application/json', responseJsonSchema: geminiSchema(), temperature: 0.2 },
-    });
+    }, TIMEOUT.analyze);
     const text = textOf(response);
     if (!text) {
       const reason = response.candidates?.[0]?.finishReason ?? response.promptFeedback?.blockReason;
@@ -215,14 +276,42 @@ export async function analyzeWithGemini(client: GeminiClient, input: AnalyzeInpu
   }
 }
 
-export async function answerWithGemini(client: GeminiClient, input: AnswerInput): Promise<AnswerResult> {
+// Google aramasi bazi ucretsiz anahtarlarda hic kotasi olmadan gelir (her istek
+// 429 doner). Boyle bir anahtarda bir saat boyunca aramasiz cevaplanir.
+const SEARCH_OFF_MS = 60 * 60_000;
+const searchOffUntil = new Map<string, number>();
+
+const NO_SEARCH_NOTE =
+  'Internet search is not available right now. Answer from your own knowledge; if the answer depends on recent or changing information, say briefly that it should be checked.';
+
+/**
+ * searched: false ise cevap internette aranmadan (modelin kendi bilgisiyle)
+ * verilmistir; uygulama bunu cevabin altinda belirtir.
+ */
+export async function answerWithGemini(client: GeminiClient, input: AnswerInput): Promise<AnswerResult & { searched: boolean }> {
+  const wantSearch = input.webSearch && (searchOffUntil.get(client.apiKey) ?? 0) <= Date.now();
+  if (wantSearch) {
+    try {
+      return { ...(await answerOnce(client, input, true)), searched: true };
+    } catch (err) {
+      const e = toGeminiError(err);
+      if (e.code !== 'quota') throw e;
+      // Arama kotasi yok ya da doldu: ayni modelle aramasiz denenir.
+      searchOffUntil.set(client.apiKey, Date.now() + SEARCH_OFF_MS);
+    }
+  }
+  return { ...(await answerOnce(client, input, false)), searched: false };
+}
+
+async function answerOnce(client: GeminiClient, input: AnswerInput, search: boolean): Promise<AnswerResult> {
   try {
+    const text = answerUserText(input) + (input.webSearch && !search ? `\n\n${NO_SEARCH_NOTE}` : '');
     const response = await call<GenerateResponse>(client, modelPath(input.model), {
-      contents: [{ role: 'user', parts: [{ text: answerUserText(input) }] }],
+      contents: [{ role: 'user', parts: [{ text }] }],
       systemInstruction: { parts: [{ text: ANSWER_SYSTEM }] },
-      tools: input.webSearch ? [{ googleSearch: {} }] : undefined,
+      tools: search ? [{ googleSearch: {} }] : undefined,
       generationConfig: { temperature: 0.3 },
-    });
+    }, TIMEOUT.answer);
     const answer = textOf(response);
     if (!answer) throw new AiError('Boş yanıt döndü.', 'bad_output');
     const sources = new Map<string, string>();

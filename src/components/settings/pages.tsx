@@ -79,7 +79,7 @@ const KEY_LABEL: Record<ProviderId, string> = {
 };
 
 const KEY_HINT: Record<ProviderId, string> = {
-  gemini: 'AIza...',
+  gemini: 'AIza... ya da AQ...',
   claude: 'sk-ant-...',
   openai: 'sk-...',
   server: 'isteğe bağlı',
