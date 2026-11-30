@@ -8,7 +8,7 @@ import type { McpToolInfo } from '@/ai/mcpClient';
 import { getJson, setJson } from './kv';
 import { getSecret, setSecret } from './secrets';
 
-export type ProviderId = 'claude' | 'openai' | 'server';
+export type ProviderId = 'gemini' | 'claude' | 'openai' | 'server';
 
 export interface McpServer {
   id: string;
@@ -42,6 +42,10 @@ export interface Settings {
   provider: ProviderId;
   claudeModel: string;
   openaiModel: string;
+  /** Bos ise anahtarin eristigi en uygun ucretsiz Gemini modeli secilir. */
+  geminiModel: string;
+  /** Gemini ucretsiz katmanin veri kullanimi uyarisi okundu mu. */
+  geminiNoticeSeen: boolean;
   /** Kendi sunucunuz (server/ klasoru) kullanilacaksa adresi. */
   serverUrl: string;
   /** Yazmayi biraktiktan kac saniye sonra otomatik okusun. 0 = kapali. */
@@ -72,9 +76,12 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  provider: 'claude',
+  // Ucretsiz surum: Google Gemini (ucretsiz anahtar). Claude ve ChatGPT de secilebilir.
+  provider: 'gemini',
   claudeModel: 'claude-opus-5-5',
   openaiModel: 'gpt-5.5',
+  geminiModel: '',
+  geminiNoticeSeen: false,
   serverUrl: '',
   autoAnalyzeSeconds: 6,
   autoAnswer: true,
@@ -132,6 +139,7 @@ export function useSettings(): Settings {
 }
 
 export const SECRET_KEYS = {
+  gemini: 'key.gemini',
   claude: 'key.anthropic',
   openai: 'key.openai',
   server: 'key.server',

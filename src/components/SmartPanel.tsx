@@ -190,7 +190,9 @@ function StatusLine({ readState, note, hasNewInk, aiReady }: { readState: ReadSt
   if (note.analysis) {
     return (
       <Text variant="footnote" color={t.secondary}>
-        {hasNewInk ? 'Yeni yazılar var, birazdan okunacak' : `Okundu ${formatTime(new Date(note.analysis.analyzedAt))}`}
+        {hasNewInk
+          ? 'Yeni yazılar var, birazdan okunacak'
+          : `Okundu ${formatTime(new Date(note.analysis.analyzedAt))}${note.analysis.readBy ? ` · ${note.analysis.readBy}` : ''}`}
       </Text>
     );
   }

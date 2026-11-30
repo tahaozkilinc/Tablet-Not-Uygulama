@@ -59,6 +59,8 @@ export interface NoteAnalysis {
   /** Yapay zekanin ilk okudugu metin; kullanici duzeltmelerini cikarmak icin saklanir. */
   rawText: string;
   analyzedAt: number;
+  /** Okuyan model (ekranda "Okundu 15:47 · Gemini 3.8 Flash" diye gosterilir). */
+  readBy?: string;
   /** Analize dahil edilen son darbenin zamani. */
   strokesUntil: number;
   uncertain: { read: string; alternatives: string[] }[];

@@ -2,12 +2,14 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Platform, ScrollView, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { testConnection } from '@/ai';
+import { availableGeminiModels, testConnection } from '@/ai';
+import type { GeminiModelInfo } from '@/ai/gemini';
 import { cleanApiKey } from '@/ai/keys';
 import { Header } from '@/components/Header';
+import { Icon } from '@/components/Icon';
 import { ResearchSettings } from '@/components/ResearchSettings';
 import { font, useTheme } from '@/components/theme';
 import { Button, Field, IconButton, Row, Section, Segmented, Text } from '@/components/ui';
@@ -64,6 +66,7 @@ export default function SettingsScreen() {
   };
 
   const keyLabel: Record<ProviderId, string> = {
+    gemini: 'Gemini API anahtarı (ücretsiz)',
     claude: 'Anthropic API anahtarı',
     openai: 'OpenAI API anahtarı',
     server: 'Sunucu erişim belirteci',
@@ -82,19 +85,23 @@ export default function SettingsScreen() {
           footer={
             s.provider === 'server'
               ? 'Uygulamayı başkalarına açtığınızda önerilen yol: API anahtarı sizin sunucunuzda durur, uygulamada bulunmaz. Kurulum için rehbere bakın.'
-              : 'Anahtar yalnızca bu cihazın güvenli deposunda saklanır. Kişisel kullanım içindir; uygulamayı başkalarına dağıtırken "Kendi sunucum" seçeneğini kullanın.'
+              : s.provider === 'gemini'
+                ? 'Ücretsiz anahtar: aistudio.google.com/apikey adresinde Google hesabınızla "Create API key" deyin ve anahtarı buraya yapıştırın. Anahtar yalnızca bu cihazın güvenli deposunda saklanır.'
+                : 'Anahtar yalnızca bu cihazın güvenli deposunda saklanır. Kişisel kullanım içindir; uygulamayı başkalarına dağıtırken "Kendi sunucum" seçeneğini kullanın.'
           }>
           <View style={{ padding: 12 }}>
             <Segmented
               value={s.provider}
               onChange={(provider) => void updateSettings({ provider })}
               options={[
+                { value: 'gemini', label: 'Gemini (ücretsiz)' },
                 { value: 'claude', label: 'Claude' },
                 { value: 'openai', label: 'ChatGPT' },
-                { value: 'server', label: 'Kendi sunucum' },
+                { value: 'server', label: 'Sunucu' },
               ]}
             />
           </View>
+          {s.provider === 'gemini' && <GeminiNotice />}
           {s.provider === 'server' && (
             <Field
               label="Sunucu adresi"
@@ -109,9 +116,12 @@ export default function SettingsScreen() {
             value={key}
             onChangeText={setKey}
             secureTextEntry
-            placeholder={keyLoaded ? (s.provider === 'claude' ? 'sk-ant-...' : s.provider === 'openai' ? 'sk-...' : 'isteğe bağlı') : 'yükleniyor'}
+            placeholder={
+              keyLoaded ? (s.provider === 'gemini' ? 'AIza...' : s.provider === 'claude' ? 'sk-ant-...' : s.provider === 'openai' ? 'sk-...' : 'isteğe bağlı') : 'yükleniyor'
+            }
           />
-          {s.provider !== 'server' && (
+          {s.provider === 'gemini' && <GeminiModelPicker />}
+          {(s.provider === 'claude' || s.provider === 'openai') && (
             <Field
               label="Model"
               value={s.provider === 'claude' ? s.claudeModel : s.openaiModel}
@@ -264,6 +274,66 @@ export default function SettingsScreen() {
           <Row title="Sürüm" value={Constants.expoConfig?.version ?? '1.0.0'} last />
         </Section>
       </ScrollView>
+    </View>
+  );
+}
+
+/** Gemini ucretsiz katman: notlarin Google tarafindan kullanilabilecegi uyarisi. */
+function GeminiNotice() {
+  const t = useTheme();
+  return (
+    <View style={{ marginHorizontal: 12, marginBottom: 8, padding: 12, borderRadius: 10, backgroundColor: t.warningSoft }}>
+      <Text variant="footnote" style={{ fontWeight: '600' }}>
+        Ücretsiz model hakkında
+      </Text>
+      <Text variant="footnote" color={t.secondary} style={{ marginTop: 4 }}>
+        Google, ücretsiz kullanımda gönderilen not görüntülerini ve metinleri kendi ürünlerini geliştirmek için kullanabilir; bunlar Google çalışanlarınca incelenebilir. Gizli toplantılar için Claude ya da ChatGPT anahtarı kullanın.
+      </Text>
+    </View>
+  );
+}
+
+/** Anahtarin eristigi ucretsiz Gemini modelleri; bos secim en uygununu otomatik secer. */
+function GeminiModelPicker() {
+  const t = useTheme();
+  const s = useSettings();
+  const [models, setModels] = useState<GeminiModelInfo[] | null>(null);
+  useEffect(() => {
+    void availableGeminiModels()
+      .then(setModels)
+      .catch(() => setModels([]));
+  }, [s.geminiModel]);
+  if (!models || !models.length) {
+    return (
+      <Text variant="footnote" color={t.secondary} style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
+        Model: {s.geminiModel || 'anahtar test edilince en uygun ücretsiz model seçilir'}
+      </Text>
+    );
+  }
+  return (
+    <View style={{ paddingHorizontal: 12, paddingBottom: 4 }}>
+      <Text variant="footnote" color={t.secondary} style={{ marginBottom: 6, marginLeft: 4 }}>
+        Model (hepsi ücretsiz)
+      </Text>
+      {models.slice(0, 6).map((m) => {
+        const active = m.id === s.geminiModel;
+        return (
+          <Pressable
+            key={m.id}
+            onPress={() => void updateSettings({ geminiModel: m.id })}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: active }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, paddingHorizontal: 4 }}>
+            <Icon name={active ? 'checkCircle' : 'circle'} size={20} color={active ? t.accent : t.tertiary} />
+            <Text variant="body" style={{ flex: 1 }}>
+              {m.label}
+            </Text>
+            <Text variant="caption" color={t.tertiary}>
+              ücretsiz
+            </Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }

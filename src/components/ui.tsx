@@ -208,6 +208,7 @@ export function Row({
             trackColor={{ true: t.accent, false: t.surfaceAlt }}
             thumbColor="#FFFFFF"
             ios_backgroundColor={t.surfaceAlt}
+            {...(Platform.OS === 'web' ? ({ activeThumbColor: '#FFFFFF' } as object) : {})}
           />
         )}
         {chevron && <Icon name="chevronRight" size={16} color={t.tertiary} />}

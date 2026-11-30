@@ -175,7 +175,7 @@ export default function NotesScreen() {
               <View style={{ flex: 1 }}>
                 <Text variant="headline">Yapay zekayı bağlayın</Text>
                 <Text variant="footnote" color={t.secondary}>
-                  Notları okumak, soruları cevaplamak ve görevleri çıkarmak için Claude ya da ChatGPT bağlantısı gerekir.
+                  Notlarınızın okunması için ücretsiz bir Gemini anahtarı bağlayın (1 dakika). İsterseniz Claude ya da ChatGPT de seçebilirsiniz.
                 </Text>
               </View>
               <Icon name="chevronRight" color={t.tertiary} size={18} />

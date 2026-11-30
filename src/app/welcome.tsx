@@ -157,7 +157,7 @@ export default function Welcome() {
               {!accountsEnabled && !aiReady && (
                 <View style={[styles.note, { backgroundColor: t.accentSoft }]}>
                   <Text variant="footnote">
-                    Kendi notlarınızın okunması için bir yapay zeka anahtarı bağlamanız gerekir (Claude ya da ChatGPT).
+                    Kendi notlarınızın okunması için ücretsiz bir Gemini anahtarı bağlayın; Google hesabınızla 1 dakikada alınır.
                   </Text>
                   <Button title="Yapay zekayı bağla" kind="plain" small onPress={() => void finish('settings')} style={{ alignSelf: 'flex-start', paddingHorizontal: 0 }} />
                 </View>

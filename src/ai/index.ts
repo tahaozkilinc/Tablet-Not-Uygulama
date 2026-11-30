@@ -27,6 +27,8 @@ import { diffWords } from '@/lib/textdiff';
 import type { Insight, Note } from '@/lib/types';
 
 import { AiError, analyzeWithClaude, answerWithClaude, makeClaudeClient, toAiError } from './claude';
+import { analyzeWithGemini, answerWithGemini, type GeminiModelInfo, listGeminiModels, makeGeminiClient, pickGeminiModel, pingGemini, toGeminiError } from './gemini';
+import { modelLabel } from './models';
 import { analyzeWithOpenAi, answerWithOpenAi, makeOpenAiClient, toOpenAiError } from './openai';
 import { McpClient, McpError, type McpToolInfo } from './mcpClient';
 import { analyzeRemote, answerRemote } from './remote';
@@ -73,7 +75,40 @@ async function accountToken(): Promise<string> {
   return t;
 }
 
-async function callAnalyze(input: Omit<AnalyzeInput, 'model'>): Promise<AnalysisResult> {
+// Anahtarin eristigi Gemini modelleri (anahtar degisince yenilenir).
+let geminiCache: { key: string; models: GeminiModelInfo[] } | null = null;
+
+/** Ayarlar ekrani icin: bu anahtarla kullanilabilen ucretsiz Gemini modelleri. */
+export async function availableGeminiModels(refresh = false): Promise<GeminiModelInfo[]> {
+  const key = await getApiKey('gemini');
+  if (!key) return [];
+  if (!refresh && geminiCache?.key === key) return geminiCache.models;
+  const models = await listGeminiModels(makeGeminiClient(key));
+  geminiCache = { key, models };
+  return models;
+}
+
+/** Secili Gemini modeli; secilmemisse anahtarin eristigi en uygun model secilip kaydedilir. */
+async function geminiModel(): Promise<string> {
+  const s = getSettings();
+  if (s.geminiModel) return s.geminiModel;
+  const models = await availableGeminiModels();
+  const id = pickGeminiModel(models.map((m) => m.id));
+  await updateSettings({ geminiModel: id });
+  return id;
+}
+
+/** Ekranda "Okundu · ..." yaninda gosterilen model adi. */
+export function readerLabel(): string {
+  const s = getSettings();
+  if (accountsEnabled) return 'Hatt';
+  if (s.provider === 'gemini') return `${modelLabel('gemini', s.geminiModel)} · ücretsiz`;
+  if (s.provider === 'claude') return modelLabel('claude', s.claudeModel);
+  if (s.provider === 'openai') return modelLabel('openai', s.openaiModel);
+  return 'Kendi sunucunuz';
+}
+
+async function callAnalyze(input: Omit<AnalyzeInput, 'model'>): Promise<AnalysisResult & { readBy?: string }> {
   if (accountsEnabled) return analyzeRemote(config.apiUrl, await accountToken(), { ...input, model: '' });
   const s = getSettings();
   if (s.provider === 'server') {
@@ -82,10 +117,14 @@ async function callAnalyze(input: Omit<AnalyzeInput, 'model'>): Promise<Analysis
   }
   const key = await getApiKey(s.provider);
   if (!key) throw new AiError('Yapay zeka bağlantısı yok. Ayarlar > Yapay zeka bölümünden anahtar girin.', 'auth');
-  if (s.provider === 'openai') {
-    return analyzeWithOpenAi(makeOpenAiClient(key), { ...input, model: s.openaiModel });
+  if (s.provider === 'gemini') {
+    const model = await geminiModel();
+    return { ...(await analyzeWithGemini(makeGeminiClient(key), { ...input, model })), readBy: readerLabel() };
   }
-  return analyzeWithClaude(makeClaudeClient(key), { ...input, model: s.claudeModel });
+  if (s.provider === 'openai') {
+    return { ...(await analyzeWithOpenAi(makeOpenAiClient(key), { ...input, model: s.openaiModel })), readBy: readerLabel() };
+  }
+  return { ...(await analyzeWithClaude(makeClaudeClient(key), { ...input, model: s.claudeModel })), readBy: readerLabel() };
 }
 
 async function callAnswer(input: Omit<AnswerInput, 'model' | 'mcpServers'>): Promise<AnswerResult> {
@@ -106,6 +145,10 @@ async function callAnswer(input: Omit<AnswerInput, 'model' | 'mcpServers'>): Pro
   }
   const key = await getApiKey(s.provider);
   if (!key) throw new AiError('Yapay zeka bağlantısı yok. Ayarlar > Yapay zeka bölümünden anahtar girin.', 'auth');
+  if (s.provider === 'gemini') {
+    // Gemini cevaplarken Google aramasini kullanir (MCP baglantilari "Benim yapay zekam" modunda calisir).
+    return answerWithGemini(makeGeminiClient(key), { ...input, model: await geminiModel(), mcpServers: [] });
+  }
   if (s.provider === 'openai') {
     return answerWithOpenAi(makeOpenAiClient(key), { ...input, model: s.openaiModel, mcpServers });
   }
@@ -131,6 +174,21 @@ export async function testConnection(): Promise<string> {
   if (!key) throw new AiError('Önce API anahtarını girin.', 'auth');
   // Gercek, cok kucuk bir istek: yalnizca anahtari degil, hesapta kredi
   // olup olmadigini ve modele erisimi de dogrular (maliyeti bir kurusun altinda).
+  if (s.provider === 'gemini') {
+    try {
+      const models = await availableGeminiModels(true);
+      if (!models.length) throw new AiError('Bu anahtarla kullanılabilen bir Gemini modeli bulunamadı.', 'other');
+      const model = pickGeminiModel(
+        models.map((m) => m.id),
+        s.geminiModel,
+      );
+      await pingGemini(makeGeminiClient(key), model);
+      await updateSettings({ geminiModel: model });
+      return `Bağlantı başarılı: ${modelLabel('gemini', model)} (ücretsiz). Hatt notlarınızı okumaya hazır.`;
+    } catch (e) {
+      throw toGeminiError(e);
+    }
+  }
   if (s.provider === 'openai') {
     try {
       await makeOpenAiClient(key).responses.create({ model: s.openaiModel, input: 'Yalnızca "tamam" yaz.', max_output_tokens: 64 });
@@ -181,7 +239,7 @@ export async function isResearchConfigured(): Promise<boolean> {
 /** Panelde "Cevaplayan: ..." olarak gosterilen ad. */
 export function researcherLabel(): string {
   const s = getSettings();
-  if (s.research.mode === 'builtin') return s.provider === 'openai' ? 'ChatGPT' : 'Claude';
+  if (s.research.mode === 'builtin') return readerLabel();
   const srv = researchServer();
   return srv ? `${srv.name}${s.research.tool ? ` (${s.research.tool})` : ''}` : 'MCP';
 }
@@ -356,6 +414,7 @@ async function applyAnalysis(noteId: string, result: AnalysisResult, strokesUnti
       summary: result.summary,
       uncertain: result.uncertain,
       analyzedAt: Date.now(),
+      readBy: (result as { readBy?: string }).readBy,
       strokesUntil,
     },
     textEdited: keepEdited ? true : false,
