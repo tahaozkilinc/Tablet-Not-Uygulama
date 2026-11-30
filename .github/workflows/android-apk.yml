@@ -27,6 +27,12 @@ concurrency:
   group: android-apk-${{ github.ref }}
   cancel-in-progress: true
 
+# Hesap sistemi (Supabase): herkese acik degerler, uygulamaya gomulur. Gizli
+# anahtarlar burada degil; veriler satir guvenligi kurallariyla korunur.
+env:
+  EXPO_PUBLIC_SUPABASE_URL: https://rhbxhdxvluampupvbvwu.supabase.co
+  EXPO_PUBLIC_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJoYnhoZHh2bHVhbXB1cHZidnd1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwMzU2NDQsImV4cCI6MjExMTYxMTY0NH0.mbIUyWd0m-bfSjuNbLNc9uvZYNs0Ix70X1lDP1N6bv8
+
 jobs:
   apk:
     runs-on: ubuntu-latest

@@ -93,6 +93,31 @@ export async function accessToken(): Promise<string | null> {
 
 export class AuthCancelled extends Error {}
 
+export interface EnabledProviders {
+  google: boolean;
+  apple: boolean;
+  azure: boolean;
+}
+
+/**
+ * Supabase'de hangi giris yontemleri acik? Giris ekrani yalnizca acik olanlarin
+ * dugmesini gosterir: bir yontem panelden acildiginda dugmesi kendiliginden cikar.
+ * Ogrenilemezse (internet yok) hepsi gosterilir; tiklayinca anlasilir hata cikar.
+ */
+export async function enabledProviders(): Promise<EnabledProviders> {
+  const all = { google: true, apple: true, azure: true };
+  if (!config.supabaseUrl) return all;
+  try {
+    const r = await fetch(`${config.supabaseUrl.replace(/\/$/, '')}/auth/v1/settings`, { headers: { apikey: config.supabaseAnonKey } });
+    if (!r.ok) return all;
+    const j = (await r.json()) as { external?: Record<string, boolean> };
+    const e = j.external ?? {};
+    return { google: !!e.google, apple: !!e.apple, azure: !!e.azure };
+  } catch {
+    return all;
+  }
+}
+
 /**
  * Giris donus adresi. Web'de site bir alt klasorde yayinlaniyor olabilir
  * (GitHub Pages: /Tablet-Not-Uygulama); Linking.createURL bunu hesaba katmaz.

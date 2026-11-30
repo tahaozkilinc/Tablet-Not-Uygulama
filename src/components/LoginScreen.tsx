@@ -11,6 +11,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   appleNativeAvailable,
   AuthCancelled,
+  type EnabledProviders,
+  enabledProviders,
   type OAuthProvider,
   sendPasswordReset,
   signInWithAppleNative,
@@ -70,6 +72,7 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [nativeApple, setNativeApple] = useState(false);
+  const [providers, setProviders] = useState<EnabledProviders | null>(null);
   const [mode, setMode] = useState<Mode>('start');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -79,7 +82,9 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
 
   useEffect(() => {
     void appleNativeAvailable().then(setNativeApple);
+    void enabledProviders().then(setProviders);
   }, []);
+  const anyProvider = !!providers && (providers.google || providers.apple || providers.azure);
 
   const go = (m: Mode) => {
     setMode(m);
@@ -143,7 +148,7 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
 
           {mode === 'start' ? (
             <>
-              {nativeApple ? (
+              {providers?.apple && (nativeApple ? (
                 <AppleAuthentication.AppleAuthenticationButton
                   buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
                   buttonStyle={
@@ -157,17 +162,21 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
                 />
               ) : (
                 <ProviderButton id="apple" label={tx('Apple ile devam et')} icon={<AppleLogo color={t.label} />} busy={busy} onPress={() => run('apple', () => signInWithProvider('apple'))} />
+              ))}
+              {providers?.google && (
+                <ProviderButton id="google" label={tx('Google ile devam et')} icon={<GoogleLogo />} busy={busy} onPress={() => run('google', () => signInWithProvider('google'))} />
               )}
-              <ProviderButton id="google" label={tx('Google ile devam et')} icon={<GoogleLogo />} busy={busy} onPress={() => run('google', () => signInWithProvider('google'))} />
-              <ProviderButton id="azure" label={tx('Microsoft ile devam et')} icon={<MicrosoftLogo />} busy={busy} onPress={() => run('azure', () => signInWithProvider('azure'))} />
+              {providers?.azure && (
+                <ProviderButton id="azure" label={tx('Microsoft ile devam et')} icon={<MicrosoftLogo />} busy={busy} onPress={() => run('azure', () => signInWithProvider('azure'))} />
+              )}
 
-              <View style={styles.divider}>
+              {anyProvider && <View style={styles.divider}>
                 <View style={[styles.line, { backgroundColor: t.separator }]} />
                 <Text variant="caption" color={t.tertiary}>
                   {tx('ya da')}
                 </Text>
                 <View style={[styles.line, { backgroundColor: t.separator }]} />
-              </View>
+              </View>}
               <Button title={tx('E-posta ile giriş yap')} onPress={() => go('login')} />
               <Pressable onPress={() => go('signup')} style={{ alignSelf: 'center', marginTop: 16 }} accessibilityRole="button">
                 <Text variant="subhead" color={t.secondary}>
