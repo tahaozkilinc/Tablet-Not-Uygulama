@@ -19,8 +19,9 @@ import { loadAllNotes, useNoteList } from '@/lib/notes';
 import type { Note } from '@/lib/types';
 import { getLang, tx } from '@/i18n';
 import { goBack } from '@/lib/nav';
+import { membersOnly } from '@/components/MembersOnly';
 
-export default function CalendarScreen() {
+function CalendarScreen() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -313,3 +314,6 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
   chip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
 });
+
+// Misafir bu ekrani acamaz (bkz. MembersOnly).
+export default membersOnly(CalendarScreen);

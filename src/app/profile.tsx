@@ -7,8 +7,9 @@ import { AccountPage } from '@/components/settings/account';
 import { useTheme } from '@/components/theme';
 import { tx } from '@/i18n';
 import { goBack } from '@/lib/nav';
+import { membersOnly } from '@/components/MembersOnly';
 
-export default function ProfileScreen() {
+function ProfileScreen() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   return (
@@ -20,3 +21,6 @@ export default function ProfileScreen() {
     </View>
   );
 }
+
+// Misafir bu ekrani acamaz (bkz. MembersOnly).
+export default membersOnly(ProfileScreen);

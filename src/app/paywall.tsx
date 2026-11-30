@@ -15,6 +15,7 @@ import { buy, getPlanOptions, type PlanOption, purchasesAvailable, restore } fro
 import { friendlyMessage } from '@/lib/errors';
 import { tx } from '@/i18n';
 import { goBack } from '@/lib/nav';
+import { membersOnly } from '@/components/MembersOnly';
 
 /** Pro'nun faydalari (dil degisince yeniden olusturulur). */
 const benefits = () => [
@@ -24,7 +25,7 @@ const benefits = () => [
   tx('İsterseniz kendi yapay zekanızı bağlayın (Claude, ChatGPT, Gemini)'),
 ];
 
-export default function PaywallScreen() {
+function PaywallScreen() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const profile = useProfile();
@@ -181,3 +182,6 @@ const styles = StyleSheet.create({
   option: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 10 },
   links: { flexDirection: 'row', justifyContent: 'center', gap: 18, marginTop: 10 },
 });
+
+// Misafir bu ekrani acamaz (bkz. MembersOnly).
+export default membersOnly(PaywallScreen);

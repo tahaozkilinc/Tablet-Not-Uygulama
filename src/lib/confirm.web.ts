@@ -2,8 +2,8 @@
 import { tx } from '../i18n';
 import { showDialog } from './dialog';
 
-export function confirm(title: string, message: string, okLabel = tx('Sil'), destructive = true): Promise<boolean> {
-  return showDialog({ title, message, okLabel, cancelLabel: tx('Vazgeç'), destructive });
+export function confirm(title: string, message: string, okLabel = tx('Sil'), destructive = true, cancelLabel = tx('Vazgeç')): Promise<boolean> {
+  return showDialog({ title, message, okLabel, cancelLabel, destructive });
 }
 
 export function notify(title: string, message: string) {

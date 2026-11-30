@@ -12,6 +12,7 @@ import { AdSlot } from '@/components/AdSlot';
 import { Tip } from '@/components/Tip';
 import { Button, EmptyState, IconButton, Pill, Text } from '@/components/ui';
 import { becomeMember, useProfile } from '@/lib/account';
+import { useIsGuest } from '@/lib/auth';
 import { calibrationProgress, useCalibration } from '@/lib/calibration';
 import { accountsEnabled } from '@/lib/config';
 import { confirm, notify } from '@/lib/confirm';
@@ -30,6 +31,7 @@ export default function NotesScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const list = useNoteList();
+  const guest = useIsGuest();
   const settings = useSettings();
   const calibration = useCalibration();
   const progress = calibrationProgress(calibration);
@@ -84,6 +86,20 @@ export default function NotesScreen() {
 
   const newNote = async () => {
     if (creating) return;
+    // Misafir tek bir notta dener; ikinci not icin uye olmasi istenir.
+    const own = guest ? (list ?? []).find((m) => !m.sample) : undefined;
+    if (own) {
+      const signUp = await confirm(
+        tx('Misafir olarak tek not açabilirsiniz'),
+        tx('Denemeye mevcut notunuzda devam edin. İstediğiniz kadar not açmak için ücretsiz üye olun; bu not cihazınızda kalır.'),
+        tx('Ücretsiz üye ol'),
+        false,
+        tx('Notuma dön'),
+      );
+      if (signUp) void becomeMember();
+      else router.push({ pathname: '/note/[id]', params: { id: own.id } });
+      return;
+    }
     setCreating(true);
     try {
       const meeting = settings.meetingAutofill ? await findCurrentMeeting() : null;
@@ -108,9 +124,16 @@ export default function NotesScreen() {
         brand
         right={
           <>
-            <IconButton name="calendar" label={tx('Takvim')} onPress={() => router.push('/calendar')} />
-            {/* Profil ve sistem ayarlari ayni yerde: Ayarlar > Profil / Sistem ayarlari */}
-            <IconButton name="settings" label={tx('Ayarlar')} onPress={() => router.push('/settings')} />
+            {guest ? (
+              // Misafir ayarlari ve takvimi gormez; tek yolu ucretsiz uyelik (cikis da buradan).
+              <Button title={tx('Ücretsiz üye ol')} kind="tinted" small onPress={() => void becomeMember()} />
+            ) : (
+              <>
+                <IconButton name="calendar" label={tx('Takvim')} onPress={() => router.push('/calendar')} />
+                {/* Profil ve sistem ayarlari ayni yerde: Ayarlar > Profil / Sistem ayarlari */}
+                <IconButton name="settings" label={tx('Ayarlar')} onPress={() => router.push('/settings')} />
+              </>
+            )}
             <Button title={tx('Yeni not')} icon="pen" small onPress={newNote} loading={creating} style={{ marginLeft: 6 }} />
           </>
         }
@@ -135,10 +158,10 @@ export default function NotesScreen() {
         />
       </View>
 
-      {(progress < 1 || !aiReady || planNotice || profile?.guest) && (
+      {((progress < 1 && !guest) || !aiReady || planNotice || guest) && (
         <View style={styles.banners}>
           {/* Misafir: kalan soru hakki ve ucretsiz uyelik */}
-          {profile?.guest && (
+          {guest && profile?.guest && (
             <View style={[styles.banner, { backgroundColor: t.surface, borderColor: profile.guestLeft ? t.border : t.danger }]}>
               <View style={[styles.bannerIcon, { backgroundColor: profile.guestLeft ? t.accentSoft : t.dangerSoft }]}>
                 <Icon name="person" color={profile.guestLeft ? t.accent : t.danger} />
@@ -170,7 +193,7 @@ export default function NotesScreen() {
               <Icon name="chevronRight" color={t.tertiary} size={18} />
             </Pressable>
           )}
-          {progress < 1 && (
+          {progress < 1 && !guest && (
             <Pressable onPress={() => router.push('/calibration')} style={[styles.banner, { backgroundColor: t.surface, borderColor: t.border }]}>
               <View style={[styles.bannerIcon, { backgroundColor: t.accentSoft }]}>
                 <Icon name="pen" color={t.accent} />

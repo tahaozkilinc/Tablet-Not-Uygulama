@@ -3,10 +3,10 @@ import { Alert } from 'react-native';
 
 import { tx } from '../i18n';
 
-export function confirm(title: string, message: string, okLabel = tx('Sil'), destructive = true): Promise<boolean> {
+export function confirm(title: string, message: string, okLabel = tx('Sil'), destructive = true, cancelLabel = tx('Vazgeç')): Promise<boolean> {
   return new Promise((resolve) => {
     Alert.alert(title, message, [
-      { text: tx('Vazgeç'), style: 'cancel', onPress: () => resolve(false) },
+      { text: cancelLabel, style: 'cancel', onPress: () => resolve(false) },
       { text: okLabel, style: destructive ? 'destructive' : 'default', onPress: () => resolve(true) },
     ]);
   });

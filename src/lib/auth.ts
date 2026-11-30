@@ -80,6 +80,11 @@ export function useSession(): { session: Session | null; ready: boolean } {
   return useSyncExternalStore(subscribe, () => snapshot, () => snapshot);
 }
 
+/** Misafir (uye olmadan deneme) oturumu mu? */
+export function useIsGuest(): boolean {
+  return useSession().session?.user?.is_anonymous === true;
+}
+
 export function getSession(): Session | null {
   return current;
 }

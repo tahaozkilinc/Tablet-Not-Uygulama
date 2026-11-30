@@ -9,8 +9,9 @@ import { useTheme } from '@/components/theme';
 import { Text } from '@/components/ui';
 import { tx } from '@/i18n';
 import { goBack } from '@/lib/nav';
+import { membersOnly } from '@/components/MembersOnly';
 
-export default function SettingsSectionScreen() {
+function SettingsSectionScreen() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const { section } = useLocalSearchParams<{ section: string }>();
@@ -33,3 +34,6 @@ export default function SettingsSectionScreen() {
     </View>
   );
 }
+
+// Misafir bu ekrani acamaz (bkz. MembersOnly).
+export default membersOnly(SettingsSectionScreen);

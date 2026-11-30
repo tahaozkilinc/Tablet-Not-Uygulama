@@ -25,8 +25,9 @@ import { PAGE_WIDTH, type Stroke } from '@/lib/types';
 import { friendlyMessage } from '@/lib/errors';
 import { tx } from '@/i18n';
 import { goBack } from '@/lib/nav';
+import { membersOnly } from '@/components/MembersOnly';
 
-export default function CalibrationScreen() {
+function CalibrationScreen() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const settings = useSettings();
@@ -267,3 +268,6 @@ const styles = StyleSheet.create({
   tools: { flexDirection: 'row', borderRadius: 12, padding: 3, gap: 2 },
   sheet: { marginTop: 24, width: '100%', maxWidth: 720, borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, overflow: 'hidden', backgroundColor: PAPER.bg },
 });
+
+// Misafir bu ekrani acamaz (bkz. MembersOnly).
+export default membersOnly(CalibrationScreen);

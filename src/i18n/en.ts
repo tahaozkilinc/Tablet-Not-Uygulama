@@ -655,4 +655,8 @@ export const EN: Record<string, string> = {
   "Yakınlaştırmayı sıfırla": "Reset zoom",
   "Yazmak istediğiniz yere dokunun": "Tap where you want to type",
   "Yazın…": "Type…",
+  // Misafir: tek not
+  "Misafir olarak tek not açabilirsiniz": "As a guest you can open one note",
+  "Denemeye mevcut notunuzda devam edin. İstediğiniz kadar not açmak için ücretsiz üye olun; bu not cihazınızda kalır.": "Continue the trial in your current note. Sign up for free to open as many notes as you like; this note stays on your device.",
+  "Notuma dön": "Back to my note",
 };

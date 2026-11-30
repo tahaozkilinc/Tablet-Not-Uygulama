@@ -21,8 +21,9 @@ import { useProfile } from '@/lib/account';
 import { accountsEnabled } from '@/lib/config';
 import { useSettings } from '@/lib/settings';
 import { goBack } from '@/lib/nav';
+import { membersOnly } from '@/components/MembersOnly';
 
-export default function SettingsScreen() {
+function SettingsScreen() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -150,3 +151,6 @@ const styles = StyleSheet.create({
   item: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingHorizontal: 12, borderRadius: radius.sm + 2, marginBottom: 2 },
   content: { padding: 24, maxWidth: 760, width: '100%' },
 });
+
+// Misafir bu ekrani acamaz (bkz. MembersOnly).
+export default membersOnly(SettingsScreen);
