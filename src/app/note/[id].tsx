@@ -368,7 +368,7 @@ export default function NoteScreen() {
               aiReady={aiReady}
               onRead={() => {
                 if (!aiReady) {
-                  router.push('/settings');
+                  router.push({ pathname: '/settings/[section]', params: { section: 'ai' } });
                   return;
                 }
                 if (idleTimer.current) clearTimeout(idleTimer.current);

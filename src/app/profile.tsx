@@ -1,4 +1,4 @@
-/** Profil: hesap bilgisi, uyelik durumu, ayarlar, cikis ve hesap silme. */
+/** Hesap ve uyelik (Ayarlar > Profil'den acilir): hesap bilgisi, plan, cikis ve hesap silme. */
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
@@ -31,7 +31,7 @@ export default function ProfileScreen() {
   if (!profile) {
     return (
       <View style={{ flex: 1, backgroundColor: t.background }}>
-        <Header title="Profil" onBack={() => router.back()} maxWidth={760} />
+        <Header title="Hesap" onBack={() => router.back()} maxWidth={760} />
         <ActivityIndicator style={{ marginTop: 40 }} />
       </View>
     );
@@ -65,7 +65,7 @@ export default function ProfileScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: t.background }}>
-      <Header title="Profil" onBack={() => router.back()} maxWidth={760} />
+      <Header title="Hesap" onBack={() => router.back()} maxWidth={760} />
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]} keyboardShouldPersistTaps="handled">
         <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
           <View style={[styles.avatar, { backgroundColor: t.accentSoft }]}>
@@ -119,7 +119,6 @@ export default function ProfileScreen() {
         </Section>
 
         <Section>
-          <Row title="Ayarlar" icon="settings" onPress={() => router.push('/settings')} chevron />
           {config.privacyUrl ? <Row title="Gizlilik politikası" onPress={() => void WebBrowser.openBrowserAsync(config.privacyUrl)} chevron /> : null}
           {config.termsUrl ? <Row title="Kullanım koşulları" onPress={() => void WebBrowser.openBrowserAsync(config.termsUrl)} chevron /> : null}
           {config.supportEmail ? <Row title="Destek" value={config.supportEmail} onPress={() => void Linking.openURL(`mailto:${config.supportEmail}`)} last /> : null}

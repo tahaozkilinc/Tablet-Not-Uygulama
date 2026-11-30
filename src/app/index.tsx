@@ -104,11 +104,8 @@ export default function NotesScreen() {
         right={
           <>
             <IconButton name="calendar" label="Takvim" onPress={() => router.push('/calendar')} />
-            {accountsEnabled ? (
-              <IconButton name="person" label="Profil" onPress={() => router.push('/profile')} />
-            ) : (
-              <IconButton name="settings" label="Ayarlar" onPress={() => router.push('/settings')} />
-            )}
+            {/* Profil ve sistem ayarlari ayni yerde: Ayarlar > Profil / Sistem ayarlari */}
+            <IconButton name="settings" label="Ayarlar" onPress={() => router.push('/settings')} />
             <Button title="Yeni not" icon="pen" small onPress={newNote} loading={creating} style={{ marginLeft: 6 }} />
           </>
         }
@@ -166,7 +163,7 @@ export default function NotesScreen() {
             </Pressable>
           )}
           {!aiReady && (
-            <Pressable onPress={() => router.push('/settings')} style={[styles.banner, { backgroundColor: t.surface, borderColor: t.border }]}>
+            <Pressable onPress={() => router.push({ pathname: '/settings/[section]', params: { section: 'ai' } })} style={[styles.banner, { backgroundColor: t.surface, borderColor: t.border }]}>
               <View style={[styles.bannerIcon, { backgroundColor: t.warningSoft }]}>
                 <Icon name="sparkle" color={t.warning} />
               </View>

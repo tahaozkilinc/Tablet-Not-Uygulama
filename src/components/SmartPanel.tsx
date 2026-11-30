@@ -176,7 +176,7 @@ function StatusLine({ readState, note, hasNewInk, aiReady }: { readState: ReadSt
     if ((readState.code === 'quota' || readState.code === 'auth') && !accountsEnabled) {
       // Kredi ya da anahtar sorunu: kullaniciyi dogrudan cozume goturur.
       return (
-        <Pressable onPress={() => router.push('/settings')}>
+        <Pressable onPress={() => router.push({ pathname: '/settings/[section]', params: { section: 'ai' } })}>
           <Text variant="footnote" color={t.danger} numberOfLines={4}>
             {readState.message} <Text variant="footnote" color={t.accent} style={{ fontWeight: '600' }}>Ayarları aç</Text>
           </Text>
@@ -282,7 +282,7 @@ function QuestionCard({ noteId, insight }: { noteId: string; insight: Insight })
               Henüz cevaplanmadı.
             </Text>
           ) : (
-            <Pressable onPress={() => router.push('/settings')}>
+            <Pressable onPress={() => router.push({ pathname: '/settings/[section]', params: { section: 'ai' } })}>
               <Text variant="footnote" color={t.warning}>
                 Soruları cevaplamak için yapay zekayı bağlayın: Ayarlar &gt; Yapay zeka (ücretsiz Gemini anahtarı yeterli).
               </Text>

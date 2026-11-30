@@ -104,7 +104,7 @@ export default function Welcome() {
     await markWelcomeSeen();
     router.back();
     if (to === 'sample') router.push({ pathname: '/note/[id]', params: { id: SAMPLE_ID } });
-    if (to === 'settings') router.push('/settings');
+    if (to === 'settings') router.push({ pathname: '/settings/[section]', params: { section: 'ai' } });
   };
 
   return (
