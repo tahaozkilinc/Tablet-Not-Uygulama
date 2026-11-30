@@ -29,6 +29,7 @@ import { initPurchases } from '@/lib/purchases';
 import { initNotifications } from '@/lib/reminders';
 import { loadSettings } from '@/lib/settings';
 import { loadSkia } from '@/lib/skiaReady';
+import '@/lib/webSetup';
 import { tx, useLang } from '@/i18n';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});

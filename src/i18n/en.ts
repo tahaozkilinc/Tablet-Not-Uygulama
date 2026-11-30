@@ -612,4 +612,10 @@ export const EN: Record<string, string> = {
   "Yazdıklarınız okunuyor": "Reading what you wrote",
   "açmak için yukarı kaydırın": "swipe up to open",
   "{0} hatırlatıcı": "{0} reminder|{0} reminders",
+  // Telefonda sagdan acilan panel
+  "Cevap geldi": "Answer ready",
+  "Cevaplanıyor…": "Answering…",
+  "Okunuyor…": "Reading…",
+  "Sorular, özet ve hatırlatıcılar sağdaki sekmede. Açmak için sola kaydırın ya da dokunun. Okunurken orada yükleniyor işareti, cevap gelince kırmızı rozet çıkar.": "Questions, summary and reminders are in the tab on the right. Swipe left or tap to open. A spinner shows there while reading, and a red badge when an answer arrives.",
+  "{0} cevap geldi": "{0} answer ready|{0} answers ready",
 };

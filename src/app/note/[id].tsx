@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isConfigured, readNote, useReadState } from '@/ai';
 import { InkCanvas, type InkTool } from '@/components/InkCanvas';
-import { PanelSheet, SHEET_BAR } from '@/components/PanelSheet';
+import { DRAWER_TAB, DRAWER_TAB_TOP, PanelDrawer } from '@/components/PanelDrawer';
 import { SmartPanel } from '@/components/SmartPanel';
 import { fonts, PEN_COLORS, PEN_WIDTHS, useTheme } from '@/components/theme';
 import { Tip } from '@/components/Tip';
@@ -328,7 +328,8 @@ export default function NoteScreen() {
           : 'idle';
   const questionCount = note.insights.filter(isAnswerable).length;
   const taskCount = note.insights.filter((i) => (i.kind === 'task' || i.kind === 'reminder') && i.status !== 'done').length;
-  const sheetTitle =
+  // Ekran okuyucu icin sekmenin adi: durum ve ne ise yaradigi.
+  const drawerLabel = [
     status === 'answer'
       ? unseen.length === 1
         ? tx('Sorunuzun cevabı geldi')
@@ -336,62 +337,63 @@ export default function NoteScreen() {
       : status === 'error'
         ? tx('Okunamadı')
         : status === 'answering'
-          ? answeringCount === 1
-            ? tx('Sorunuz cevaplanıyor…')
-            : tx('{0} soru cevaplanıyor…', answeringCount)
+          ? tx('Sorunuz cevaplanıyor…')
           : status === 'reading'
             ? tx('Not okunuyor…')
-            : tx('Sorular · Özet · Hatırlatıcılar');
-  const sheetSubtitle = panelOpen
-    ? tx('Kapatmak için aşağı kaydırın')
-    : status === 'answer'
-      ? tx('Görmek için dokunun ya da yukarı kaydırın')
-      : status === 'error'
-        ? tx('Ayrıntı için dokunun')
-        : status === 'answering'
-          ? tx('Soru gönderildi, cevap bekleniyor')
-          : status === 'reading'
-            ? tx('Yazdıklarınız okunuyor')
-            : [questionCount ? tx('{0} soru', questionCount) : '', taskCount ? tx('{0} hatırlatıcı', taskCount) : '', tx('açmak için yukarı kaydırın')]
-                .filter(Boolean)
-                .join(' · ');
-  const sheetBar = (
-    <View style={styles.sheetRow} accessibilityLiveRegion="polite">
-      <View
-        style={[
-          styles.statusIcon,
-          { backgroundColor: status === 'answer' ? t.success : status === 'error' ? t.dangerSoft : t.accentSoft },
-        ]}>
-        {status === 'answer' ? (
-          <Icon name="bell" size={20} color="#FFFFFF" />
-        ) : status === 'answering' || status === 'reading' ? (
-          <ActivityIndicator size="small" color={t.accent} />
-        ) : status === 'error' ? (
-          <Icon name="alert" size={20} color={t.danger} />
-        ) : (
-          <Icon name="list" size={20} color={t.accent} />
-        )}
-        {status === 'answer' ? (
-          <View style={[styles.badge, { top: -4, right: -4, backgroundColor: t.danger, borderColor: t.surface }]}>
-            <Text variant="caption" color="#FFFFFF" style={{ fontWeight: '700', fontSize: 11, lineHeight: 14 }}>
-              {unseen.length}
-            </Text>
-          </View>
-        ) : null}
+            : '',
+    tx('Sorular · Özet · Hatırlatıcılar'),
+    questionCount ? tx('{0} soru', questionCount) : '',
+    taskCount ? tx('{0} hatırlatıcı', taskCount) : '',
+  ]
+    .filter(Boolean)
+    .join('. ');
+  // Sag kenardaki sekme: durum ikonu (yukleniyor / kirmizi zil) ve acma yonu.
+  const drawerTab = (
+    <View style={{ alignItems: 'center', gap: 8 }} accessibilityLiveRegion="polite">
+      {status === 'answering' || status === 'reading' ? (
+        <ActivityIndicator size="small" color={t.accent} />
+      ) : status === 'answer' ? (
+        <Icon name="bell" size={22} color={t.danger} strokeWidth={2.1} />
+      ) : status === 'error' ? (
+        <Icon name="alert" size={22} color={t.danger} />
+      ) : (
+        <Icon name="list" size={22} color={t.accent} />
+      )}
+      <View style={{ transform: [{ rotate: panelOpen ? '0deg' : '180deg' }] }}>
+        <Icon name="chevronRight" size={18} color={t.secondary} />
       </View>
-      <View style={{ flex: 1 }}>
-        <Text variant="subhead" color={status === 'answer' ? t.success : status === 'error' ? t.danger : t.label} style={{ fontWeight: '600' }} numberOfLines={1}>
-          {sheetTitle}
-        </Text>
-        <Text variant="caption" color={t.secondary} numberOfLines={1}>
-          {sheetSubtitle}
-        </Text>
-      </View>
-      <View style={{ transform: [{ rotate: panelOpen ? '90deg' : '-90deg' }] }}>
-        <Icon name="chevronRight" size={22} color={t.secondary} />
-      </View>
+      {status === 'answer' ? (
+        <View style={[styles.badge, { top: -16, right: -6, backgroundColor: t.danger, borderColor: t.surface }]}>
+          <Text variant="caption" color="#FFFFFF" style={{ fontWeight: '700', fontSize: 11, lineHeight: 14 }}>
+            {unseen.length}
+          </Text>
+        </View>
+      ) : null}
     </View>
   );
+  // Sekmenin yanindaki kisa durum yazisi (yalnizca bir sey oluyorsa).
+  const drawerNote =
+    status === 'idle' ? null : (
+      <View
+        style={[
+          styles.drawerNote,
+          status === 'answer' || status === 'error'
+            ? { backgroundColor: t.danger }
+            : { backgroundColor: t.surface, borderColor: t.border, borderWidth: StyleSheet.hairlineWidth },
+        ]}>
+        <Text variant="footnote" color={status === 'answer' || status === 'error' ? '#FFFFFF' : t.label} style={{ fontWeight: '600' }} numberOfLines={1}>
+          {status === 'answer'
+            ? unseen.length === 1
+              ? tx('Cevap geldi')
+              : tx('{0} cevap geldi', unseen.length)
+            : status === 'error'
+              ? tx('Okunamadı')
+              : status === 'answering'
+                ? tx('Cevaplanıyor…')
+                : tx('Okunuyor…')}
+        </Text>
+      </View>
+    );
 
   return (
     <View style={{ flex: 1, backgroundColor: t.background }}>
@@ -468,7 +470,7 @@ export default function NoteScreen() {
         />
       )}
       <View style={styles.body}>
-        <View style={{ flex: 1, backgroundColor: t.paper, marginBottom: wide ? 0 : SHEET_BAR + insets.bottom }}>
+        <View style={{ flex: 1, backgroundColor: t.paper }}>
           <InkCanvas
             strokes={note.strokes}
             height={note.height}
@@ -499,9 +501,9 @@ export default function NoteScreen() {
             <Tip
               id="editor-panel"
               after="editor-write"
-              arrow="down-left"
-              text={tx('Sorular, özet ve hatırlatıcılar alttaki çubukta. Açmak için yukarı kaydırın ya da dokunun.')}
-              style={{ bottom: 14, left: 12 }}
+              arrow="right"
+              text={tx('Sorular, özet ve hatırlatıcılar sağdaki sekmede. Açmak için sola kaydırın ya da dokunun. Okunurken orada yükleniyor işareti, cevap gelince kırmızı rozet çıkar.')}
+              style={{ top: DRAWER_TAB_TOP + 20, right: DRAWER_TAB + 12 }}
             />
           )}
           {wide && !panelOpen && (unseen.length > 0 || answeringCount > 0 || readState.state !== 'idle') ? (
@@ -550,9 +552,9 @@ export default function NoteScreen() {
         </View>
         {wide && panelOpen && <View style={{ width: Math.min(420, Math.max(340, width * 0.32)) }}>{panel}</View>}
         {!wide && (
-          <PanelSheet open={panelOpen} onOpenChange={setPanel} label={`${sheetTitle}. ${sheetSubtitle}`} bar={sheetBar}>
+          <PanelDrawer open={panelOpen} onOpenChange={setPanel} label={drawerLabel} tab={drawerTab} note={drawerNote}>
             {panel}
-          </PanelSheet>
+          </PanelDrawer>
         )}
       </View>
     </View>
@@ -606,9 +608,19 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   paletteRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 2 },
-  body: { flex: 1, flexDirection: 'row' },
-  sheetRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 6 },
-  statusIcon: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  // Kapali cekmece ekranin sag disinda bekler; sayfa yana kaymasin.
+  body: { flex: 1, flexDirection: 'row', overflow: 'hidden' },
+  drawerNote: {
+    paddingHorizontal: 12,
+    minHeight: 32,
+    justifyContent: 'center',
+    borderRadius: 16,
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 4,
+  },
   pillWrap: { position: 'absolute', left: 12, right: 12, alignItems: 'center', zIndex: 5 },
   pill: {
     flexDirection: 'row',
