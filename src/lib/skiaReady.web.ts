@@ -5,5 +5,7 @@
 import { LoadSkiaWeb } from '@shopify/react-native-skia/lib/module/web';
 
 export function loadSkia(): Promise<void> {
-  return LoadSkiaWeb({ locateFile: (file: string) => `/${file}` });
+  // Site bir alt klasorde yayinlandiysa (GitHub Pages) dosya da oradadir.
+  const base = process.env.EXPO_BASE_URL ?? '';
+  return LoadSkiaWeb({ locateFile: (file: string) => `${base}/${file}` });
 }

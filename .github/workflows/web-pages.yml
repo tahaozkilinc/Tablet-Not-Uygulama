@@ -1,0 +1,71 @@
+# Web deneme surumunu derler ve GitHub Pages'te yayinlar:
+#   https://<kullanici>.github.io/<depo>/
+#
+# Derlenen site "gh-pages" dalina konur. Ilk seferde depo ayarlarindan bir kez
+# acmak gerekir: Settings > Pages > Source: "Deploy from a branch",
+# Branch: gh-pages, klasor: / (root) > Save.
+#
+# Web surumu hesapsiz (kisisel) moddadir: notlar ve yapay zeka anahtari
+# yalnizca ziyaretcinin kendi tarayicisinda saklanir; sitede hicbir gizli
+# anahtar bulunmaz.
+name: Web (GitHub Pages)
+
+on:
+  push:
+    branches:
+      - main
+      - claude/gallant-galileo-tfd58y
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: web-pages
+  cancel-in-progress: true
+
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Bagimliliklar
+        run: npm ci
+
+      - name: Web surumunu derle
+        run: npx expo export --platform web --output-dir dist
+        env:
+          CI: 1
+          # Site depo adinin altindaki klasorde yayinlanir.
+          HATT_WEB_BASE_URL: /${{ github.event.repository.name }}
+
+      - name: GitHub Pages icin hazirla
+        run: |
+          # Skia motoru public/ klasorunden gelir; yoksa elle kopyala.
+          test -f dist/canvaskit.wasm || cp public/canvaskit.wasm dist/
+          # Dogrudan bir nota gidilince (ya da sayfa yenilenince) uygulama acilsin.
+          cp dist/index.html dist/404.html
+          # "_expo" klasoru Jekyll tarafindan atlanmasin.
+          touch dist/.nojekyll
+
+      - name: gh-pages dalina gonder
+        working-directory: dist
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init -q -b gh-pages
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Web surumu: ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+          echo "Yayin adresi: https://${GITHUB_REPOSITORY_OWNER}.github.io/${{ github.event.repository.name }}/" >> "$GITHUB_STEP_SUMMARY"
