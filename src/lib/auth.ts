@@ -20,6 +20,7 @@ import { AppState, Platform } from 'react-native';
 
 import { matchAuthLink, parseAuthCallback } from './authCallback';
 import { accountsEnabled, config } from './config';
+import { friendlyMessage } from './errors';
 import { sessionStorage } from './sessionStorage';
 import { tx } from '../i18n';
 
@@ -92,7 +93,17 @@ export async function accessToken(): Promise<string | null> {
 
 export class AuthCancelled extends Error {}
 
-const redirectTo = () => Linking.createURL('auth/callback');
+/**
+ * Giris donus adresi. Web'de site bir alt klasorde yayinlaniyor olabilir
+ * (GitHub Pages: /Tablet-Not-Uygulama); Linking.createURL bunu hesaba katmaz.
+ */
+function authUrl(path: 'auth/callback' | 'auth/reset'): string {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    return `${window.location.origin}${process.env.EXPO_BASE_URL ?? ''}/${path}`;
+  }
+  return Linking.createURL(path);
+}
+const redirectTo = () => authUrl('auth/callback');
 
 // Tek kullanimlik kodlar: Android'de ayni yonlendirme hem tarayici oturumuna hem
 // uygulama baglanti dinleyicisine dusebilir; ayni kod iki kez denenmez.
@@ -108,6 +119,19 @@ function claimCode(code: string): boolean {
 export async function signInWithProvider(provider: OAuthProvider): Promise<void> {
   if (!supabase) throw new Error(tx('Hesap sistemi yapılandırılmamış.'));
   const to = redirectTo();
+  if (Platform.OS === 'web') {
+    // Web: sayfa Google / Microsoft / Apple'a gider, donuste kod /auth/callback'te islenir.
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider,
+      options: {
+        redirectTo: to,
+        scopes: provider === 'azure' ? 'openid email profile offline_access' : undefined,
+        queryParams: provider === 'google' ? { prompt: 'select_account' } : undefined,
+      },
+    });
+    if (error) throw new Error(tx('Giriş başlatılamadı.'));
+    return;
+  }
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider,
     options: {
@@ -173,7 +197,11 @@ export async function signInWithAppleNative(): Promise<void> {
  * Hata mesajlari bilerek genel tutulur: "bu e-posta kayitli mi" sorusuna
  * cevap vermez (hesap varligini sizdirma / numaralandirma saldirisina karsi).
  */
-function emailAuthMessage(err: { code?: string; status?: number } | null): string {
+function emailAuthMessage(err: { code?: string; status?: number; name?: string; message?: string } | null): string {
+  // Ag sorunu ya da sunucu hatasi "sifre hatali" diye gosterilmez.
+  if (!err?.code && (err?.name === 'AuthRetryableFetchError' || !err?.status || err.status >= 500)) {
+    return friendlyMessage(err, tx('Giriş yapılamadı. Tekrar deneyin.'));
+  }
   switch (err?.code) {
     case 'email_not_confirmed':
       return tx('E-posta adresiniz henüz doğrulanmadı. Gelen kutunuzdaki bağlantıya dokunun.');
@@ -187,8 +215,11 @@ function emailAuthMessage(err: { code?: string; status?: number } | null): strin
     case 'signup_disabled':
     case 'email_provider_disabled':
       return tx('E-posta ile üyelik şu an kapalı.');
-    default:
+    case 'invalid_credentials':
+    case 'user_not_found':
       return tx('E-posta ya da şifre hatalı.');
+    default:
+      return err?.status === 400 ? tx('E-posta ya da şifre hatalı.') : tx('Giriş yapılamadı. Tekrar deneyin.');
   }
 }
 
@@ -218,7 +249,7 @@ export async function signUpWithEmail(name: string, email: string, password: str
 export async function sendPasswordReset(email: string): Promise<void> {
   if (!supabase) throw new Error(tx('Hesap sistemi yapılandırılmamış.'));
   const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
-    redirectTo: Linking.createURL('auth/reset'),
+    redirectTo: authUrl('auth/reset'),
   });
   if (error && (error.code === 'over_request_rate_limit' || error.code === 'over_email_send_rate_limit')) {
     throw new Error(emailAuthMessage(error));
@@ -247,7 +278,7 @@ if (supabase) {
  */
 export async function handleAuthLink(url: string | null): Promise<'signed-in' | 'recovery' | 'verified' | null> {
   if (!supabase || !url) return null;
-  const target = matchAuthLink(url, redirectTo(), Linking.createURL('auth/reset'));
+  const target = matchAuthLink(url, redirectTo(), authUrl('auth/reset'));
   if (!target) return null;
   // Tarayici girisi suruyorsa kodu o akis kullanir.
   if (target.kind === 'signed-in' && oauthInFlight) return null;

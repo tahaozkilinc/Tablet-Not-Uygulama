@@ -263,7 +263,7 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
           )}
 
           <Text variant="footnote" color={t.secondary} style={{ marginTop: 28 }}>
-            {tx('İlk ay ücretsiz. Sonrasında Hatt Pro aboneliğiyle devam edebilirsiniz.')}
+            {tx('Ücretsiz kullanın. Daha iyi okuma ve reklamsız kullanım için Hatt Pro.')}
           </Text>
         </View>
 

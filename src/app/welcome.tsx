@@ -15,7 +15,7 @@ import { InkLine } from '@/components/InkLine';
 import { Wordmark } from '@/components/LoginScreen';
 import { fonts, PAPER, radius, useTheme } from '@/components/theme';
 import { Button, Text } from '@/components/ui';
-import { accountsEnabled } from '@/lib/config';
+import { accountsEnabled, serverEnabled } from '@/lib/config';
 import { markWelcomeSeen, SAMPLE_ID } from '@/lib/onboarding';
 import { tx } from '@/i18n';
 
@@ -162,7 +162,7 @@ export default function Welcome() {
             <View style={{ marginTop: 24, gap: 10 }}>
               <Button title={tx('Örnek notu incele')} onPress={() => void finish('sample')} />
               <Button title={tx('Hemen başla')} kind="tinted" onPress={() => void finish()} />
-              {!accountsEnabled && !aiReady && (
+              {(!accountsEnabled || !serverEnabled) && !aiReady && (
                 <View style={[styles.note, { backgroundColor: t.accentSoft }]}>
                   <Text variant="footnote">
                     {tx('Kendi notlarınızın okunması için ücretsiz bir Gemini anahtarı bağlayın; Google hesabınızla 1 dakikada alınır.')}

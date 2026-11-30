@@ -26,5 +26,12 @@ export const config = {
   adsPreview: process.env.EXPO_PUBLIC_ADS_PREVIEW === '1',
 };
 
-/** Giris, profil ve ucretli uyelik acik mi? */
-export const accountsEnabled = !!(config.supabaseUrl && config.supabaseAnonKey && config.apiUrl);
+/** Giris (e-posta, Google, Apple, Microsoft) ve profil acik mi? Yalnizca Supabase yeter. */
+export const accountsEnabled = !!(config.supabaseUrl && config.supabaseAnonKey);
+
+/**
+ * Hatt'in yapay zeka sunucusu var mi? Varsa ucretsiz plan sunucunun Gemini
+ * anahtariyla, Pro Claude ile calisir. Yoksa giris yapan kullanici da kendi
+ * (ucretsiz) yapay zeka anahtarini baglar.
+ */
+export const serverEnabled = !!config.apiUrl;

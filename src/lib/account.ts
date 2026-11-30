@@ -7,7 +7,7 @@ import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
 
 import { accessToken, getSession, signOut, supabase } from './auth';
-import { accountsEnabled, config } from './config';
+import { accountsEnabled, config, serverEnabled } from './config';
 import { computeEntitlement, type Entitlement } from './entitlement';
 import { clearKv } from './kv';
 import { deleteNote, listNotes } from './notes';
@@ -94,6 +94,7 @@ export async function updateName(name: string): Promise<void> {
 }
 
 async function api(path: string, method: 'GET' | 'POST' | 'DELETE'): Promise<Response> {
+  if (!serverEnabled) throw new Error(tx('Bu işlem için Hatt sunucusu gerekiyor ve henüz kurulmadı.'));
   const token = await accessToken();
   if (!token) throw new Error(tx('Oturum bulunamadı. Lütfen yeniden giriş yapın.'));
   const controller = new AbortController();

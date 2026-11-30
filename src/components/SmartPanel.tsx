@@ -11,7 +11,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View }
 import { router } from 'expo-router';
 
 import { answerInsight, isResearchConfigured, learnFromEdit, type ReadState, researcherLabel, setInsightDue, toggleInsightDone } from '@/ai';
-import { accountsEnabled } from '@/lib/config';
+import { accountsEnabled, serverEnabled } from '@/lib/config';
 import { notify } from '@/lib/confirm';
 import { formatRelative, formatTime, parseIso, quickDueOptions } from '@/lib/dates';
 import { isAnswerable, kindLabel } from '@/lib/insights';
@@ -203,7 +203,7 @@ function StatusLine({ readState, note, hasNewInk, aiReady }: { readState: ReadSt
         </Pressable>
       );
     }
-    if ((readState.code === 'quota' || readState.code === 'auth') && !accountsEnabled) {
+    if ((readState.code === 'quota' || readState.code === 'auth') && (!accountsEnabled || !serverEnabled)) {
       // Kredi ya da anahtar sorunu: kullaniciyi dogrudan cozume goturur.
       return (
         <Pressable onPress={() => router.push({ pathname: '/settings/[section]', params: { section: 'ai' } })}>

@@ -10,7 +10,7 @@ import { availableGeminiModels, researcherLabel, testConnection } from '@/ai';
 import type { GeminiModelInfo } from '@/ai/gemini';
 import { cleanApiKey } from '@/ai/keys';
 import { useProfile } from '@/lib/account';
-import { accountsEnabled, config } from '@/lib/config';
+import { accountsEnabled, config, serverEnabled } from '@/lib/config';
 import { getApiKey, type ProviderId, setApiKey, type Settings, updateSettings, useSettings } from '@/lib/settings';
 import { friendlyMessage } from '@/lib/errors';
 
@@ -71,7 +71,7 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
 function useByok(): boolean {
   const s = useSettings();
   const isPro = useProfile()?.ent.plan === 'pro';
-  return !accountsEnabled || config.allowByok || (isPro && s.useOwnAi);
+  return !accountsEnabled || !serverEnabled || config.allowByok || (isPro && s.useOwnAi);
 }
 
 // ---------------------------------------------------------------- yapay zeka
@@ -94,7 +94,7 @@ function AiSettings() {
   const byok = useByok();
   return (
     <>
-      {accountsEnabled && <AccountAiSection />}
+      {accountsEnabled && serverEnabled && <AccountAiSection />}
       {byok && <KeySection />}
     </>
   );

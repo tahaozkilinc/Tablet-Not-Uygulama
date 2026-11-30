@@ -21,7 +21,7 @@ import { addToSystem, cancelReminder, scheduleReminder } from '@/lib/reminders';
 import { renderCalibrationSheet, renderNoteImages } from '@/lib/render';
 import { featuresActive, isPro } from '@/lib/account';
 import { accessToken } from '@/lib/auth';
-import { accountsEnabled, config } from '@/lib/config';
+import { accountsEnabled, config, serverEnabled } from '@/lib/config';
 import { getApiKey, getMcpToken, getSettings, type McpServer, type Settings, updateSettings } from '@/lib/settings';
 import { diffWords } from '@/lib/textdiff';
 import type { Insight, Note } from '@/lib/types';
@@ -132,7 +132,7 @@ export function readerLabel(s: Settings = getSettings()): string {
 
 /** Hesapli surumde Pro kullanici kendi yapay zekasini sectiyse istekler cihazdan gider. */
 function ownAi(): boolean {
-  return !accountsEnabled || (isPro() && getSettings().useOwnAi);
+  return !accountsEnabled || !serverEnabled || (isPro() && getSettings().useOwnAi);
 }
 
 /** Hesapli surumde kullanilabilen modeller (ucretsiz plan icin secim listesi). */
