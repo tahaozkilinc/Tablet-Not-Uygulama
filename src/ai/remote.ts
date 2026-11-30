@@ -36,3 +36,22 @@ export function analyzeRemote(baseUrl: string, token: string, input: AnalyzeInpu
 export function answerRemote(baseUrl: string, token: string, input: AnswerInput): Promise<AnswerResult> {
   return post<AnswerResult>(baseUrl, token, '/v1/answer', input);
 }
+
+export interface RemoteModels {
+  plan: 'free' | 'pro';
+  freeTier?: boolean;
+  models: { id: string; label: string; free: boolean }[];
+}
+
+/** Hesabin planina gore kullanilabilen modeller (sunucu belirler). */
+export async function listModelsRemote(baseUrl: string, token: string): Promise<RemoteModels> {
+  let res: Response;
+  try {
+    res = await fetch(baseUrl.replace(/\/$/, '') + '/v1/models', { headers: { Authorization: `Bearer ${token}` } });
+  } catch {
+    throw new AiError('Sunucuya bağlanılamadı.', 'network');
+  }
+  const json = (await res.json().catch(() => null)) as RemoteModels & { error?: string };
+  if (!res.ok || !json) throw new AiError(json?.error || `Sunucu hatası (${res.status})`, res.status === 401 ? 'auth' : 'other');
+  return json;
+}

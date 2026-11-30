@@ -41,10 +41,18 @@ export function getProfile(): Profile | null {
   return profile;
 }
 
-/** Hesap modunda ucretli ozellikler kullanilabilir mi? (Gosterim icin; asil kontrol sunucuda.) */
+/**
+ * Yapay zeka ozellikleri kullanilabilir mi? Ucretsiz plan da okuma ve
+ * arastirma yapar (Gemini); hesap modunda yalnizca oturum gerekir.
+ */
 export function featuresActive(): boolean {
   if (!accountsEnabled) return true;
-  return !!profile?.ent.active;
+  return !!profile;
+}
+
+/** Pro plan mi? (Gosterim icin; hangi modelin kullanilacagina sunucu karar verir.) */
+export function isPro(): boolean {
+  return !!profile && profile.ent.plan === 'pro';
 }
 
 export async function loadProfile(): Promise<Profile | null> {

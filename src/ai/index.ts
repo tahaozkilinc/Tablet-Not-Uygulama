@@ -19,7 +19,7 @@ import { isActionable, isAnswerable, mergeGlossary, mergeInsights } from '@/lib/
 import { flushNote, getNote, updateNote } from '@/lib/notes';
 import { addToSystem, cancelReminder, scheduleReminder } from '@/lib/reminders';
 import { renderCalibrationSheet, renderNoteImages } from '@/lib/render';
-import { featuresActive } from '@/lib/account';
+import { featuresActive, isPro } from '@/lib/account';
 import { accessToken } from '@/lib/auth';
 import { accountsEnabled, config } from '@/lib/config';
 import { getApiKey, getMcpToken, getSettings, type McpServer, updateSettings } from '@/lib/settings';
@@ -31,7 +31,7 @@ import { analyzeWithGemini, answerWithGemini, type GeminiModelInfo, listGeminiMo
 import { modelLabel } from './models';
 import { analyzeWithOpenAi, answerWithOpenAi, makeOpenAiClient, toOpenAiError } from './openai';
 import { McpClient, McpError, type McpToolInfo } from './mcpClient';
-import { analyzeRemote, answerRemote } from './remote';
+import { analyzeRemote, answerRemote, listModelsRemote } from './remote';
 import { buildArguments, buildResearchPrompt, extractAnswer, isAllowedMcpUrl, pickDefaultTool } from './research';
 import type { AnalysisResult, AnalyzeInput, AnswerInput, AnswerResult, PersonalContext } from './schema';
 
@@ -62,7 +62,7 @@ export function useReadState(noteId: string): ReadState {
 // ---------------------------------------------------------------- saglayici
 
 export async function isConfigured(): Promise<boolean> {
-  if (accountsEnabled) return true;
+  if (!ownAi()) return true;
   const s = getSettings();
   if (s.provider === 'server') return !!s.serverUrl;
   return !!(await getApiKey(s.provider));
@@ -101,15 +101,26 @@ async function geminiModel(): Promise<string> {
 /** Ekranda "Okundu · ..." yaninda gosterilen model adi. */
 export function readerLabel(): string {
   const s = getSettings();
-  if (accountsEnabled) return 'Hatt';
+  if (!ownAi()) return 'Hatt';
   if (s.provider === 'gemini') return `${modelLabel('gemini', s.geminiModel)} · ücretsiz`;
   if (s.provider === 'claude') return modelLabel('claude', s.claudeModel);
   if (s.provider === 'openai') return modelLabel('openai', s.openaiModel);
   return 'Kendi sunucunuz';
 }
 
+/** Hesapli surumde Pro kullanici kendi yapay zekasini sectiyse istekler cihazdan gider. */
+function ownAi(): boolean {
+  return !accountsEnabled || (isPro() && getSettings().useOwnAi);
+}
+
+/** Hesapli surumde kullanilabilen modeller (ucretsiz plan icin secim listesi). */
+export async function accountModels() {
+  return listModelsRemote(config.apiUrl, await accountToken());
+}
+
 async function callAnalyze(input: Omit<AnalyzeInput, 'model'>): Promise<AnalysisResult & { readBy?: string }> {
-  if (accountsEnabled) return analyzeRemote(config.apiUrl, await accountToken(), { ...input, model: '' });
+  // Hangi modelin kullanilacagina sunucu karar verir; ucretsizde secilen model yalnizca istek olarak gider.
+  if (!ownAi()) return analyzeRemote(config.apiUrl, await accountToken(), { ...input, model: getSettings().freeModel });
   const s = getSettings();
   if (s.provider === 'server') {
     if (!s.serverUrl) throw new AiError('Sunucu adresi girilmemiş (Ayarlar).', 'auth');
@@ -138,7 +149,7 @@ async function callAnswer(input: Omit<AnswerInput, 'model' | 'mcpServers'>): Pro
         token: m.hasToken ? await getMcpToken(m.id) : undefined,
       })),
   );
-  if (accountsEnabled) return answerRemote(config.apiUrl, await accountToken(), { ...input, model: '', mcpServers });
+  if (!ownAi()) return answerRemote(config.apiUrl, await accountToken(), { ...input, model: s.freeModel, mcpServers });
   if (s.provider === 'server') {
     if (!s.serverUrl) throw new AiError('Sunucu adresi girilmemiş (Ayarlar).', 'auth');
     return answerRemote(s.serverUrl, await getApiKey('server'), { ...input, model: s.claudeModel, mcpServers });
@@ -277,7 +288,7 @@ interface ResearchRequest {
 /** Soruyu secili MCP aracina (kullanicinin yapay zekasina) gonderir. */
 async function researchViaMcp(req: ResearchRequest): Promise<AnswerResult> {
   if (!featuresActive()) {
-    throw new AiError('Deneme süreniz bitti. Devam etmek için Hatt Pro aboneliği gerekiyor.', 'payment');
+    throw new AiError('Oturum bulunamadı. Lütfen yeniden giriş yapın.', 'auth');
   }
   const s = getSettings();
   const server = researchServer();
@@ -510,7 +521,7 @@ export async function answerInsight(noteId: string, insightId: string): Promise<
       status: 'answered',
       answer: res.answer,
       sources: res.sources,
-      answeredBy: researcherLabel(),
+      answeredBy: (res as AnswerResult & { answeredBy?: string }).answeredBy ?? researcherLabel(),
     });
   } catch (err) {
     patchInsight(noteId, insightId, {

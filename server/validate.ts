@@ -33,7 +33,11 @@ export function isPublicHttpsUrl(raw: string): boolean {
 
 const profile = z.object({ name: text(100), role: text(200), about: text(1000) });
 
+/** Istemcinin istedigi model (yalnizca ucretsiz plandaki izinli listeden secilir). */
+const modelHint = z.string().max(80).regex(/^[a-z0-9.-]*$/).optional();
+
 export const AnalyzeSchema = z.object({
+  model: modelHint,
   pageImages: z.array(b64(3_000_000)).min(1).max(8),
   personal: z.object({
     profile,
@@ -55,6 +59,7 @@ export const AnalyzeSchema = z.object({
 });
 
 export const AnswerSchema = z.object({
+  model: modelHint,
   question: z.string().min(1).max(2000),
   kind: z.enum(['question', 'research']),
   noteText: text(20_000),

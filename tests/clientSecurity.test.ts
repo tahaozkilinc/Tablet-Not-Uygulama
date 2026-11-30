@@ -165,13 +165,15 @@ describe('MCP adresi kurali', () => {
   });
 });
 
-describe('abonelik hesabi', () => {
+describe('plan hesabi', () => {
   const now = Date.UTC(2026, 10, 29);
-  it('deneme bitince erisim kapanir, abonelikle acilir', () => {
-    expect(computeEntitlement({ trial_ends_at: new Date(now - 1000).toISOString(), pro_expires_at: null }, now).active).toBe(false);
-    expect(computeEntitlement({ trial_ends_at: new Date(now - 1000).toISOString(), pro_expires_at: new Date(now + 1000).toISOString() }, now).active).toBe(true);
+  it('aboneligi olmayan herkes ucretsiz planda (reklamli); abonelikle Pro', () => {
+    expect(computeEntitlement(null, now)).toMatchObject({ plan: 'free', ads: true });
+    expect(computeEntitlement({ trial_ends_at: new Date(now + 1e9).toISOString(), pro_expires_at: null }, now)).toMatchObject({ plan: 'free' });
+    expect(computeEntitlement({ pro_expires_at: new Date(now + 1000).toISOString() }, now)).toMatchObject({ plan: 'pro', ads: false });
+    expect(computeEntitlement({ pro_expires_at: new Date(now - 1000).toISOString() }, now)).toMatchObject({ plan: 'free' });
   });
-  it('bozuk tarih erisim acmaz', () => {
-    expect(computeEntitlement({ trial_ends_at: 'yarin', pro_expires_at: 'sonsuz' }, now).active).toBe(false);
+  it('bozuk tarih Pro acmaz', () => {
+    expect(computeEntitlement({ trial_ends_at: 'yarin', pro_expires_at: 'sonsuz' }, now).plan).toBe('free');
   });
 });

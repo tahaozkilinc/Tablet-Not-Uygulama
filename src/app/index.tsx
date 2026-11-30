@@ -36,14 +36,11 @@ export default function NotesScreen() {
   const full = fullFor && fullFor.list === list ? fullFor.notes : null;
   const [aiReady, setAiReady] = useState(true);
   const profile = useProfile();
-  // Deneme bitti ya da bitmek uzere: sade bir uyari (son 5 gun).
-  const planNotice = !accountsEnabled || !profile
-    ? null
-    : !profile.ent.active
-      ? { title: 'Ücretsiz deneme bitti', text: 'Notlarınız duruyor. Okuma ve araştırma için Hatt Pro ile devam edin.' }
-      : profile.ent.plan === 'trial' && profile.ent.daysLeft <= 5
-        ? { title: `Denemenin bitmesine ${profile.ent.daysLeft} gün`, text: 'Kesintisiz devam etmek için Hatt Pro planlarına göz atın.' }
-        : null;
+  // Pro aboneligin bitmesine az kaldiysa sade bir uyari (son 3 gun).
+  const planNotice =
+    accountsEnabled && profile?.ent.plan === 'pro' && profile.ent.daysLeft > 0 && profile.ent.daysLeft <= 3 && !profile.ent.proExpiresAt?.startsWith('9999')
+      ? { title: `Hatt Pro ${profile.ent.daysLeft} gün sonra bitiyor`, text: 'Yenilenmezse ücretsiz sürüme (Gemini) geçersiniz; notlarınız olduğu gibi kalır.' }
+      : null;
   const [creating, setCreating] = useState(false);
   const onboarding = useOnboarding();
   const welcomeShown = useRef(false);

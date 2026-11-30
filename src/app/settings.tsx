@@ -8,11 +8,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { availableGeminiModels, testConnection } from '@/ai';
 import type { GeminiModelInfo } from '@/ai/gemini';
 import { cleanApiKey } from '@/ai/keys';
+import { AccountAiSection } from '@/components/AccountAiSection';
 import { Header } from '@/components/Header';
 import { Icon } from '@/components/Icon';
 import { ResearchSettings } from '@/components/ResearchSettings';
 import { font, useTheme } from '@/components/theme';
 import { Button, Field, IconButton, Row, Section, Segmented, Text } from '@/components/ui';
+import { useProfile } from '@/lib/account';
 import { calibrationProgress, removeCorrection, useCalibration } from '@/lib/calibration';
 import { accountsEnabled, config } from '@/lib/config';
 import { resetOnboarding } from '@/lib/onboarding';
@@ -23,6 +25,7 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const s = useSettings();
   const calibration = useCalibration();
+  const isPro = useProfile()?.ent.plan === 'pro';
   // Anahtar ve test sonucu, hangi saglayiciya ait olduklariyla birlikte tutulur.
   const [keyState, setKeyState] = useState<{ provider: ProviderId; key: string } | null>(null);
   const keyLoaded = keyState?.provider === s.provider;
@@ -78,7 +81,8 @@ export default function SettingsScreen() {
       <ScrollView
         contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40, maxWidth: 760, width: '100%', alignSelf: 'center' }}
         keyboardShouldPersistTaps="handled">
-        {(!accountsEnabled || config.allowByok) && (
+        {accountsEnabled && <AccountAiSection />}
+        {(!accountsEnabled || config.allowByok || (isPro && s.useOwnAi)) && (
           <>
         <Section
           title="Yapay zeka (notu okuyan)"

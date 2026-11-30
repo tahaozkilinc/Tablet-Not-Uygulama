@@ -19,12 +19,20 @@
  *   CORS_ORIGINS              Web surumu icin izinli kaynaklar (virgulle)
  *   TRUST_PROXY               1 ise X-Forwarded-For'daki ilk IP kullanilir (yalnizca guvenilir vekil arkasinda)
  *   PORT, MODEL, RATE_PER_MINUTE, ANALYZE_PER_DAY, ANSWER_PER_DAY
+ *
+ * Ucretsiz plan (Google Gemini):
+ *   GEMINI_API_KEY            Google AI Studio anahtari (yoksa ucretsiz plan okuma yapamaz)
+ *   GEMINI_MODELS             Izinli modeller (virgulle); bos ise anahtarin eristigi Flash modelleri
+ *   GEMINI_FREE_TIER          1 (varsayilan): Google'in ucretsiz katmani; AEA/CH/UK kullanicilari reddedilir
+ *   COUNTRY_HEADER            Ulke kodunu tasiyan baslik (ornegin cf-ipcountry); bolge kisiti icin
+ *   FREE_ANALYZE_PER_DAY, FREE_ANSWER_PER_DAY   Ucretsiz plan gunluk sinirlari (varsayilan 120 / 40)
  */
 import { createServer } from 'node:http';
 
 import { analyzeWithClaude, answerWithClaude, makeClaudeClient } from '../src/ai/claude';
 import { createHandler } from './app';
 import { createStaticTokenVerifier, createSupabaseVerifier } from './auth';
+import { geminiFreeAi } from './freeAi';
 import { revenueCat, supabaseAdmin } from './supabase';
 
 const env = process.env;
@@ -53,6 +61,9 @@ const handler = createHandler({
     perMinute: Number(env.RATE_PER_MINUTE || 30),
     analyzePerDay: Number(env.ANALYZE_PER_DAY || 600),
     answerPerDay: Number(env.ANSWER_PER_DAY || 300),
+    freeAnalyzePerDay: Number(env.FREE_ANALYZE_PER_DAY || 120),
+    freeAnswerPerDay: Number(env.FREE_ANSWER_PER_DAY || 40),
+    countryHeader: env.COUNTRY_HEADER || undefined,
     ipPerMinute: 120,
     webhookAuth: env.REVENUECAT_WEBHOOK_AUTH,
     allowSandbox: env.ALLOW_SANDBOX === '1',
@@ -67,6 +78,13 @@ const handler = createHandler({
     analyze: (input) => analyzeWithClaude(client, input),
     answer: (input) => answerWithClaude(client, input),
   },
+  freeAi: env.GEMINI_API_KEY
+    ? geminiFreeAi({
+        apiKey: env.GEMINI_API_KEY,
+        models: (env.GEMINI_MODELS ?? '').split(',').map((m) => m.trim()).filter(Boolean),
+        freeTier: env.GEMINI_FREE_TIER !== '0',
+      })
+    : undefined,
   profiles: admin,
   admin,
   revenuecat: env.REVENUECAT_SECRET_KEY ? revenueCat(env.REVENUECAT_SECRET_KEY) : undefined,

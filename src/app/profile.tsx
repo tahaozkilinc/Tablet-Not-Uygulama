@@ -44,15 +44,13 @@ export default function ProfileScreen() {
     .join('')
     .slice(0, 2)
     .toLocaleUpperCase('tr');
-  const planTitle = ent.plan === 'pro' ? 'Hatt Pro' : ent.plan === 'trial' ? 'Ücretsiz deneme' : 'Deneme süresi bitti';
+  const planTitle = ent.plan === 'pro' ? 'Hatt Pro' : 'Ücretsiz';
   const planSub =
     ent.plan === 'pro'
       ? ent.proExpiresAt && !ent.proExpiresAt.startsWith('9999')
-        ? `${formatDate(new Date(ent.proExpiresAt))} tarihinde yenilenir`
-        : 'Aktif'
-      : ent.plan === 'trial'
-        ? `${ent.daysLeft} gün kaldı (${formatDate(new Date(ent.trialEndsAt!))})`
-        : 'Okuma ve araştırma için Hatt Pro gerekiyor';
+        ? `Claude Opus 5.5 · ${formatDate(new Date(ent.proExpiresAt))} tarihinde yenilenir`
+        : 'Claude Opus 5.5 · aktif'
+      : 'Notlarınızı Google Gemini okur · reklamlı';
 
   const act = async (key: string, fn: () => Promise<void>) => {
     setBusy(key);

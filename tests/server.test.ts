@@ -16,6 +16,7 @@ import type { AnalysisResult } from '@/ai/schema';
 
 import { createHandler, type Deps, type ServerConfig } from '../server/app';
 import { createStaticTokenVerifier, createSupabaseVerifier } from '../server/auth';
+import { geminiFreeAi } from '../server/freeAi';
 import { computeEntitlement, proStatusFrom } from '../server/billing';
 import { isPublicHttpsUrl } from '../server/validate';
 
@@ -70,7 +71,8 @@ const answerBody = (mcpUrl?: string) => ({
 
 let server: Server;
 let base = '';
-let calls: { analyze: unknown[]; answer: unknown[]; deleted: string[]; refreshed: string[]; setPro: [string, unknown][] };
+let calls: { analyze: unknown[]; answer: unknown[]; freeAnalyze: unknown[]; freeAnswer: unknown[]; deleted: string[]; refreshed: string[]; setPro: [string, unknown][] };
+let freeEnabled = true;
 let profiles: Map<string, { trial_ends_at: string | null; pro_expires_at: string | null }>;
 let logs: Record<string, unknown>[];
 let aiFails: Error | null;
@@ -85,6 +87,8 @@ function baseConfig(): ServerConfig {
     perMinute: 1000,
     analyzePerDay: 1000,
     answerPerDay: 1000,
+    freeAnalyzePerDay: 1000,
+    freeAnswerPerDay: 1000,
     ipPerMinute: 1000,
     webhookAuth: HOOK,
     allowSandbox: false,
@@ -112,6 +116,20 @@ async function start(overrides: Partial<ServerConfig> = {}) {
         return { answer: 'cevap', sources: [] };
       },
     },
+    // Ucretsiz plan: gercek model secim mantigi, sahte Gemini cagrisi.
+    freeAi: freeEnabled
+      ? {
+          ...geminiFreeAi({ apiKey: 'AIza-test', models: ['gemini-3.8-flash', 'gemini-3.5-flash-lite'], freeTier: true }),
+          analyze: async (input) => {
+            calls.freeAnalyze.push(input);
+            return analysis;
+          },
+          answer: async (input) => {
+            calls.freeAnswer.push(input);
+            return { answer: 'ucretsiz cevap', sources: [] };
+          },
+        }
+      : undefined,
     profiles: {
       get: async (uid) => profiles.get(uid) ?? null,
       setPro: async (uid, s) => {
@@ -158,9 +176,11 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   clock = Date.UTC(2026, 10, 29, 10);
-  calls = { analyze: [], answer: [], deleted: [], refreshed: [], setPro: [] };
+  calls = { analyze: [], answer: [], freeAnalyze: [], freeAnswer: [], deleted: [], refreshed: [], setPro: [] };
+  freeEnabled = true;
+  // A: Pro abone. B: ucretsiz plan.
   profiles = new Map([
-    [A, { trial_ends_at: new Date(clock + 10 * 86_400_000).toISOString(), pro_expires_at: null }],
+    [A, { trial_ends_at: null, pro_expires_at: new Date(clock + 10 * 86_400_000).toISOString() }],
     [B, { trial_ends_at: new Date(clock - 86_400_000).toISOString(), pro_expires_at: null }],
   ]);
   logs = [];
@@ -234,34 +254,85 @@ describe('kimlik dogrulama', () => {
   it('gecerli belirtecle hesap durumu doner', async () => {
     const r = await req('/v1/me', { token: await token() });
     expect(r.status).toBe(200);
-    expect(await r.json()).toMatchObject({ active: true, plan: 'trial', daysLeft: 10 });
+    expect(await r.json()).toMatchObject({ plan: 'pro', daysLeft: 10, ads: false });
+    expect(await (await req('/v1/me', { token: await token({ sub: B }) })).json()).toMatchObject({ plan: 'free', ads: true });
   });
 });
 
-describe('odeme ve deneme suresi', () => {
-  it('deneme suresi icindeki kullanici okuyabilir; model istemciden secilemez', async () => {
+describe('planlar: ucretsiz (Gemini) ve Pro (Claude)', () => {
+  it('Pro kullanici Claude ile okur; model istemciden secilemez', async () => {
     const r = await req('/v1/analyze', { token: await token(), body: analyzeBody() });
     expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ readBy: 'Claude Opus 5.5' });
     expect((calls.analyze[0] as { model: string }).model).toBe('claude-opus-5-5');
+    expect(calls.freeAnalyze).toHaveLength(0);
   });
-  it('deneme suresi bitmis ve aboneligi olmayan kullanici 402 alir, yapay zeka cagrilmaz', async () => {
+  it('ucretsiz kullanici engellenmez; Gemini ile okur, Claude hic cagrilmaz', async () => {
     const t = await token({ sub: B });
-    expect((await req('/v1/analyze', { token: t, body: analyzeBody() })).status).toBe(402);
-    expect((await req('/v1/answer', { token: t, body: answerBody() })).status).toBe(402);
+    const r = await req('/v1/analyze', { token: t, body: analyzeBody() });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ readBy: 'Gemini 3.8 Flash · ücretsiz' });
+    const a = await req('/v1/answer', { token: t, body: answerBody() });
+    expect(await a.json()).toMatchObject({ answer: 'ucretsiz cevap', answeredBy: 'Gemini 3.8 Flash · ücretsiz' });
     expect(calls.analyze).toHaveLength(0);
     expect(calls.answer).toHaveLength(0);
+    expect(calls.freeAnalyze).toHaveLength(1);
   });
-  it('abonelik yenilenince (RevenueCat dogrulamasi) erisim acilir', async () => {
+  it('ucretsiz kullanici izinli listeden model secebilir; ucretli model isteyemez', async () => {
     const t = await token({ sub: B });
-    const r = await req('/v1/subscription/refresh', { token: t, method: 'POST', body: {} });
-    expect(r.status).toBe(200);
-    expect(await r.json()).toMatchObject({ active: true, plan: 'pro' });
-    expect(calls.refreshed).toEqual([B]);
-    expect((await req('/v1/analyze', { token: t, body: analyzeBody() })).status).toBe(200);
+    await req('/v1/analyze', { token: t, body: { ...analyzeBody(), model: 'gemini-3.5-flash-lite' } });
+    await req('/v1/analyze', { token: t, body: { ...analyzeBody(), model: 'claude-opus-5-5' } });
+    expect(calls.freeAnalyze.map((c) => (c as { model: string }).model)).toEqual(['gemini-3.5-flash-lite', 'gemini-3.8-flash']);
+    expect(calls.analyze).toHaveLength(0);
   });
   it('istemcinin "ben aboneyim" demesi ise yaramaz (durum yalnizca sunucuda)', async () => {
     const t = await token({ sub: B, plan: 'pro', pro_expires_at: '2099-01-01' });
-    expect((await req('/v1/analyze', { token: t, body: { ...analyzeBody(), plan: 'pro' } })).status).toBe(402);
+    const r = await req('/v1/analyze', { token: t, body: { ...analyzeBody(), plan: 'pro' } });
+    expect(await r.json()).toMatchObject({ readBy: expect.stringContaining('ücretsiz') });
+    expect(calls.analyze).toHaveLength(0);
+  });
+  it('abonelik yenilenince (RevenueCat dogrulamasi) Pro modeline gecilir', async () => {
+    const t = await token({ sub: B });
+    const r = await req('/v1/subscription/refresh', { token: t, method: 'POST', body: {} });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ plan: 'pro', ads: false });
+    expect(calls.refreshed).toEqual([B]);
+    expect(await (await req('/v1/analyze', { token: t, body: analyzeBody() })).json()).toMatchObject({ readBy: 'Claude Opus 5.5' });
+  });
+  it('model listesi plana gore', async () => {
+    const free = await (await req('/v1/models', { token: await token({ sub: B }) })).json();
+    expect(free).toMatchObject({ plan: 'free', freeTier: true });
+    expect(free.models.map((m: { id: string }) => m.id)).toEqual(['gemini-3.8-flash', 'gemini-3.5-flash-lite']);
+    const pro = await (await req('/v1/models', { token: await token() })).json();
+    expect(pro).toMatchObject({ plan: 'pro', models: [{ id: 'claude-opus-5-5', label: 'Claude Opus 5.5' }] });
+  });
+  it('ucretsiz katman AEA / Isvicre / Birlesik Krallik kullanicilarina sunulmaz (Google kurali)', async () => {
+    await stop();
+    await start({ countryHeader: 'cf-ipcountry' });
+    const t = await token({ sub: B });
+    const de = await req('/v1/analyze', { token: t, body: analyzeBody(), headers: { 'cf-ipcountry': 'DE' } });
+    expect(de.status).toBe(402);
+    expect(await de.json()).toMatchObject({ code: 'region' });
+    expect((await req('/v1/analyze', { token: t, body: analyzeBody(), headers: { 'cf-ipcountry': 'TR' } })).status).toBe(200);
+    // Pro kullanici her yerden kullanabilir.
+    expect((await req('/v1/analyze', { token: await token(), body: analyzeBody(), headers: { 'cf-ipcountry': 'GB' } })).status).toBe(200);
+    expect(calls.freeAnalyze).toHaveLength(1);
+  });
+  it('ucretsiz plan gunluk siniri Pro sinirindan ayridir', async () => {
+    await stop();
+    await start({ freeAnalyzePerDay: 2 });
+    const t = await token({ sub: B });
+    const codes = [];
+    for (let i = 0; i < 3; i++) codes.push((await req('/v1/analyze', { token: t, body: analyzeBody() })).status);
+    expect(codes).toEqual([200, 200, 429]);
+    expect((await req('/v1/analyze', { token: await token(), body: analyzeBody() })).status).toBe(200);
+  });
+  it('ucretsiz model yapilandirilmamissa ucretsiz kullanici 503 alir, Claude cagrilmaz', async () => {
+    await stop();
+    freeEnabled = false;
+    await start();
+    expect((await req('/v1/analyze', { token: await token({ sub: B }), body: analyzeBody() })).status).toBe(503);
+    expect(calls.analyze).toHaveLength(0);
   });
 });
 
@@ -408,8 +479,8 @@ describe('yardimcilar', () => {
   });
   it('yetki hesaplama', () => {
     const now = Date.UTC(2026, 10, 29);
-    expect(computeEntitlement(null, now)).toMatchObject({ active: false, plan: 'expired' });
-    expect(computeEntitlement({ trial_ends_at: new Date(now + 86_400_000).toISOString(), pro_expires_at: null }, now)).toMatchObject({ active: true, plan: 'trial', daysLeft: 1 });
+    expect(computeEntitlement(null, now)).toMatchObject({ plan: 'free', ads: true });
+    expect(computeEntitlement({ trial_ends_at: new Date(now + 86_400_000).toISOString(), pro_expires_at: null }, now)).toMatchObject({ plan: 'free' });
     expect(computeEntitlement({ trial_ends_at: new Date(now - 1).toISOString(), pro_expires_at: new Date(now + 5 * 86_400_000).toISOString() }, now)).toMatchObject({ plan: 'pro', daysLeft: 5 });
   });
   it('RevenueCat yaniti: odeme sorunu ek suresi, test satin almasi ve omur boyu', () => {

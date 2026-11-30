@@ -15,9 +15,10 @@ import { notify } from '@/lib/confirm';
 import { buy, getPlanOptions, type PlanOption, purchasesAvailable, restore } from '@/lib/purchases';
 
 const BENEFITS = [
-  'El yazınızı okur, temiz metne çevirir',
-  'Soru işaretli satırları yapay zekanıza gönderir',
-  'Görevleri takvime ekler ve zamanında hatırlatır',
+  'En iyi okuma modeli: Claude Opus 5.5',
+  'Reklamsız',
+  'Notlarınız yapay zeka eğitiminde kullanılmaz',
+  'İsterseniz kendi yapay zekanızı bağlayın (Claude, ChatGPT, Gemini)',
 ];
 
 export default function PaywallScreen() {
@@ -44,11 +45,9 @@ export default function PaywallScreen() {
   const ent = profile?.ent;
   const subtitle = !ent
     ? ''
-    : ent.plan === 'trial'
-      ? `Ücretsiz denemenizin bitmesine ${ent.daysLeft} gün var.`
-      : ent.plan === 'expired'
-        ? 'Bir aylık ücretsiz deneme süreniz bitti.'
-        : 'Hatt Pro üyesisiniz.';
+    : ent.plan === 'pro'
+      ? 'Hatt Pro üyesisiniz.'
+      : 'Ücretsiz sürümdesiniz: notlarınızı Google Gemini okur. Pro ile daha iyi okuma ve reklamsız kullanım.';
 
   const subscribe = async () => {
     const opt = options?.find((o) => o.id === selected);

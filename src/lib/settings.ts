@@ -46,6 +46,10 @@ export interface Settings {
   geminiModel: string;
   /** Gemini ucretsiz katmanin veri kullanimi uyarisi okundu mu. */
   geminiNoticeSeen: boolean;
+  /** Hesapli surum, ucretsiz plan: kullanicinin sectigi ucretsiz model (bos: sunucu secer). */
+  freeModel: string;
+  /** Hesapli surum, Pro plan: Hatt'in modeli yerine kendi anahtariyla calis. */
+  useOwnAi: boolean;
   /** Kendi sunucunuz (server/ klasoru) kullanilacaksa adresi. */
   serverUrl: string;
   /** Yazmayi biraktiktan kac saniye sonra otomatik okusun. 0 = kapali. */
@@ -82,6 +86,8 @@ export const DEFAULT_SETTINGS: Settings = {
   openaiModel: 'gpt-5.5',
   geminiModel: '',
   geminiNoticeSeen: false,
+  freeModel: '',
+  useOwnAi: false,
   serverUrl: '',
   autoAnalyzeSeconds: 6,
   autoAnswer: true,
