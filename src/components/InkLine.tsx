@@ -1,15 +1,17 @@
-/** Ornek notun el yazisindan tek bir satiri cizer (tanitim ekrani icin). */
+/**
+ * Ornek notun el yazisindan tek bir satiri cizer (tanitim ekrani icin).
+ * Her zaman beyaz kagit ustunde durdugu icin murekkep rengi temadan bagimsizdir.
+ */
 import { useMemo } from 'react';
 import Svg, { Path } from 'react-native-svg';
 
 import sampleInk from '@/lib/sampleInk.json';
 
-import { useTheme } from './theme';
+import { PAPER } from './theme';
 
 const LINE_GAP = 64;
 
 export function InkLine({ line, height = 44 }: { line: number; height?: number }) {
-  const t = useTheme();
   const { d, box } = useMemo(() => {
     const base = LINE_GAP * (3 + line);
     const paths: string[] = [];
@@ -37,7 +39,7 @@ export function InkLine({ line, height = 44 }: { line: number; height?: number }
   }, [line]);
   return (
     <Svg width={(height * box.w) / box.h} height={height} viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} style={{ maxWidth: '100%' }}>
-      <Path d={d} stroke={t.label} strokeWidth={2.4} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <Path d={d} stroke={PAPER.ink} strokeWidth={2.4} fill="none" strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
 }

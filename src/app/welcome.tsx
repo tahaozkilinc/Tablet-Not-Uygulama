@@ -13,7 +13,7 @@ import { BrandDot } from '@/components/Header';
 import { Icon } from '@/components/Icon';
 import { InkLine } from '@/components/InkLine';
 import { Wordmark } from '@/components/LoginScreen';
-import { fonts, radius, useTheme } from '@/components/theme';
+import { fonts, PAPER, radius, useTheme } from '@/components/theme';
 import { Button, Text } from '@/components/ui';
 import { accountsEnabled } from '@/lib/config';
 import { markWelcomeSeen, SAMPLE_ID } from '@/lib/onboarding';
@@ -116,11 +116,14 @@ export default function Welcome() {
             {!last && <Button title="Atla" kind="plain" small onPress={() => void finish()} />}
           </View>
 
-          <View style={[styles.card, { backgroundColor: t.paper, borderColor: t.border }]}>
-            <Text variant="caption" color={t.tertiary} style={{ marginBottom: 6 }}>
-              Kağıtta
-            </Text>
-            <InkLine line={s.line} />
+          <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
+            {/* Kagit her temada beyazdir; ustundeki yazilar kagidin renkleriyle cizilir. */}
+            <View style={[styles.paper, { backgroundColor: PAPER.bg, borderColor: t.border }]}>
+              <Text variant="caption" color={PAPER.caption} style={{ marginBottom: 6 }}>
+                Kağıtta
+              </Text>
+              <InkLine line={s.line} />
+            </View>
             <View style={styles.arrowRow}>
               <View style={[styles.hair, { backgroundColor: t.separator }]} />
               <BrandDot size={8} color={t.accent} />
@@ -174,7 +177,8 @@ const styles = StyleSheet.create({
   wrap: { flexGrow: 1, alignItems: 'center', paddingHorizontal: 24 },
   column: { width: '100%', maxWidth: 460 },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 22 },
-  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, padding: 16, overflow: 'hidden' },
+  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, padding: 14, overflow: 'hidden' },
+  paper: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.sm + 2, paddingHorizontal: 12, paddingVertical: 10 },
   arrowRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 12 },
   hair: { flex: 1, height: StyleSheet.hairlineWidth },
   result: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.sm + 2, padding: 12 },

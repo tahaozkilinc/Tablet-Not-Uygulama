@@ -211,7 +211,7 @@ export default function NoteScreen() {
       }}
       style={styles.hit}>
       <View style={[styles.colorDot, { borderColor: settings.penColor === c && tool === 'pen' ? t.accent : 'transparent' }]}>
-        <View style={[styles.colorInner, { backgroundColor: c }]} />
+        <View style={[styles.colorInner, { backgroundColor: c, borderColor: t.swatchRing }]} />
       </View>
     </Pressable>
   ));
@@ -245,7 +245,7 @@ export default function NoteScreen() {
           onPress={() => setPaletteOpen((o) => !o)}
           style={[styles.hit, paletteOpen && { backgroundColor: t.accentSoft, borderRadius: 8 }]}>
           <View style={[styles.colorDot, { borderColor: t.accent }]}>
-            <View style={[styles.colorInner, { backgroundColor: settings.penColor }]} />
+            <View style={[styles.colorInner, { backgroundColor: settings.penColor, borderColor: t.swatchRing }]} />
           </View>
         </Pressable>
       ) : (
@@ -413,7 +413,8 @@ const styles = StyleSheet.create({
   // Her dugmenin dokunma alani 44 px; gorunen halka ve kutu daha kucuk.
   hit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   colorDot: { width: 30, height: 30, borderRadius: 15, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  colorInner: { width: 20, height: 20, borderRadius: 10 },
+  // Ince kenar: koyu temada siyah kalem rengi de gorunsun.
+  colorInner: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5 },
   widthBtn: { width: 34, height: 34, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   palette: {
     position: 'absolute',

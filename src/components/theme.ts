@@ -14,6 +14,8 @@ const light = {
   surfaceAlt: '#EEEAE1',
   separator: 'rgba(40,33,22,0.12)',
   border: 'rgba(40,33,22,0.14)',
+  /** Kalem rengi dugmelerinin ince kenari (koyu temada siyah renk de secilebilsin). */
+  swatchRing: 'rgba(40,33,22,0.18)',
   label: '#1F1C17',
   // Yazi renkleri zemine karsi en az 4.5:1 kontrast (WCAG AA).
   secondary: '#5A554C',
@@ -37,6 +39,7 @@ const dark: typeof light = {
   surfaceAlt: '#2A2620',
   separator: 'rgba(243,239,230,0.12)',
   border: 'rgba(243,239,230,0.16)',
+  swatchRing: 'rgba(243,239,230,0.55)',
   label: '#F3EFE6',
   secondary: '#B2AA9C',
   tertiary: '#948D81',
@@ -101,6 +104,9 @@ export const PAPER = {
   grid: '#EFEAE0',
   margin: '#EDCBBE',
   muted: '#A59E92',
+  /** Kagit ustundeki murekkep ve kucuk yazilar (koyu temada da kagit beyaz kalir). */
+  ink: '#1F1C17',
+  caption: '#736D61',
   hairline: '#DCD5C8',
   thumb: 'rgba(40,33,22,0.22)',
 };
