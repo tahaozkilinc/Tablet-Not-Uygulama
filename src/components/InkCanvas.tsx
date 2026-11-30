@@ -34,7 +34,8 @@ import { PAGE_WIDTH, type Stroke } from '@/lib/types';
 
 import { PAPER } from './theme';
 
-export type InkTool = 'pen' | 'eraser';
+/** pen: yazar, eraser: siler, hand: sayfayi elle (parmak ya da fare) kaydirir. */
+export type InkTool = 'pen' | 'eraser' | 'hand';
 
 export interface InkCanvasProps {
   strokes: Stroke[];
@@ -163,7 +164,7 @@ export function InkCanvas({
       const px = e.x / s;
       const py = (e.y + scrollY.value) / s;
       const fingerScrolls = pencilOnlySV.value && e.pointerType === PointerType.TOUCH;
-      if (e.numberOfPointers >= 2 || fingerScrolls) {
+      if (e.numberOfPointers >= 2 || fingerScrolls || toolSV.value === 'hand') {
         mode.value = scrollableSV.value ? 2 : 0;
         return;
       }

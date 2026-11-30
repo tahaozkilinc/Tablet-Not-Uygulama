@@ -71,7 +71,7 @@ class GeminiHttpError extends Error {
 }
 
 /** Tek bir model denemesinin en uzun suresi; asilirsa siradaki modele gecilir. */
-const TIMEOUT = { ping: 15_000, analyze: 60_000, answer: 60_000 };
+const TIMEOUT = { ping: 12_000, analyze: 25_000, answer: 25_000 };
 
 async function call<T>(c: GeminiClient, path: string, body?: unknown, timeoutMs = c.timeoutMs): Promise<T> {
   // AbortSignal.timeout her platformda yok; zamanlayiciyla iptal edilir.

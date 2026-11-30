@@ -6,7 +6,7 @@
 import type { AnalysisResult } from '@/ai/schema';
 
 import { uid } from './ink';
-import type { Insight } from './types';
+import type { Insight, Note } from './types';
 
 function words(s: string): string[] {
   return s
@@ -126,4 +126,14 @@ export function mergeGlossary(glossary: string[], terms: string[], limit = 300):
     out.push(clean);
   }
   return out.slice(-limit);
+}
+
+/**
+ * Yapay zeka basligi degistirebilir mi? Kullanici yazdiysa hayir. Eski notlarda
+ * (isaret yokken) yalnizca otomatik verilmis basliklar ("Not, 30 Kas" ya da
+ * takvimdeki toplanti adi) degistirilir.
+ */
+export function canAutoTitle(note: Pick<Note, 'title' | 'titleEdited' | 'meeting'>): boolean {
+  if (note.titleEdited !== undefined) return !note.titleEdited;
+  return /^Not, /.test(note.title) || (!!note.meeting && note.title === note.meeting.eventTitle) || !note.title.trim();
 }

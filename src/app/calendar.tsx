@@ -147,18 +147,23 @@ export default function CalendarScreen() {
       </Block>
 
       {dayNotes.length > 0 && (
-        <Block title="Toplantılar ve notlar">
+        <Block title="Bu günün notları">
           {dayNotes.map((n, i) => (
             <Pressable
               key={n.id}
               onPress={() => router.push({ pathname: '/note/[id]', params: { id: n.id } })}
-              style={[styles.row, i < dayNotes.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.separator }]}>
+              style={[styles.row, { alignItems: 'flex-start' }, i < dayNotes.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.separator }]}>
               <Icon name="doc" size={20} color={t.secondary} />
               <View style={{ flex: 1 }}>
-                <Text variant="body">{n.title}</Text>
+                <Text variant="headline">{n.title}</Text>
                 <Text variant="footnote" color={t.secondary}>
                   {formatTime(new Date(n.meeting?.start ?? n.createdAt))}
                   {n.meeting?.attendees.length ? `  ·  ${n.meeting.attendees.slice(0, 3).join(', ')}` : ''}
+                  {noteCounts(n)}
+                </Text>
+                {/* Toplantinin ozeti: notu acmadan ne konusuldugu gorulur. */}
+                <Text variant="subhead" color={n.analysis ? t.label : t.secondary} style={{ marginTop: 4 }} numberOfLines={4}>
+                  {noteSummary(n)}
                 </Text>
               </View>
               <Icon name="chevronRight" size={16} color={t.tertiary} />
@@ -193,6 +198,21 @@ export default function CalendarScreen() {
       </ScrollView>
     </View>
   );
+}
+
+/** Takvimde notun altinda gosterilen ozet (okunmadiysa kisa bilgi). */
+function noteSummary(n: Note): string {
+  if (!n.analysis) return n.strokes.length ? 'Henüz okunmadı.' : 'Boş not.';
+  if (n.analysis.summary) return n.analysis.summary;
+  return n.analysis.text.split('\n').filter(Boolean).slice(0, 3).join(' · ');
+}
+
+function noteCounts(n: Note): string {
+  const q = n.insights.filter((i) => i.kind === 'question' || i.kind === 'research').length;
+  const tk = n.insights.filter((i) => i.kind === 'task' || i.kind === 'reminder').length;
+  const d = n.insights.filter((i) => i.kind === 'decision').length;
+  const parts = [q && `${q} soru`, tk && `${tk} görev`, d && `${d} karar`].filter(Boolean);
+  return parts.length ? `  ·  ${parts.join(', ')}` : '';
 }
 
 function Block({ title, footer, color, children }: { title: string; footer?: string; color?: string; children: React.ReactNode }) {

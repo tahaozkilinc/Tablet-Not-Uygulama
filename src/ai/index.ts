@@ -15,7 +15,7 @@ import { useSyncExternalStore } from 'react';
 
 import { addCorrections, correctionHints, getCalibration, loadCalibration, setSheet } from '@/lib/calibration';
 import { nowContext, toLocalIso } from '@/lib/dates';
-import { isActionable, isAnswerable, mergeGlossary, mergeInsights } from '@/lib/insights';
+import { canAutoTitle, isActionable, isAnswerable, mergeGlossary, mergeInsights } from '@/lib/insights';
 import { flushNote, getNote, updateNote } from '@/lib/notes';
 import { addToSystem, cancelReminder, scheduleReminder } from '@/lib/reminders';
 import { renderCalibrationSheet, renderNoteImages } from '@/lib/render';
@@ -439,8 +439,9 @@ async function applyAnalysis(noteId: string, result: AnalysisResult, strokesUnti
 
   for (const r of merged.removed) await cancelReminder(r.notificationId);
 
-  // Basligi yalnizca kullanici degistirmediyse ve toplanti basligi yoksa guncelle.
-  const autoTitle = !note.meeting && /^Not, /.test(note.title);
+  // Baslik her okumada notun icerigine gore yenilenir; kullanici basligi
+  // kendisi yazdiysa ona dokunulmaz.
+  const autoTitle = canAutoTitle(note);
   // Kullanici metni elle duzelttiyse, yeni okuma yeni satirlar getirmedikce duzeltilmis metni koru.
   const keepEdited = note.textEdited && note.analysis && result.text.length <= note.analysis.text.length + 4;
 

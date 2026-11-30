@@ -65,12 +65,13 @@ export default function NoteScreen() {
     if (idleTimer.current) clearTimeout(idleTimer.current);
     const secs = settings.autoAnalyzeSeconds;
     if (!secs || !aiReady || !featuresActive()) return;
-    // Maliyet ve hiz icin: sadece birkac yeni cizgi varsa (tek kelime, bir isaret)
-    // biraz daha bekle ve toplu oku; bir satir ve fazlasi yazildiysa hemen oku.
+    // Maliyet ve hiz icin: yalnizca bir iki cizgi eklendiyse (bir isaret, bir nokta)
+    // biraz daha bekle ve toplu oku; bir kelime ve fazlasi yazildiysa hemen oku.
+    // El yazisinda (bitisik) kisa bir soru bile 5-6 cizgi olabilir.
     const n = peekNote(id);
     const since = n?.analysis?.strokesUntil ?? 0;
     const fresh = n ? n.strokes.filter((st) => st.t > since).length : 0;
-    const delay = fresh >= 12 || !n?.analysis ? secs : Math.max(secs, 25);
+    const delay = fresh >= 5 || !n?.analysis ? secs : Math.max(secs, 15);
     idleTimer.current = setTimeout(() => {
       void flushNote(id).then(() => readNote(id));
     }, delay * 1000);
@@ -258,12 +259,8 @@ export default function NoteScreen() {
       {divider()}
       <IconButton name="undo" label="Geri al" onPress={undo} disabled={hist.undo === 0} />
       <IconButton name="redo" label="Yinele" onPress={redo} disabled={hist.redo === 0} />
-      <IconButton
-        name="hand"
-        label="Yalnızca kalemle yaz"
-        active={settings.pencilOnly}
-        onPress={() => void updateSettings({ pencilOnly: !settings.pencilOnly })}
-      />
+      {/* El: sayfayi parmakla ya da fareyle tutup kaydirir (yazmaz). */}
+      <IconButton name="hand" label="Kaydır" active={tool === 'hand'} onPress={() => setTool(tool === 'hand' ? 'pen' : 'hand')} />
     </View>
   );
 
@@ -274,7 +271,7 @@ export default function NoteScreen() {
         <IconButton name="chevronLeft" label="Notlar" onPress={goBack} color={t.accent} size={26} />
         <TextInput
           value={note.title}
-          onChangeText={(title) => updateNote(id, { title })}
+          onChangeText={(title) => updateNote(id, { title, titleEdited: title.trim().length > 0 })}
           style={[styles.title, { color: t.label, fontFamily: fonts.display }]}
           placeholder="Başlık"
           placeholderTextColor={t.tertiary}
@@ -344,7 +341,7 @@ export default function NoteScreen() {
             <Tip
               id="editor-write"
               arrow="none"
-              text="Buraya kalemle ya da parmakla yazın. Yazmayı bıraktığınızda Hatt sayfayı okur. Sayfayı iki parmakla kaydırırsınız."
+              text="Buraya kalemle ya da parmakla yazın. Yazmayı bıraktığınızda Hatt sayfayı okur. Sayfayı kaydırmak için üstteki el düğmesine basın ya da iki parmak kullanın."
               style={{ top: 18, left: 18 }}
             />
           )}

@@ -87,6 +87,8 @@ export interface Note {
   meeting: MeetingInfo | null;
   /** Kullanici panelde metni elle duzelttiyse true. */
   textEdited: boolean;
+  /** Kullanici basligi kendisi yazdiysa true; o zaman yapay zeka basligi degistirmez. */
+  titleEdited?: boolean;
   folder?: string | null;
   /** Ilk acilista gosterilen ornek not (yapay zekaya gonderilmez, esitlenmez). */
   sample?: boolean;

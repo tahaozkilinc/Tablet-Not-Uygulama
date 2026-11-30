@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { mergeGlossary, mergeInsights, similarity } from '@/lib/insights';
+import { canAutoTitle, mergeGlossary, mergeInsights, similarity } from '@/lib/insights';
 import type { Insight } from '@/lib/types';
 
 const item = (kind: Insight['kind'], text: string, due: string | null = null) => ({ kind, text, original: text, due, assignee: null });
@@ -49,5 +49,18 @@ describe('mergeInsights', () => {
 describe('mergeGlossary', () => {
   it('dedupes case-insensitively and skips junk', () => {
     expect(mergeGlossary(['KDV'], ['kdv', 'Ayşe Yılmaz', 'x', ''])).toEqual(['KDV', 'Ayşe Yılmaz']);
+  });
+});
+
+describe('canAutoTitle', () => {
+  const meeting = { eventTitle: 'Haftalık satış', start: '', end: '', attendees: [] };
+  it('kullanici basligi yazdiysa yapay zeka degistirmez', () => {
+    expect(canAutoTitle({ title: 'Benim başlığım', titleEdited: true, meeting: null })).toBe(false);
+    expect(canAutoTitle({ title: 'Bütçe', titleEdited: false, meeting: null })).toBe(true);
+  });
+  it('eski notlarda yalnizca otomatik basliklar yenilenir', () => {
+    expect(canAutoTitle({ title: 'Not, 30 Kas 09:00', meeting: null })).toBe(true);
+    expect(canAutoTitle({ title: 'Haftalık satış', meeting })).toBe(true);
+    expect(canAutoTitle({ title: 'Elle yazılmış', meeting })).toBe(false);
   });
 });

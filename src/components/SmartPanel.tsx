@@ -1,6 +1,7 @@
 /**
- * Akilli panel: notun yaninda durur. Sorularin cevaplari, gorevler, kararlar,
- * ozet ve okunan temiz metin burada gorunur.
+ * Akilli panel: notun yaninda durur. Yan yana dort sekme: Sorular (cevaplariyla),
+ * Ozet (ozet, kararlar ve onemli noktalar), Hatirlaticilar (tarihli gorevler) ve
+ * Metin (okunan temiz metin).
  */
 import * as Clipboard from 'expo-clipboard';
 import * as WebBrowser from 'expo-web-browser';
@@ -21,7 +22,8 @@ import { Icon } from './Icon';
 import { font, useTheme } from './theme';
 import { Button, IconButton, Segmented, Text } from './ui';
 
-type Tab = 'items' | 'text';
+/** Panel sekmeleri yan yana: her biri tek bir konuyu gosterir, uzun bir liste olmaz. */
+type Tab = 'questions' | 'summary' | 'tasks' | 'text';
 
 export function SmartPanel({
   note,
@@ -37,11 +39,24 @@ export function SmartPanel({
   aiReady: boolean;
 }) {
   const t = useTheme();
-  const [tab, setTab] = useState<Tab>('items');
+  const [tab, setTab] = useState<Tab>('questions');
   const a = note.analysis;
   const questions = note.insights.filter(isAnswerable);
   const tasks = note.insights.filter((i) => i.kind === 'task' || i.kind === 'reminder');
   const others = note.insights.filter((i) => i.kind === 'decision' || i.kind === 'note');
+  const openTasks = tasks.filter((i) => i.status !== 'done').length;
+  const count = (n: number) => (n ? ` ${n}` : '');
+
+  const sampleBanner = note.sample ? (
+    <View style={[styles.sampleNote, { backgroundColor: t.accentSoft }]}>
+      <Text variant="subhead" style={{ fontWeight: '600' }}>
+        Bu bir örnek not
+      </Text>
+      <Text variant="footnote" color={t.secondary} style={{ marginTop: 4 }}>
+        Hatt soldaki sayfayı böyle okudu: soruyu cevapladı, tarihli işleri görev yapıp takvime ekledi, kararları ayırdı. Kendi notunuzda yazmayı bıraktığınızda aynısı olur.
+      </Text>
+    </View>
+  ) : null;
 
   return (
     <View style={[styles.panel, { backgroundColor: t.background, borderLeftColor: t.separator }]}>
@@ -60,86 +75,98 @@ export function SmartPanel({
         />
       </View>
       <Segmented
-        style={{ marginHorizontal: 16, marginBottom: 8 }}
+        style={{ marginHorizontal: 16, marginBottom: 8, gap: 14 }}
         value={tab}
         onChange={setTab}
         options={[
-          { value: 'items', label: 'Akıllı özet' },
+          { value: 'questions', label: `Sorular${count(questions.length)}` },
+          { value: 'summary', label: 'Özet' },
+          { value: 'tasks', label: `Hatırlatıcılar${count(openTasks)}` },
           { value: 'text', label: 'Metin' },
         ]}
       />
-      {tab === 'items' ? (
+      {tab === 'text' ? (
+        <TextTab key={note.analysis?.text ?? ''} note={note} />
+      ) : (
         <ScrollView contentContainerStyle={styles.scroll}>
-          {note.sample && (
-            <View style={[styles.sampleNote, { backgroundColor: t.accentSoft }]}>
-              <Text variant="subhead" style={{ fontWeight: '600' }}>
-                Bu bir örnek not
-              </Text>
-              <Text variant="footnote" color={t.secondary} style={{ marginTop: 4 }}>
-                Hatt soldaki sayfayı böyle okudu: soruyu cevapladı, tarihli işleri görev yapıp takvime ekledi, kararları ayırdı. Kendi notunuzda yazmayı bıraktığınızda aynısı olur.
-              </Text>
-            </View>
-          )}
-          {!a && note.insights.length === 0 ? (
-            <View style={styles.hint}>
-              <Text variant="headline" style={{ marginBottom: 6 }}>
-                Yazmaya başlayın
-              </Text>
-              <Text variant="subhead" color={t.secondary}>
-                Hatt siz yazmayı bıraktığınızda notu kendisi okur.{'\n\n'}
-                Bir şeyin sonuna <Text variant="subhead" style={{ fontWeight: '700' }}>?</Text> koyarsanız cevabını araştırıp buraya yazar.{'\n\n'}
-                {'"Önümüzdeki haftaya kadar bitsin" gibi son tarihli işleri görev yapar ve hatırlatıcı kurar.'}
-              </Text>
-            </View>
-          ) : null}
+          {sampleBanner}
 
-          {questions.length > 0 && (
-            <Group title="Sorular ve araştırmalar">
-              {questions.map((q) => (
-                <QuestionCard key={q.id} noteId={note.id} insight={q} />
-              ))}
-            </Group>
-          )}
+          {tab === 'questions' &&
+            (questions.length > 0 ? (
+              <View style={{ gap: 8 }}>
+                {questions.map((q) => (
+                  <QuestionCard key={q.id} noteId={note.id} insight={q} />
+                ))}
+              </View>
+            ) : (
+              <Empty
+                title="Henüz soru yok"
+                text={'Bir satırın sonuna ? koyun ya da "araştır" yazın; Hatt cevabını kaynağıyla birlikte buraya yazar.'}
+              />
+            ))}
 
-          {tasks.length > 0 && (
-            <Group title="Görevler">
+          {tab === 'summary' &&
+            (!a && others.length === 0 ? (
+              <Empty
+                title="Yazmaya başlayın"
+                text="Hatt siz yazmayı bıraktığınızda notu kendisi okur; toplantının özeti, kararlar ve önemli noktalar burada görünür."
+              />
+            ) : (
+              <>
+                {a?.summary ? (
+                  <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
+                    <Text variant="subhead">{a.summary}</Text>
+                  </View>
+                ) : null}
+                {others.length > 0 && (
+                  <Group title="Kararlar ve önemli noktalar">
+                    <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
+                      {others.map((o) => (
+                        <View key={o.id} style={styles.bulletRow}>
+                          <Text variant="caption" color={o.kind === 'decision' ? t.success : t.accent} style={styles.kind}>
+                            {KIND_LABEL[o.kind]}
+                          </Text>
+                          <Text variant="subhead" style={{ flex: 1 }}>
+                            {o.text}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  </Group>
+                )}
+              </>
+            ))}
+
+          {tab === 'tasks' &&
+            (tasks.length > 0 ? (
               <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border, paddingVertical: 4 }]}>
                 {tasks.map((task, i) => (
                   <TaskRow key={task.id} note={note} insight={task} last={i === tasks.length - 1} />
                 ))}
               </View>
-            </Group>
-          )}
-
-          {others.length > 0 && (
-            <Group title="Kararlar ve önemli noktalar">
-              <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
-                {others.map((o) => (
-                  <View key={o.id} style={styles.bulletRow}>
-                    <Text variant="caption" color={o.kind === 'decision' ? t.success : t.accent} style={styles.kind}>
-                      {KIND_LABEL[o.kind]}
-                    </Text>
-                    <Text variant="subhead" style={{ flex: 1 }}>
-                      {o.text}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            </Group>
-          )}
-
-          {a?.summary ? (
-            <Group title="Özet">
-              <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
-                <Text variant="subhead">{a.summary}</Text>
-              </View>
-            </Group>
-          ) : null}
+            ) : (
+              <Empty
+                title="Hatırlatılacak iş yok"
+                text={'"Cumaya kadar bitsin", "yarın 15:00 Mehmet\'i ara" gibi tarihli işler görev olur, takvime düşer ve zamanı gelince hatırlatılır.'}
+              />
+            ))}
           <AdSlot style={{ marginTop: 8 }} />
         </ScrollView>
-      ) : (
-        <TextTab key={note.analysis?.text ?? ''} note={note} />
       )}
+    </View>
+  );
+}
+
+function Empty({ title, text }: { title: string; text: string }) {
+  const t = useTheme();
+  return (
+    <View style={styles.hint}>
+      <Text variant="headline" style={{ marginBottom: 6 }}>
+        {title}
+      </Text>
+      <Text variant="subhead" color={t.secondary}>
+        {text}
+      </Text>
     </View>
   );
 }
