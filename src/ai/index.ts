@@ -552,6 +552,7 @@ export async function answerInsight(noteId: string, insightId: string): Promise<
         : await callAnswer({ ...req, now: nowContext(), webSearch: s.webSearch, profile: s.profile });
     patchInsight(noteId, insightId, {
       status: 'answered',
+      reported: false,
       answer: res.answer,
       sources: res.sources,
       answeredBy: (res as AnswerResult & { answeredBy?: string }).answeredBy ?? researcherLabel(),

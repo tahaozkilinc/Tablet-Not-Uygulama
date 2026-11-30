@@ -10,11 +10,12 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View }
 
 import { router } from 'expo-router';
 
-import { answerInsight, isResearchConfigured, learnFromEdit, type ReadState, researcherLabel, setInsightDue, toggleInsightDone } from '@/ai';
+import { answerInsight, isResearchConfigured, learnFromEdit, patchInsight, type ReadState, researcherLabel, setInsightDue, toggleInsightDone } from '@/ai';
 import { accountsEnabled, serverEnabled } from '@/lib/config';
 import { notify } from '@/lib/confirm';
 import { formatRelative, formatTime, parseIso, quickDueOptions } from '@/lib/dates';
 import { isAnswerable, kindLabel } from '@/lib/insights';
+import { type ReportReason, sendReport } from '@/lib/reports';
 import { useSettings } from '@/lib/settings';
 import type { Insight, Note } from '@/lib/types';
 
@@ -260,6 +261,22 @@ function useResearchReady(): boolean {
 function QuestionCard({ noteId, insight }: { noteId: string; insight: Insight }) {
   const t = useTheme();
   const [open, setOpen] = useState(true);
+  const [reporting, setReporting] = useState(false);
+  const [sending, setSending] = useState(false);
+
+  const report = async (reason: ReportReason) => {
+    setSending(true);
+    try {
+      const where = await sendReport({ kind: 'answer', reason, question: insight.text, content: insight.answer ?? '', model: insight.answeredBy });
+      patchInsight(noteId, insight.id, { reported: true });
+      setReporting(false);
+      notify(tx('Teşekkürler'), where === 'sent' ? tx('Bildiriminiz bize ulaştı. Bu cevap gizlendi.') : tx('Bu cevap gizlendi.'));
+    } catch (e) {
+      notify(tx('Bildirilemedi'), friendlyMessage(e));
+    } finally {
+      setSending(false);
+    }
+  };
   const researchReady = useResearchReady();
   const settings = useSettings();
   const answering = insight.status === 'answering';
@@ -280,6 +297,10 @@ function QuestionCard({ noteId, insight }: { noteId: string; insight: Insight })
                 {tx('{0} araştırıyor', researcherLabel(settings))}
               </Text>
             </View>
+          ) : insight.status === 'answered' && insight.answer && insight.reported ? (
+            <Text variant="footnote" color={t.secondary}>
+              {tx('Bu cevabı bildirdiniz ve gizlendi. Yeniden sormak için "Tekrar sor"a dokunun.')}
+            </Text>
           ) : insight.status === 'answered' && insight.answer ? (
             <>
               <Text variant="subhead" selectable style={{ lineHeight: 21 }}>
@@ -324,15 +345,37 @@ function QuestionCard({ noteId, insight }: { noteId: string; insight: Insight })
                 small
                 kind="plain"
                 icon="refresh"
-                title={insight.status === 'answered' ? tx('Tekrar sor') : 'Cevapla'}
+                title={insight.status === 'answered' ? tx('Tekrar sor') : tx('Cevapla')}
                 onPress={() => void answerInsight(noteId, insight.id)}
                 style={{ paddingHorizontal: 0 }}
               />
             )}
-            {insight.answer && insight.status === 'answered' ? (
-              <IconButton name="copy" label={tx('Kopyala')} size={18} color={t.secondary} onPress={() => Clipboard.setStringAsync(`${insight.text}\n\n${insight.answer}`)} />
+            {insight.answer && insight.status === 'answered' && !insight.reported ? (
+              <>
+                <IconButton name="copy" label={tx('Kopyala')} size={18} color={t.secondary} onPress={() => Clipboard.setStringAsync(`${insight.text}\n\n${insight.answer}`)} />
+                {/* Google Play kurali: yapay zeka cevabi uygulamadan cikmadan bildirilebilmeli. */}
+                <IconButton name="flag" label={tx('Bu cevabı bildir')} size={18} color={t.secondary} onPress={() => setReporting((r) => !r)} />
+              </>
             ) : null}
           </View>
+          {reporting && (
+            <View style={[styles.reportBox, { borderColor: t.border, backgroundColor: t.background }]}>
+              <Text variant="footnote" color={t.secondary}>
+                {tx('Bu cevapta ne sorun var?')}
+              </Text>
+              <View style={styles.chips}>
+                {(
+                  [
+                    ['offensive', tx('Rahatsız edici ya da uygunsuz')],
+                    ['wrong', tx('Yanlış bilgi')],
+                    ['other', tx('Başka bir sorun')],
+                  ] as [ReportReason, string][]
+                ).map(([reason, label]) => (
+                  <Button key={reason} small kind="tinted" title={label} disabled={sending} onPress={() => void report(reason)} />
+                ))}
+              </View>
+            </View>
+          )}
         </View>
       )}
     </View>
@@ -489,6 +532,7 @@ const styles = StyleSheet.create({
   kind: { fontWeight: '700', marginTop: 2, width: 58 },
   taskRow: { flexDirection: 'row', gap: 10, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'flex-start' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
+  reportBox: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, padding: 10, marginTop: 6 },
   chip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
   textInput: { fontSize: 16, lineHeight: 24, padding: 14, minHeight: 240, textAlignVertical: 'top', outlineStyle: 'none' } as object,
 });

@@ -68,6 +68,13 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk Hatt.apk
           ls -lh Hatt.apk
 
+      # Google Play denetimi icin: kutuphanelerden gelenler dahil butun izinler.
+      - name: Izinleri listele
+        run: |
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)
+          "$AAPT" dump permissions Hatt.apk | tee permissions.txt
+          { echo "### APK izinleri"; echo '```'; cat permissions.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@v4
         with:
           name: Hatt-apk

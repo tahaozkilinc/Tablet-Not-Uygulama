@@ -30,7 +30,8 @@ export type IconName =
   | 'question'
   | 'more'
   | 'hand'
-  | 'person';
+  | 'person'
+  | 'flag';
 
 interface Props {
   name: IconName;
@@ -164,6 +165,8 @@ export function Icon({ name, size = 22, color = '#1F1C17', strokeWidth = 1.8 }: 
             <Circle cx={12} cy={16.6} r={0.9} fill={color} stroke="none" />
           </>
         );
+      case 'flag':
+        return <Path d="M5.5 21V4.5M5.5 4.5h11l-2.2 4 2.2 4h-11" {...p} />;
       case 'more':
         return (
           <>
