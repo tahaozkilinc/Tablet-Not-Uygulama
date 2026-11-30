@@ -11,14 +11,14 @@ import { useTheme } from './theme';
 import { Text } from './ui';
 import { tx } from '@/i18n';
 
-type Arrow = 'up-right' | 'up-left' | 'right' | 'none';
+type Arrow = 'up-right' | 'up-left' | 'right' | 'down-left' | 'none';
 
 export function Tip({ id, after, text, arrow = 'up-right', style }: { id: string; after?: string; text: string; arrow?: Arrow; style?: ViewStyle }) {
   const t = useTheme();
   const ob = useOnboarding();
   if (!ob || !ob.welcomeSeen || ob.tips.includes(id) || (after && !ob.tips.includes(after))) return null;
   const arrowStyle =
-    arrow === 'up-right' ? { top: -6, right: 22 } : arrow === 'up-left' ? { top: -6, left: 22 } : arrow === 'right' ? { right: -6, top: 18 } : null;
+    arrow === 'up-right' ? { top: -6, right: 22 } : arrow === 'up-left' ? { top: -6, left: 22 } : arrow === 'right' ? { right: -6, top: 18 } : arrow === 'down-left' ? { bottom: -6, left: 22 } : null;
   return (
     <View style={[styles.wrap, style]} pointerEvents="box-none" accessibilityRole="alert">
       {arrowStyle && <View style={[styles.arrow, arrowStyle, { backgroundColor: t.ink }]} />}

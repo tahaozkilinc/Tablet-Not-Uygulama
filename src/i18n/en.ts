@@ -602,4 +602,14 @@ export const EN: Record<string, string> = {
   "{0} soru cevaplanıyor…": "Answering {0} questions…",
   "{0} sorunun cevabı geldi": "{0} answers are ready",
   "Hesap silme talebi web sayfasından yapılır.": "Account deletion is requested on the web page.",
+  // Telefonda alttaki panel cubugu
+  "Ayrıntı için dokunun": "Tap for details",
+  "Görmek için dokunun ya da yukarı kaydırın": "Tap or swipe up to see it",
+  "Kapatmak için aşağı kaydırın": "Swipe down to close",
+  "Soru gönderildi, cevap bekleniyor": "Question sent, waiting for the answer",
+  "Sorular · Özet · Hatırlatıcılar": "Questions · Summary · Reminders",
+  "Sorular, özet ve hatırlatıcılar alttaki çubukta. Açmak için yukarı kaydırın ya da dokunun.": "Questions, summary and reminders are in the bar below. Swipe up or tap to open.",
+  "Yazdıklarınız okunuyor": "Reading what you wrote",
+  "açmak için yukarı kaydırın": "swipe up to open",
+  "{0} hatırlatıcı": "{0} reminder|{0} reminders",
 };
