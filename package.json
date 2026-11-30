@@ -69,6 +69,8 @@
     "test": "vitest run",
     "lint": "expo lint",
     "server": "tsx server/index.ts",
+    "edge:build": "node scripts/build-edge.mjs",
+    "edge:deploy": "node scripts/build-edge.mjs && supabase functions deploy hatt-api --no-verify-jwt",
     "postinstall": "setup-skia-web public"
   },
   "private": true,

@@ -5,6 +5,16 @@
 import { AiError } from './claude';
 import type { AnalysisResult, AnalyzeInput, AnswerInput, AnswerResult } from './schema';
 import { tx } from '../i18n';
+import { deviceRegion } from '../i18n/device';
+
+/**
+ * Cihazin bolgesi sunucuya bildirilir: Google'in ucretsiz Gemini katmani bazi
+ * bolgelerde (AEA, Isvicre, Birlesik Krallik) sunulamaz.
+ */
+function regionHeader(): Record<string, string> {
+  const r = deviceRegion();
+  return /^[A-Z]{2}$/.test(r) ? { 'X-Hatt-Region': r } : {};
+}
 
 async function post<T>(baseUrl: string, token: string, path: string, body: unknown): Promise<T> {
   let res: Response;
@@ -13,6 +23,7 @@ async function post<T>(baseUrl: string, token: string, path: string, body: unkno
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        ...regionHeader(),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: JSON.stringify(body),
@@ -49,7 +60,7 @@ export interface RemoteModels {
 export async function listModelsRemote(baseUrl: string, token: string): Promise<RemoteModels> {
   let res: Response;
   try {
-    res = await fetch(baseUrl.replace(/\/$/, '') + '/v1/models', { headers: { Authorization: `Bearer ${token}` } });
+    res = await fetch(baseUrl.replace(/\/$/, '') + '/v1/models', { headers: { Authorization: `Bearer ${token}`, ...regionHeader() } });
   } catch {
     throw new AiError(tx('Sunucuya bağlanılamadı.'), 'network');
   }

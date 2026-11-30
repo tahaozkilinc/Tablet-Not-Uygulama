@@ -1,6 +1,5 @@
 /** Hatt Pro abonelik ekrani (App Store / Google Play odemesi). */
 import { router } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,6 +11,7 @@ import { Button, IconButton, Text } from '@/components/ui';
 import { refreshSubscription, useProfile } from '@/lib/account';
 import { config } from '@/lib/config';
 import { notify } from '@/lib/confirm';
+import { openLegal } from '@/lib/legal';
 import { buy, getPlanOptions, type PlanOption, purchasesAvailable, restore } from '@/lib/purchases';
 import { friendlyMessage } from '@/lib/errors';
 import { tx } from '@/i18n';
@@ -128,7 +128,8 @@ export default function PaywallScreen() {
                   key={o.id}
                   onPress={() => setSelected(o.id)}
                   accessibilityRole="radio"
-                  accessibilityState={{ selected: active }}
+                  accessibilityState={{ checked: active }}
+                aria-checked={active}
                   style={[styles.option, { backgroundColor: t.surface, borderColor: active ? t.ink : t.border, borderWidth: active ? 1.5 : 1 }]}>
                   <Icon name={active ? 'checkCircle' : 'circle'} size={22} color={active ? t.ink : t.tertiary} />
                   <Text variant="headline" style={{ flex: 1 }}>
@@ -156,12 +157,12 @@ export default function PaywallScreen() {
         </Text>
         <View style={styles.links}>
           {config.termsUrl ? (
-            <Text variant="caption" color={t.accent} onPress={() => void WebBrowser.openBrowserAsync(config.termsUrl)}>
+            <Text variant="caption" color={t.accent} onPress={() => openLegal('terms')}>
               {tx('Kullanım Koşulları')}
             </Text>
           ) : null}
           {config.privacyUrl ? (
-            <Text variant="caption" color={t.accent} onPress={() => void WebBrowser.openBrowserAsync(config.privacyUrl)}>
+            <Text variant="caption" color={t.accent} onPress={() => openLegal('privacy')}>
               {tx('Gizlilik Politikası')}
             </Text>
           ) : null}

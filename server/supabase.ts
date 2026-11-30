@@ -53,3 +53,18 @@ export function revenueCat(secretKey: string, fetchImpl: Fetch = fetch) {
     },
   };
 }
+
+/** Kalici gunluk kullanim sayaci: veritabanindaki bump_ai_usage() ile atomik artirir. */
+export function usageCounter(url: string, serviceKey: string, fetchImpl: Fetch = fetch) {
+  const base = url.replace(/\/$/, '');
+  return async (uid: string, kind: 'analyze' | 'answer', limit: number): Promise<boolean> => {
+    assertUuid(uid);
+    const r = await fetchImpl(`${base}/rest/v1/rpc/bump_ai_usage`, {
+      method: 'POST',
+      headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_user: uid, p_kind: kind, p_limit: limit }),
+    });
+    if (!r.ok) throw new Error(`usage ${r.status}`);
+    return (await r.json()) === true;
+  };
+}

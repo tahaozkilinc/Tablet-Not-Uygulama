@@ -16,6 +16,7 @@ import type { AnalysisResult } from '@/ai/schema';
 
 import { createHandler, type Deps, type ServerConfig } from '../server/app';
 import { createStaticTokenVerifier, createSupabaseVerifier } from '../server/auth';
+import { stripPrefix } from '../server/edgePath';
 import { geminiFreeAi } from '../server/freeAi';
 import { computeEntitlement, proStatusFrom } from '../server/billing';
 import { isPublicHttpsUrl } from '../server/validate';
@@ -98,7 +99,7 @@ function baseConfig(): ServerConfig {
   };
 }
 
-async function start(overrides: Partial<ServerConfig> = {}) {
+async function start(overrides: Partial<ServerConfig> = {}, extra: Partial<Deps> = {}) {
   cfg = { ...baseConfig(), ...overrides };
   const jwk = await exportJWK(keys.publicKey);
   const deps: Deps = {
@@ -147,6 +148,7 @@ async function start(overrides: Partial<ServerConfig> = {}) {
     admin: { deleteUser: async (uid) => void calls.deleted.push(uid) },
     now: () => clock,
     log: (l) => logs.push(l),
+    ...extra,
   };
   const handler = createHandler(deps);
   server = createServer((req, res) => void handler(req, res));
@@ -333,6 +335,37 @@ describe('planlar: ucretsiz (Gemini) ve Pro (Claude)', () => {
     await start();
     expect((await req('/v1/analyze', { token: await token({ sub: B }), body: analyzeBody() })).status).toBe(503);
     expect(calls.analyze).toHaveLength(0);
+  });
+});
+
+describe('Edge Function surumu', () => {
+  it('Claude anahtari yoksa Pro kullanici da Gemini ile okur (hata vermez)', async () => {
+    await stop();
+    await start({}, { ai: undefined });
+    const r = await req('/v1/analyze', { token: await token({ sub: A }), body: analyzeBody() });
+    expect(r.status).toBe(200);
+    expect(calls.freeAnalyze).toHaveLength(1);
+    expect(calls.analyze).toHaveLength(0);
+  });
+  it('gunluk sinir kalici sayactan (veritabani) gelir', async () => {
+    const seen: [string, string, number][] = [];
+    let allow = true;
+    await stop();
+    await start({ freeAnalyzePerDay: 7 }, { usage: async (uid, kind, limit) => (seen.push([uid, kind, limit]), allow) });
+    const t = await token({ sub: B });
+    expect((await req('/v1/analyze', { token: t, body: analyzeBody() })).status).toBe(200);
+    allow = false;
+    const r = await req('/v1/analyze', { token: t, body: analyzeBody() });
+    expect(r.status).toBe(429);
+    expect(((await r.json()) as { code: string }).code).toBe('daily_limit');
+    expect(seen[0]).toEqual([B, 'analyze', 7]);
+    expect(calls.freeAnalyze).toHaveLength(1);
+  });
+  it('fonksiyon adres oneki atilir', () => {
+    expect(stripPrefix('/hatt-api/v1/analyze')).toBe('/v1/analyze');
+    expect(stripPrefix('/functions/v1/hatt-api/health')).toBe('/health');
+    expect(stripPrefix('/hatt-api')).toBe('/');
+    expect(stripPrefix('/hatt-apix/v1/me')).toBe('/hatt-apix/v1/me');
   });
 });
 

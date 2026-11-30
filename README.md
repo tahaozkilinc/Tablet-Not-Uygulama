@@ -37,6 +37,8 @@ npx eas-cli@latest build --profile preview --platform ios        # Apple Develop
 | `npm test` | Birim testleri (vitest) |
 | `npm run lint` | ESLint (Expo ayarlari) |
 | `npm run server` | Uygulamayi baskalarina acarken kullanilan API sunucusu |
+| `npm run edge:build` | Ayni sunucuyu Supabase Edge Function olarak derler (`supabase/functions/hatt-api`) |
+| `npm run edge:deploy` | Derleyip Supabase'e yukler (Supabase CLI ile giris gerekir) |
 | `npm run export:web` | Web derlemesi (`dist/`) |
 
 ## Klasorler
@@ -48,5 +50,18 @@ npx eas-cli@latest build --profile preview --platform ios        # Apple Develop
   arastirma mesaji ve cevap ayiklama, talimatlar, JSON semasi
 - `server` - API anahtarini uygulamadan uzak tutan sunucu (oturum dogrulama,
   abonelik kontrolu, hiz siniri, SSRF filtresi)
-- `supabase/migrations` - profil ve deneme suresi tablolari, satir duzeyi guvenlik
+- `supabase/migrations` - profil ve deneme suresi tablolari, satir duzeyi guvenlik,
+  kullanicinin kendi yapay zeka anahtarlari (Vault, sifreli), gunluk sayac, saklama sureleri
+- `public/legal` - gizlilik politikasi ve kullanim kosullari (GitHub Pages'te yayinlanir)
+
+## Ucretsiz yapay zeka (Hatt'in Gemini anahtari)
+
+Ucretsiz planda notlari Hatt'in kendi Gemini anahtari okur; kullanici anahtar
+girmez ve anahtari goremez. Anahtar uygulamada degil, Supabase Edge Function
+"hatt-api" icinde gizli degisken olarak durur (Supabase > Edge Functions >
+Secrets > `GEMINI_API_KEY`). Anahtari degistirmek icin oradaki degeri
+guncellemek yeter; uygulamayi yeniden derlemek gerekmez. Gunluk sinirlar
+(varsayilan 120 okuma, 40 soru) `FREE_ANALYZE_PER_DAY` ve `FREE_ANSWER_PER_DAY`
+ile ayarlanir. Pro icin `ANTHROPIC_API_KEY` eklenince Pro kullanicilar Claude
+Opus 5.5 ile okur; eklenmezse onlar da Gemini ile okur.
 - `tests` - birim, guvenlik, MCP uyumluluk ve veritabani (RLS) testleri

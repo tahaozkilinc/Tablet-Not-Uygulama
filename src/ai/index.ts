@@ -19,7 +19,7 @@ import { canAutoTitle, isActionable, isAnswerable, mergeGlossary, mergeInsights 
 import { flushNote, getNote, updateNote } from '@/lib/notes';
 import { addToSystem, cancelReminder, scheduleReminder } from '@/lib/reminders';
 import { renderCalibrationSheet, renderNoteImages } from '@/lib/render';
-import { featuresActive, isPro } from '@/lib/account';
+import { featuresActive } from '@/lib/account';
 import { accessToken } from '@/lib/auth';
 import { accountsEnabled, config, serverEnabled } from '@/lib/config';
 import { getApiKey, getMcpToken, getSettings, type McpServer, type Settings, updateSettings } from '@/lib/settings';
@@ -130,9 +130,13 @@ export function readerLabel(s: Settings = getSettings()): string {
   return tx('Kendi sunucunuz');
 }
 
-/** Hesapli surumde Pro kullanici kendi yapay zekasini sectiyse istekler cihazdan gider. */
+/**
+ * Kullanici "Kendi anahtarim" dediyse istekler cihazdan, kendi anahtariyla
+ * gider. Aksi halde Hatt'in sunucusu okur: ucretsiz planda Hatt'in Gemini
+ * anahtariyla (anahtar sunucudadir, kullanici gormez), Pro'da Claude ile.
+ */
 function ownAi(): boolean {
-  return !accountsEnabled || !serverEnabled || (isPro() && getSettings().useOwnAi);
+  return !accountsEnabled || !serverEnabled || getSettings().useOwnAi;
 }
 
 /** Hesapli surumde kullanilabilen modeller (ucretsiz plan icin secim listesi). */

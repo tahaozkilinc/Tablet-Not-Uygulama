@@ -3,7 +3,7 @@
  * kutulara tek tek yazdirilir. Sonunda kisisel "referans sayfasi" olusur.
  */
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -34,7 +34,35 @@ export default function CalibrationScreen() {
   const STEPS = calibrationSteps();
   const firstOpen = STEPS.findIndex((s) => !calibration.completedSteps.includes(s.id));
   const [index, setIndex] = useState(firstOpen === -1 ? STEPS.length : firstOpen);
-  const [strokes, setStrokes] = useState<Stroke[]>([]);
+  const [strokes, setStrokesRaw] = useState<Stroke[]>([]);
+  // Kalem ya da silgi. Her degisiklikten onceki hal "Geri al" icin saklanir.
+  const [tool, setTool] = useState<'pen' | 'eraser'>('pen');
+  const [history, setHistory] = useState<Stroke[][]>([]);
+  const erasing = useRef(false);
+  const setStrokes = (next: Stroke[]) => {
+    setStrokesRaw(next);
+    setHistory([]);
+  };
+  const addStroke = (st: Stroke) => {
+    setHistory((h) => [...h, strokes]);
+    setStrokesRaw((prev) => [...prev, st]);
+  };
+  const eraseStrokes = (ids: string[]) => {
+    const gone = new Set(ids);
+    if (!strokes.some((st) => gone.has(st.id))) return;
+    // Bir silgi hareketi tek bir geri alma adimidir.
+    if (!erasing.current) {
+      erasing.current = true;
+      setHistory((h) => [...h, strokes]);
+    }
+    setStrokesRaw((prev) => prev.filter((st) => !gone.has(st.id)));
+  };
+  const undo = () => {
+    const prev = history[history.length - 1];
+    if (!prev) return;
+    setHistory((h) => h.slice(0, -1));
+    setStrokesRaw(prev);
+  };
   const [canvasW, setCanvasW] = useState(0);
   const [saving, setSaving] = useState(false);
   const done = index >= STEPS.length;
@@ -70,6 +98,7 @@ export default function CalibrationScreen() {
         if (sheet) await setSheet(sheet.png, sheet.legend);
       }
       setStrokes([]);
+      setTool('pen');
       setIndex(nextIndex);
     } catch (e) {
       // Yazilanlar ekranda kalir; kullanici yer acip tekrar deneyebilir.
@@ -118,13 +147,17 @@ export default function CalibrationScreen() {
               <InkCanvas
                 strokes={strokes}
                 height={pageH}
-                tool="pen"
+                tool={tool}
                 color={PEN_COLORS[0]}
                 width={settings.penWidth}
                 pencilOnly={false}
                 scrollable={false}
                 paper="plain"
-                onAddStroke={(s) => setStrokes((prev) => [...prev, s])}
+                onAddStroke={addStroke}
+                onEraseStrokes={eraseStrokes}
+                onEraseEnd={() => {
+                  erasing.current = false;
+                }}
               />
               {/* Kutular ve etiketler (dokunmayi engellemez) */}
               <View style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -158,20 +191,37 @@ export default function CalibrationScreen() {
         </View>
 
         <View style={styles.buttons}>
-          <Button title={tx('Temizle')} kind="plain" icon="eraser" onPress={() => setStrokes([])} disabled={!strokes.length} />
+          <View style={[styles.tools, { backgroundColor: t.fill }]} accessibilityRole="radiogroup">
+            <IconButton name="pen" label={tx('Kalem')} active={tool === 'pen'} onPress={() => setTool('pen')} />
+            <IconButton name="eraser" label={tx('Silgi')} active={tool === 'eraser'} onPress={() => setTool('eraser')} />
+          </View>
+          <Button title={tx('Geri al')} kind="plain" icon="undo" onPress={undo} disabled={!history.length} />
           <Button
-            title={tx('Geri al')}
+            title={tx('Temizle')}
             kind="plain"
-            icon="undo"
-            onPress={() => setStrokes((s) => s.slice(0, -1))}
+            icon="trash"
+            onPress={() => {
+              setHistory((h) => [...h, strokes]);
+              setStrokesRaw([]);
+            }}
             disabled={!strokes.length}
           />
           <View style={{ flex: 1 }} />
-          {index > 0 && <Button title={tx('Önceki')} kind="tinted" onPress={() => { setStrokes([]); setIndex(index - 1); }} />}
+          {index > 0 && (
+            <Button
+              title={tx('Önceki')}
+              kind="tinted"
+              onPress={() => {
+                setStrokes([]);
+                setTool('pen');
+                setIndex(index - 1);
+              }}
+            />
+          )}
           <Button title={index === STEPS.length - 1 ? tx('Bitir') : tx('Kaydet ve devam')} onPress={next} loading={saving} />
         </View>
         <Text variant="footnote" color={t.secondary} style={{ marginTop: 14 }}>
-          {tx('Kutuyu tam doldurmanız gerekmez; harfi normal boyutunuzda yazın. Bir kutuyu yanlış yazarsanız "Geri al" son çizgiyi siler.')}
+          {tx('Kutuyu tam doldurmanız gerekmez; harfi normal boyutunuzda yazın. Yanlış yazdığınızı silgiyle silebilir ya da "Geri al" ile son adımı geri alabilirsiniz.')}
         </Text>
       </ScrollView>
     </View>
@@ -214,5 +264,6 @@ const styles = StyleSheet.create({
   cellLabel: { position: 'absolute', top: 4, left: 8 },
   baseline: { position: 'absolute', left: 10, right: 10, height: 1, backgroundColor: PAPER.line },
   buttons: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 16, flexWrap: 'wrap' },
+  tools: { flexDirection: 'row', borderRadius: 12, padding: 3, gap: 2 },
   sheet: { marginTop: 24, width: '100%', maxWidth: 720, borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, overflow: 'hidden', backgroundColor: PAPER.bg },
 });

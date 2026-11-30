@@ -9,12 +9,16 @@ import { Platform, Pressable, View } from 'react-native';
 import { availableGeminiModels, researcherLabel, testConnection } from '@/ai';
 import type { GeminiModelInfo } from '@/ai/gemini';
 import { cleanApiKey } from '@/ai/keys';
-import { useProfile } from '@/lib/account';
-import { accountsEnabled, config, serverEnabled } from '@/lib/config';
-import { getApiKey, type ProviderId, setApiKey, type Settings, updateSettings, useSettings } from '@/lib/settings';
+import { saveAiKey, setAiPreference } from '@/lib/account';
+import { getSession } from '@/lib/auth';
+import { accountsEnabled, serverEnabled } from '@/lib/config';
+import { getApiKey, type ProviderId, type Settings, updateSettings, useSettings } from '@/lib/settings';
 import { friendlyMessage } from '@/lib/errors';
 
 import { AccountAiSection } from '../AccountAiSection';
+import { AccountPage } from './account';
+import { AboutPage, AppearancePage } from './appearance';
+import { ProfilePage } from './tabs';
 import type { IconName } from '../Icon';
 import { Icon } from '../Icon';
 import { ResearchSettings } from '../ResearchSettings';
@@ -22,20 +26,31 @@ import { useTheme } from '../theme';
 import { Button, Field, Row, Section, Segmented, Text } from '../ui';
 import { tx } from '@/i18n';
 
-export type SettingsSection = 'ai' | 'writing' | 'reminders' | 'advanced';
+export type SettingsSection = 'profile' | 'account' | 'ai' | 'writing' | 'reminders' | 'appearance' | 'advanced' | 'about';
 
-export const SETTINGS_SECTIONS: SettingsSection[] = ['ai', 'writing', 'reminders', 'advanced'];
+/** Kenar menudeki gruplar (Hesap ve uyelik yalnizca hesapli surumde). */
+export function settingsGroups(): { title?: string; items: SettingsSection[] }[] {
+  return [
+    { title: tx('Siz'), items: accountsEnabled ? ['profile', 'account'] : ['profile'] },
+    { title: tx('Sistem'), items: ['ai', 'writing', 'reminders', 'appearance', 'advanced'] },
+    { items: ['about'] },
+  ];
+}
 
 /** Sayfa basliklari ve ikonlari (dil degisince yeniden olusturulur). */
 export const settingsPages = (): Record<SettingsSection, { title: string; icon: IconName }> => ({
+  profile: { title: tx('Profil'), icon: 'person' },
+  account: { title: tx('Hesap ve üyelik'), icon: 'card' },
   ai: { title: tx('Yapay zeka'), icon: 'sparkle' },
   writing: { title: tx('Yazma ve okuma'), icon: 'pen' },
   reminders: { title: tx('Takvim ve hatırlatmalar'), icon: 'bell' },
+  appearance: { title: tx('Görünüm ve dil'), icon: 'palette' },
   advanced: { title: tx('Gelişmiş'), icon: 'settings' },
+  about: { title: tx('Hakkında'), icon: 'info' },
 });
 
 export function isSettingsSection(v: unknown): v is SettingsSection {
-  return typeof v === 'string' && (SETTINGS_SECTIONS as string[]).includes(v);
+  return typeof v === 'string' && (Object.keys(settingsPages()) as string[]).includes(v) && (v !== 'account' || accountsEnabled);
 }
 
 const readDelays = () => [
@@ -61,17 +76,30 @@ export function sectionSummary(section: SettingsSection, s: Settings, aiReady: b
 }
 
 export function SettingsPage({ section }: { section: SettingsSection }) {
-  if (section === 'ai') return <AiSettings />;
-  if (section === 'writing') return <WritingSettings />;
-  if (section === 'reminders') return <ReminderSettings />;
-  return <AdvancedSettings />;
+  switch (section) {
+    case 'profile':
+      return <ProfilePage />;
+    case 'account':
+      return <AccountPage />;
+    case 'ai':
+      return <AiSettings />;
+    case 'writing':
+      return <WritingSettings />;
+    case 'reminders':
+      return <ReminderSettings />;
+    case 'appearance':
+      return <AppearancePage />;
+    case 'about':
+      return <AboutPage />;
+    default:
+      return <AdvancedSettings />;
+  }
 }
 
-/** Kendi anahtariyla kullanim (hesapsiz surum, ya da Pro'da "kendi yapay zekam"). */
+/** Kendi anahtariyla kullanim: hesapsiz surum ya da kullanici "Kendi anahtarim" dediyse. */
 function useByok(): boolean {
   const s = useSettings();
-  const isPro = useProfile()?.ent.plan === 'pro';
-  return !accountsEnabled || !serverEnabled || config.allowByok || (isPro && s.useOwnAi);
+  return !accountsEnabled || !serverEnabled || s.useOwnAi;
 }
 
 // ---------------------------------------------------------------- yapay zeka
@@ -112,6 +140,7 @@ function KeySection() {
   const testMsg = testState?.provider === s.provider ? testState : null;
   const setTestMsg = (m: { ok: boolean; text: string } | null) => setTestState(m ? { provider: s.provider, ...m } : null);
   const [testing, setTesting] = useState(false);
+  const signedIn = accountsEnabled && !!getSession();
 
   useEffect(() => {
     const provider = s.provider;
@@ -127,7 +156,12 @@ function KeySection() {
       return;
     }
     setKey(cleaned);
-    await setApiKey(s.provider, cleaned);
+    try {
+      await saveAiKey(s.provider, cleaned);
+    } catch (e) {
+      setTestMsg({ ok: false, text: friendlyMessage(e) });
+      return;
+    }
     if (!cleaned) {
       setTestMsg({ ok: false, text: tx('Anahtar silindi.') });
       return;
@@ -145,18 +179,23 @@ function KeySection() {
 
   return (
     <Section
-      title={tx('Notu okuyan yapay zeka')}
+      title={accountsEnabled && serverEnabled ? tx('Kendi anahtarınız') : tx('Notu okuyan yapay zeka')}
       footer={
         s.provider === 'server'
           ? tx('Uygulamayı başkalarına açtığınızda önerilen yol: API anahtarı sizin sunucunuzda durur, uygulamada bulunmaz. Kurulum için rehbere bakın.')
-          : s.provider === 'gemini'
-            ? tx('Ücretsiz anahtar: aistudio.google.com/apikey adresinde Google hesabınızla "Create API key" deyin ve anahtarı buraya yapıştırın. Anahtar yalnızca bu cihazda saklanır.')
-            : tx('Anahtar yalnızca bu cihazda saklanır. Kişisel kullanım içindir; uygulamayı başkalarına dağıtırken Gelişmiş > "Kendi sunucumu kullan" seçeneğini kullanın.')
+          : [
+              s.provider === 'gemini' ? tx('Ücretsiz anahtar: aistudio.google.com/apikey adresinde Google hesabınızla "Create API key" deyin ve anahtarı buraya yapıştırın.') : '',
+              signedIn
+                ? tx('Anahtarınız hesabınıza şifreli olarak kaydedilir; yalnızca siz görebilirsiniz. Başka cihazda giriş yapınca da gelir, çıkış yapınca bu cihazdan silinir.')
+                : tx('Anahtar yalnızca bu cihazda saklanır.'),
+            ]
+              .filter(Boolean)
+              .join(' ')
       }>
       <View style={{ padding: 12 }}>
         <Segmented
           value={s.provider}
-          onChange={(provider) => void updateSettings({ provider })}
+          onChange={(provider) => void setAiPreference({ provider })}
           options={[
             { value: 'gemini', label: tx('Gemini (ücretsiz)') },
             { value: 'claude', label: tx('Claude') },
@@ -180,7 +219,7 @@ function KeySection() {
         label={keyLabel()[s.provider]}
         value={key}
         onChangeText={setKey}
-        secureTextEntry
+        revealable
         placeholder={keyLoaded ? keyHint()[s.provider] : tx('yükleniyor')}
       />
       {s.provider === 'gemini' && <GeminiModelPicker />}
@@ -240,7 +279,8 @@ function GeminiModelPicker() {
             key={m.id}
             onPress={() => void updateSettings({ geminiModel: m.id })}
             accessibilityRole="radio"
-            accessibilityState={{ selected: active }}
+            accessibilityState={{ checked: active }}
+                aria-checked={active}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingHorizontal: 4 }}>
             <Icon name={active ? 'checkCircle' : 'circle'} size={20} color={active ? t.accent : t.tertiary} />
             <Text variant="body" style={{ flex: 1 }}>

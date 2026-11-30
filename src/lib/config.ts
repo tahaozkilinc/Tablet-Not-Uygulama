@@ -7,6 +7,8 @@
  *
  * Hesap degiskenleri bos ise uygulama hesapsiz (kisisel / deneme) modda calisir.
  */
+const LEGAL_BASE = 'https://tahaozkilinc.github.io/Tablet-Not-Uygulama/legal';
+
 export const config = {
   supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL ?? '',
   supabaseAnonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '',
@@ -16,8 +18,9 @@ export const config = {
   revenueCatAndroidKey: process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY ?? '',
   /** Kullanicinin kendi API anahtarini girmesine izin ver (yalnizca gelistirme / kisisel kullanim). */
   allowByok: process.env.EXPO_PUBLIC_ALLOW_BYOK === '1',
-  privacyUrl: process.env.EXPO_PUBLIC_PRIVACY_URL ?? '',
-  termsUrl: process.env.EXPO_PUBLIC_TERMS_URL ?? '',
+  /** Gizlilik politikasi ve kullanim kosullari (bos ise Hatt'in GitHub Pages sayfalari). */
+  privacyUrl: process.env.EXPO_PUBLIC_PRIVACY_URL || `${LEGAL_BASE}/privacy.html`,
+  termsUrl: process.env.EXPO_PUBLIC_TERMS_URL || `${LEGAL_BASE}/terms.html`,
   supportEmail: process.env.EXPO_PUBLIC_SUPPORT_EMAIL ?? '',
   /** AdMob reklam birimi kimlikleri (bos ise Google'in test reklamlari). */
   admobBannerAndroid: process.env.EXPO_PUBLIC_ADMOB_BANNER_ANDROID ?? '',

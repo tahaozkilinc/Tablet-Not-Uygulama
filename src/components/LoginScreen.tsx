@@ -3,14 +3,15 @@
  * normal uyelik. Kayit, giris ve sifre sifirlama ayni sade ekranda.
  */
 import * as AppleAuthentication from 'expo-apple-authentication';
-import * as WebBrowser from 'expo-web-browser';
 import { type ReactNode, useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, useColorScheme, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   appleNativeAvailable,
   AuthCancelled,
+  AuthFailure,
+  type AuthFailureKind,
   type EnabledProviders,
   enabledProviders,
   type OAuthProvider,
@@ -20,13 +21,13 @@ import {
   signInWithProvider,
   signUpWithEmail,
 } from '@/lib/auth';
-import { config } from '@/lib/config';
+import { openLegal } from '@/lib/legal';
 import { isValidEmail, passwordProblem } from '@/lib/password';
 
 import { AppleLogo, GoogleLogo, MicrosoftLogo } from './BrandIcons';
 import { BrandDot } from './Header';
-import { fonts, radius, useTheme } from './theme';
-import { Button, Input, Text } from './ui';
+import { fonts, radius, useIsDark, useTheme } from './theme';
+import { Button, IconButton, Input, Notice, Text } from './ui';
 import { friendlyMessage } from '@/lib/errors';
 import { tx } from '@/i18n';
 
@@ -66,15 +67,16 @@ export function Wordmark({ size = 46 }: { size?: number }) {
 
 export function LoginScreen({ notice }: { notice?: string | null }) {
   const t = useTheme();
-  const scheme = useColorScheme();
+  const isDark = useIsDark();
   const insets = useSafeAreaInsets();
   const [busy, setBusy] = useState<Busy>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ text: string; kind: AuthFailureKind } | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [nativeApple, setNativeApple] = useState(false);
   const [providers, setProviders] = useState<EnabledProviders | null>(null);
   const [mode, setMode] = useState<Mode>('start');
-  const [name, setName] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
@@ -101,13 +103,23 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
     try {
       await fn();
     } catch (e) {
-      if (!(e instanceof AuthCancelled)) setError(friendlyMessage(e, tx('Giriş yapılamadı. Tekrar deneyin.')));
+      if (!(e instanceof AuthCancelled)) {
+        setError({ text: friendlyMessage(e, tx('Giriş yapılamadı. Tekrar deneyin.')), kind: e instanceof AuthFailure ? e.kind : 'other' });
+      }
     } finally {
       setBusy(null);
     }
   };
 
   const emailError = touched && !isValidEmail(email) ? tx('Geçerli bir e-posta adresi girin.') : null;
+  const firstError = touched && mode === 'signup' && !firstName.trim() ? tx('Adınızı girin.') : null;
+  const lastError = touched && mode === 'signup' && !lastName.trim() ? tx('Soyadınızı girin.') : null;
+  // E-posta ya da sifre yanlissa iki alan da kirmizi cerceveyle isaretlenir; yazmaya baslayinca kalkar.
+  const wrongCredentials = error?.kind === 'credentials';
+  const edit = (set: (v: string) => void) => (v: string) => {
+    set(v);
+    if (wrongCredentials) setError(null);
+  };
   const pwError = touched && mode === 'signup' ? passwordProblem(password, email) : touched && mode === 'login' && !password ? tx('Şifrenizi girin.') : null;
 
   const submit = () => {
@@ -125,15 +137,32 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
       void run('email', () => signInWithEmail(email, password));
       return;
     }
-    if (passwordProblem(password, email)) return;
+    if (!firstName.trim() || !lastName.trim() || passwordProblem(password, email)) return;
     void run('email', async () => {
-      const r = await signUpWithEmail(name, email, password);
+      const r = await signUpWithEmail(`${firstName.trim()} ${lastName.trim()}`, email, password);
       if (r === 'confirm') {
         setInfo(tx('Doğrulama bağlantısını {0} adresine gönderdik. Bağlantıya bu cihazdan dokunduğunuzda hesabınız açılır.', email.trim()));
         setPassword('');
       }
     });
   };
+
+  const errorTitle: Record<AuthFailureKind, string> = {
+    credentials: tx('Giriş yapılamadı'),
+    unconfirmed: tx('E-postanızı doğrulayın'),
+    rate: tx('Biraz bekleyin'),
+    network: tx('Bağlantı kurulamadı'),
+    other: mode === 'signup' ? tx('Üyelik tamamlanamadı') : mode === 'reset' ? tx('Bağlantı gönderilemedi') : tx('Giriş yapılamadı'),
+  };
+  const formError = error ? (
+    <Notice
+      tone="danger"
+      title={errorTitle[error.kind]}
+      message={error.text}
+      action={wrongCredentials && mode === 'login' ? { label: tx('Şifremi unuttum'), onPress: () => go('reset') } : undefined}
+      style={{ marginBottom: 16 }}
+    />
+  ) : null;
 
   const title = mode === 'signup' ? tx('Hesap oluştur') : mode === 'reset' ? tx('Şifreyi sıfırla') : mode === 'login' ? tx('E-posta ile giriş') : null;
 
@@ -152,7 +181,7 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
                 <AppleAuthentication.AppleAuthenticationButton
                   buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
                   buttonStyle={
-                    scheme === 'dark'
+                    isDark
                       ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
                       : AppleAuthentication.AppleAuthenticationButtonStyle.WHITE_OUTLINE
                   }
@@ -189,40 +218,64 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
               <Text variant="title" style={{ marginBottom: 18 }}>
                 {title}
               </Text>
+              {formError}
               {mode === 'signup' && (
-                <Input label={tx('Ad soyad')} value={name} onChangeText={setName} autoCapitalize="words" textContentType="name" autoComplete="name" maxLength={100} />
+                <View style={styles.nameRow}>
+                  <View style={{ flex: 1 }}>
+                    <Input
+                      label={tx('Ad')}
+                      value={firstName}
+                      onChangeText={setFirstName}
+                      autoCapitalize="words"
+                      textContentType="givenName"
+                      autoComplete="given-name"
+                      maxLength={50}
+                      error={firstError}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Input
+                      label={tx('Soyad')}
+                      value={lastName}
+                      onChangeText={setLastName}
+                      autoCapitalize="words"
+                      textContentType="familyName"
+                      autoComplete="family-name"
+                      maxLength={50}
+                      error={lastError}
+                    />
+                  </View>
+                </View>
               )}
               <Input
                 label={tx('E-posta')}
                 value={email}
-                onChangeText={setEmail}
+                onChangeText={edit(setEmail)}
                 autoCapitalize="none"
                 keyboardType="email-address"
                 textContentType="emailAddress"
                 autoComplete="email"
                 maxLength={254}
                 error={emailError}
+                invalid={wrongCredentials}
               />
               {mode !== 'reset' && (
-                <View>
-                  <Input
-                    label={tx('Şifre')}
-                    value={password}
-                    onChangeText={setPassword}
-                    secureTextEntry={!showPw}
-                    autoCapitalize="none"
-                    textContentType={mode === 'signup' ? 'newPassword' : 'password'}
-                    autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                    maxLength={72}
-                    onSubmitEditing={submit}
-                    error={pwError}
-                  />
-                  <Pressable onPress={() => setShowPw((v) => !v)} style={styles.showPw} hitSlop={8} accessibilityRole="button">
-                    <Text variant="caption" color={t.secondary}>
-                      {showPw ? 'Gizle' : tx('Göster')}
-                    </Text>
-                  </Pressable>
-                </View>
+                <Input
+                  label={tx('Şifre')}
+                  value={password}
+                  onChangeText={edit(setPassword)}
+                  secureTextEntry={!showPw}
+                  autoCapitalize="none"
+                  textContentType={mode === 'signup' ? 'newPassword' : 'password'}
+                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                  maxLength={72}
+                  onSubmitEditing={submit}
+                  error={pwError}
+                  invalid={wrongCredentials}
+                  right={
+                    <IconButton name={showPw ? 'eyeOff' : 'eye'} label={showPw ? tx('Şifreyi gizle') : tx('Şifreyi göster')} size={20} color={t.secondary} onPress={() => setShowPw((v) => !v)} />
+                  }
+                />
               )}
               {mode === 'signup' && !pwError && (
                 <Text variant="caption" color={t.tertiary} style={{ marginTop: -4, marginBottom: 12 }}>
@@ -260,16 +313,8 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
           )}
 
           {busy === 'apple-native' && <ActivityIndicator style={{ marginTop: 12 }} />}
-          {error && (
-            <Text variant="footnote" color={t.danger} style={{ marginTop: 14 }} accessibilityLiveRegion="polite">
-              {error}
-            </Text>
-          )}
-          {(info ?? notice) && (
-            <View style={[styles.info, { backgroundColor: t.accentSoft }]}>
-              <Text variant="footnote">{info ?? notice}</Text>
-            </View>
-          )}
+          {mode === 'start' && formError ? <View style={{ marginTop: 14 }}>{formError}</View> : null}
+          {(info ?? notice) && <Notice tone="success" message={(info ?? notice)!} style={{ marginTop: 16 }} />}
 
           <Text variant="footnote" color={t.secondary} style={{ marginTop: 28 }}>
             {tx('Ücretsiz kullanın. Daha iyi okuma ve reklamsız kullanım için Hatt Pro.')}
@@ -278,11 +323,11 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
 
         <Text variant="caption" color={t.tertiary} style={styles.legal}>
           {tx('Devam ederek')}{' '}
-          <Text variant="caption" color={t.secondary} style={{ textDecorationLine: 'underline' }} onPress={config.termsUrl ? () => WebBrowser.openBrowserAsync(config.termsUrl) : undefined}>
+          <Text variant="caption" color={t.secondary} style={{ textDecorationLine: 'underline' }} onPress={() => openLegal('terms')} accessibilityRole="link">
             {tx('Kullanım Koşulları')}
           </Text>{' '}
           {tx('ve')}{' '}
-          <Text variant="caption" color={t.secondary} style={{ textDecorationLine: 'underline' }} onPress={config.privacyUrl ? () => WebBrowser.openBrowserAsync(config.privacyUrl) : undefined}>
+          <Text variant="caption" color={t.secondary} style={{ textDecorationLine: 'underline' }} onPress={() => openLegal('privacy')} accessibilityRole="link">
             {tx('Gizlilik Politikası')}
           </Text>
           {tx('\'nı kabul etmiş olursunuz. Notlarınız cihazınızda kalır.')}
@@ -300,8 +345,7 @@ const styles = StyleSheet.create({
   appleNative: { height: 50, width: '100%', marginBottom: 10 },
   divider: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 16 },
   line: { flex: 1, height: StyleSheet.hairlineWidth },
-  showPw: { position: 'absolute', right: 12, top: 38 },
+  nameRow: { flexDirection: 'row', gap: 12 },
   links: { flexDirection: 'row', flexWrap: 'wrap', gap: 18, marginTop: 16 },
-  info: { borderRadius: radius.md, padding: 12, marginTop: 16 },
   legal: { textAlign: 'center', maxWidth: 440, marginTop: 32 },
 });

@@ -12,7 +12,7 @@ import { computeEntitlement, type Entitlement } from './entitlement';
 import { clearKv } from './kv';
 import { deleteNote, listNotes } from './notes';
 import { resetPurchases } from './purchases';
-import { SECRET_KEYS, setMcpToken, getSettings } from './settings';
+import { getSettings, type ProviderId, SECRET_KEYS, setApiKey, setMcpToken, updateSettings } from './settings';
 import { setSecret } from './secrets';
 import { tx } from '../i18n';
 
@@ -25,6 +25,8 @@ export interface Profile {
 }
 
 let profile: Profile | null = null;
+/** Yapay zeka secimi ve anahtarlari hesaptan bu cihaza en son hangi kullanici icin getirildi. */
+let syncedFor: string | null = null;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
@@ -65,10 +67,17 @@ export async function loadProfile(): Promise<Profile | null> {
   }
   const { data, error } = await supabase
     .from('profiles')
-    .select('full_name, trial_ends_at, pro_expires_at')
+    .select('full_name, trial_ends_at, pro_expires_at, ai_own, ai_provider')
     .eq('id', session.user.id)
     .maybeSingle();
   if (error) throw new Error(tx('Profil alınamadı.'));
+  // Bu cihazda bu hesapla ilk kez: kullanicinin yapay zeka secimi ve anahtarlari hesaptan gelir.
+  if (syncedFor !== session.user.id) {
+    syncedFor = session.user.id;
+    await applyAccountAi(data as { ai_own?: boolean; ai_provider?: string } | null).catch(() => {
+      syncedFor = null;
+    });
+  }
   const meta = session.user.user_metadata ?? {};
   profile = {
     id: session.user.id,
@@ -91,6 +100,58 @@ export async function updateName(name: string): Promise<void> {
     profile = { ...profile, fullName: clean };
     emit();
   }
+}
+
+// ---------------------------------------------------------------- kullanicinin kendi anahtarlari
+//
+// Her kullanici kendi Gemini / Claude / ChatGPT anahtarini girer. Anahtar
+// hesaba sifreli kaydedilir (Supabase Vault; yalnizca oturum sahibi okuyabilir)
+// ve bu cihazin guvenli deposunda da tutulur. Cikis yapinca cihazdan silinir;
+// boylece ayni cihazi kullanan baska biri onu goremez.
+
+const OWN_PROVIDERS = ['gemini', 'claude', 'openai'] as const;
+type OwnProvider = (typeof OWN_PROVIDERS)[number];
+const isOwnProvider = (p: unknown): p is OwnProvider => typeof p === 'string' && (OWN_PROVIDERS as readonly string[]).includes(p);
+
+async function applyAccountAi(row: { ai_own?: boolean; ai_provider?: string } | null): Promise<void> {
+  if (!supabase) return;
+  const { data, error } = await supabase.rpc('get_ai_keys');
+  if (error) throw error;
+  const keys = new Map(((data ?? []) as { provider: string; api_key: string }[]).map((r) => [r.provider, r.api_key]));
+  for (const p of OWN_PROVIDERS) await setApiKey(p, keys.get(p) ?? '');
+  const s = getSettings();
+  const provider = isOwnProvider(row?.ai_provider) ? row.ai_provider : 'gemini';
+  const useOwnAi = !!row?.ai_own;
+  if (s.useOwnAi !== useOwnAi || (s.provider !== provider && s.provider !== 'server')) {
+    await updateSettings({ useOwnAi, ...(s.provider === 'server' ? {} : { provider }) });
+  }
+}
+
+/** Anahtari bu cihaza ve (giris yapildiysa) hesaba sifreli olarak kaydeder. Bos deger siler. */
+export async function saveAiKey(provider: ProviderId, key: string): Promise<void> {
+  await setApiKey(provider, key);
+  const session = getSession();
+  if (!supabase || !session || !isOwnProvider(provider)) return;
+  const { error } = await supabase.rpc('set_ai_key', { p_provider: provider, p_key: key });
+  if (error) throw new Error(tx('Anahtar bu cihaza kaydedildi ama hesabınıza kaydedilemedi. İnternet bağlantınızı kontrol edip tekrar kaydedin.'));
+}
+
+/** "Hatt'in yapay zekasi" / "Kendi anahtarim" ve saglayici secimi; hesapla birlikte saklanir. */
+export async function setAiPreference(patch: { useOwnAi?: boolean; provider?: ProviderId }): Promise<void> {
+  await updateSettings(patch);
+  const session = getSession();
+  if (!supabase || !session) return;
+  const row: { ai_own?: boolean; ai_provider?: OwnProvider } = {};
+  if (patch.useOwnAi !== undefined) row.ai_own = patch.useOwnAi;
+  if (isOwnProvider(patch.provider)) row.ai_provider = patch.provider;
+  if (Object.keys(row).length) await supabase.from('profiles').update(row).eq('id', session.user.id);
+}
+
+/** Cikista: anahtarlar ve secim bu cihazdan kaldirilir (hesapta kalir). */
+async function forgetAccountAi(): Promise<void> {
+  for (const p of OWN_PROVIDERS) await setApiKey(p, '');
+  await updateSettings({ useOwnAi: false, ...(getSettings().provider === 'server' ? {} : { provider: 'gemini' as const }) });
+  syncedFor = null;
 }
 
 async function api(path: string, method: 'GET' | 'POST' | 'DELETE'): Promise<Response> {
@@ -144,6 +205,7 @@ export async function deleteAccount(): Promise<void> {
     if (error) throw new Error(tx('Hesap silinemedi. Lütfen tekrar deneyin.'));
   }
   await wipeLocalData();
+  syncedFor = null;
   await resetPurchases();
   await signOut();
   profile = null;
@@ -152,6 +214,7 @@ export async function deleteAccount(): Promise<void> {
 
 export async function logout(wipe: boolean): Promise<void> {
   if (wipe) await wipeLocalData();
+  else await forgetAccountAi();
   await resetPurchases();
   await signOut();
   profile = null;

@@ -49,8 +49,8 @@ export interface ServerConfig {
 export interface Deps {
   config: ServerConfig;
   verify: TokenVerifier;
-  /** Pro plan yapay zekasi (Claude). */
-  ai: {
+  /** Pro plan yapay zekasi (Claude). Yoksa Pro kullanicilar da ucretsiz modelle okur. */
+  ai?: {
     analyze(input: AnalyzeInput): Promise<AnalysisResult>;
     answer(input: AnswerInput): Promise<AnswerResult>;
   };
@@ -61,6 +61,11 @@ export interface Deps {
     setPro(uid: string, s: ProStatus): Promise<void>;
   };
   revenuecat?: { subscriber(uid: string): Promise<RcSubscriber> };
+  /**
+   * Kalici gunluk sayac (veritabani). Sunucu birden cok kopyada ya da kisa
+   * omurlu (edge) calisiyorsa bellek ici sayac yetmez. limit asildiysa false.
+   */
+  usage?: (uid: string, kind: 'analyze' | 'answer', limit: number) => Promise<boolean>;
   admin?: { deleteUser(uid: string): Promise<void> };
   now?: () => number;
   log?: (line: Record<string, unknown>) => void;
@@ -123,7 +128,7 @@ export function createHandler(deps: Deps) {
     if (!origin || !cfg.corsOrigins.includes(origin)) return {};
     return {
       'Access-Control-Allow-Origin': origin,
-      'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Hatt-Region',
       'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
       'Access-Control-Max-Age': '600',
       Vary: 'Origin',
@@ -189,16 +194,18 @@ export function createHandler(deps: Deps) {
     entCache.delete(uid);
   }
 
-  function rate(user: AuthUser, kind: 'analyze' | 'answer' | 'other', plan: 'free' | 'pro' = 'pro') {
+  async function rate(user: AuthUser, kind: 'analyze' | 'answer' | 'other', plan: 'free' | 'pro' = 'pro') {
     const t = now();
     if (!limiter.hit(`m:${user.id}`, cfg.perMinute, 60_000, t)) throw new HttpError(429, 'Çok fazla istek. Biraz sonra tekrar deneyin.', 'rate');
+    if (kind === 'other') return;
     const free = plan === 'free';
-    if (kind === 'analyze' && !limiter.hit(`d:a:${user.id}`, free ? cfg.freeAnalyzePerDay : cfg.analyzePerDay, 86_400_000, t)) {
+    const limit = kind === 'analyze' ? (free ? cfg.freeAnalyzePerDay : cfg.analyzePerDay) : free ? cfg.freeAnswerPerDay : cfg.answerPerDay;
+    const ok = deps.usage ? await deps.usage(user.id, kind, limit) : limiter.hit(`d:${kind === 'analyze' ? 'a' : 'q'}:${user.id}`, limit, 86_400_000, t);
+    if (ok) return;
+    if (kind === 'analyze') {
       throw new HttpError(429, free ? 'Ücretsiz sürümün günlük okuma hakkı doldu. Yarın yenilenir; Hatt Pro ile sınırsız devam edebilirsiniz.' : 'Günlük okuma sınırına ulaşıldı.', 'daily_limit');
     }
-    if (kind === 'answer' && !limiter.hit(`d:q:${user.id}`, free ? cfg.freeAnswerPerDay : cfg.answerPerDay, 86_400_000, t)) {
-      throw new HttpError(429, free ? 'Ücretsiz sürümün günlük soru hakkı doldu. Yarın yenilenir.' : 'Günlük soru sınırına ulaşıldı.', 'daily_limit');
-    }
+    throw new HttpError(429, free ? 'Ücretsiz sürümün günlük soru hakkı doldu. Yarın yenilenir.' : 'Günlük soru sınırına ulaşıldı.', 'daily_limit');
   }
 
   /** Ucretsiz katman Google kurali geregi AEA, Isvicre ve Birlesik Krallik'ta sunulamaz. */
@@ -274,30 +281,30 @@ export function createHandler(deps: Deps) {
     const user = await authenticate(req);
 
     if (path === '/v1/me') {
-      rate(user, 'other');
+      await rate(user, 'other');
       send(res, 200, await entitlementOf(user.id), cors);
       return { status: 200, uid: user.id };
     }
     if (path === '/v1/models') {
-      rate(user, 'other');
+      await rate(user, 'other');
       const ent = await entitlementOf(user.id);
-      if (ent.plan === 'pro') {
+      if (ent.plan === 'pro' && deps.ai) {
         send(res, 200, { plan: 'pro', models: [{ id: cfg.model, label: modelLabel('claude', cfg.model), free: false }] }, cors);
       } else {
         const free = requireFreeAi();
         const list = await free.models();
-        send(res, 200, { plan: 'free', freeTier: free.freeTier, models: list.map((m) => ({ id: m.id, label: free.label(m.id), free: true })) }, cors);
+        send(res, 200, { plan: ent.plan, freeTier: free.freeTier, models: list.map((m) => ({ id: m.id, label: free.label(m.id), free: true })) }, cors);
       }
       return { status: 200, uid: user.id };
     }
     if (path === '/v1/subscription/refresh') {
-      rate(user, 'other');
+      await rate(user, 'other');
       await refreshPro(user.id);
       send(res, 200, await entitlementOf(user.id, true), cors);
       return { status: 200, uid: user.id };
     }
     if (path === '/v1/account') {
-      rate(user, 'other');
+      await rate(user, 'other');
       if (!deps.admin) throw new HttpError(503, 'Hesap silme yapılandırılmamış.', 'admin_off');
       // Yalnizca belirtecin sahibi olan hesap silinir; govdeden kimlik alinmaz.
       await deps.admin.deleteUser(user.id);
@@ -307,12 +314,12 @@ export function createHandler(deps: Deps) {
     }
     const { plan } = await entitlementOf(user.id);
     if (path === '/v1/analyze') {
-      rate(user, 'analyze', plan);
-      if (plan === 'free') checkFreeRegion(req);
+      await rate(user, 'analyze', plan);
+      if (plan === 'free' || !deps.ai) checkFreeRegion(req);
       const parsed = AnalyzeSchema.safeParse(await readJson(req, cfg.maxBodyBytes));
       if (!parsed.success) throw new HttpError(400, 'Eksik ya da geçersiz alanlar.', 'bad_request');
       const { model: wanted, ...input } = parsed.data;
-      if (plan === 'pro') {
+      if (plan === 'pro' && deps.ai) {
         const out = await deps.ai.analyze({ ...input, model: cfg.model });
         send(res, 200, { ...out, readBy: modelLabel('claude', cfg.model) }, cors);
       } else {
@@ -324,12 +331,12 @@ export function createHandler(deps: Deps) {
       return { status: 200, uid: user.id };
     }
     // /v1/answer
-    rate(user, 'answer', plan);
-    if (plan === 'free') checkFreeRegion(req);
+    await rate(user, 'answer', plan);
+    if (plan === 'free' || !deps.ai) checkFreeRegion(req);
     const parsed = AnswerSchema.safeParse(await readJson(req, 256 * 1024));
     if (!parsed.success) throw new HttpError(400, 'Eksik ya da geçersiz alanlar.', 'bad_request');
     const { model: wanted, ...input } = parsed.data;
-    if (plan === 'pro') {
+    if (plan === 'pro' && deps.ai) {
       const out = await deps.ai.answer({ ...input, model: cfg.model });
       send(res, 200, { ...out, answeredBy: modelLabel('claude', cfg.model) }, cors);
     } else {

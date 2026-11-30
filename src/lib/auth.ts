@@ -222,40 +222,55 @@ export async function signInWithAppleNative(): Promise<void> {
  * Hata mesajlari bilerek genel tutulur: "bu e-posta kayitli mi" sorusuna
  * cevap vermez (hesap varligini sizdirma / numaralandirma saldirisina karsi).
  */
-function emailAuthMessage(err: { code?: string; status?: number; name?: string; message?: string } | null): string {
+/** Giris / kayit hatasi: ekranda ne gosterilecegini belirleyen tur ile. */
+export type AuthFailureKind = 'credentials' | 'unconfirmed' | 'rate' | 'network' | 'other';
+
+export class AuthFailure extends Error {
+  readonly userFacing = true;
+  constructor(
+    message: string,
+    readonly kind: AuthFailureKind,
+  ) {
+    super(message);
+  }
+}
+
+function authFailure(err: { code?: string; status?: number; name?: string; message?: string } | null): AuthFailure {
   // Ag sorunu ya da sunucu hatasi "sifre hatali" diye gosterilmez.
   if (!err?.code && (err?.name === 'AuthRetryableFetchError' || !err?.status || err.status >= 500)) {
-    return friendlyMessage(err, tx('Giriş yapılamadı. Tekrar deneyin.'));
+    return new AuthFailure(friendlyMessage(err, tx('Giriş yapılamadı. Tekrar deneyin.')), 'network');
   }
   switch (err?.code) {
     case 'email_not_confirmed':
-      return tx('E-posta adresiniz henüz doğrulanmadı. Gelen kutunuzdaki bağlantıya dokunun.');
+      return new AuthFailure(tx('E-posta adresiniz henüz doğrulanmadı. Gelen kutunuzdaki bağlantıya dokunun.'), 'unconfirmed');
     case 'weak_password':
-      return tx('Şifre yeterince güçlü değil. En az 8 karakter, harf ve rakam kullanın.');
+      return new AuthFailure(tx('Şifre yeterince güçlü değil. En az 8 karakter, harf ve rakam kullanın.'), 'other');
     case 'over_request_rate_limit':
     case 'over_email_send_rate_limit':
-      return tx('Çok fazla deneme yapıldı. Lütfen biraz sonra tekrar deneyin.');
+      return new AuthFailure(tx('Çok fazla deneme yapıldı. Lütfen biraz sonra tekrar deneyin.'), 'rate');
     case 'captcha_failed':
-      return tx('Güvenlik doğrulaması başarısız. Tekrar deneyin.');
+      return new AuthFailure(tx('Güvenlik doğrulaması başarısız. Tekrar deneyin.'), 'other');
     case 'signup_disabled':
     case 'email_provider_disabled':
-      return tx('E-posta ile üyelik şu an kapalı.');
+      return new AuthFailure(tx('E-posta ile üyelik şu an kapalı.'), 'other');
     case 'email_address_not_authorized':
     case 'email_address_invalid':
       // Supabase'in hazir e-postasi yalnizca proje ekibine gider; e-posta servisi kurulmadiysa.
-      return tx('Doğrulama e-postası gönderilemedi. Google ile girişi deneyin ya da biraz sonra tekrar deneyin.');
+      return new AuthFailure(tx('Doğrulama e-postası gönderilemedi. Google ile girişi deneyin ya da biraz sonra tekrar deneyin.'), 'other');
     case 'invalid_credentials':
     case 'user_not_found':
-      return tx('E-posta ya da şifre hatalı.');
+      return new AuthFailure(tx('E-posta adresiniz ya da şifreniz yanlış. Bilgilerinizi kontrol edip tekrar deneyin.'), 'credentials');
     default:
-      return err?.status === 400 ? tx('E-posta ya da şifre hatalı.') : tx('Giriş yapılamadı. Tekrar deneyin.');
+      return err?.status === 400
+        ? new AuthFailure(tx('E-posta adresiniz ya da şifreniz yanlış. Bilgilerinizi kontrol edip tekrar deneyin.'), 'credentials')
+        : new AuthFailure(tx('Giriş yapılamadı. Tekrar deneyin.'), 'other');
   }
 }
 
 export async function signInWithEmail(email: string, password: string): Promise<void> {
   if (!supabase) throw new Error(tx('Hesap sistemi yapılandırılmamış.'));
   const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
-  if (error) throw new Error(emailAuthMessage(error));
+  if (error) throw authFailure(error);
 }
 
 /** 'signed-in': hemen giris yapildi; 'confirm': dogrulama e-postasi gonderildi. */
@@ -269,7 +284,8 @@ export async function signUpWithEmail(name: string, email: string, password: str
   if (error) {
     // Kayitli e-posta icin de "dogrulama gonderildi" denir; varlik sizdirilmaz.
     if (error.code === 'user_already_exists' || error.code === 'email_exists') return 'confirm';
-    throw new Error(emailAuthMessage(error) === 'E-posta ya da şifre hatalı.' ? tx('Kayıt tamamlanamadı. Bilgileri kontrol edip tekrar deneyin.') : emailAuthMessage(error));
+    const f = authFailure(error);
+    throw f.kind === 'credentials' ? new AuthFailure(tx('Kayıt tamamlanamadı. Bilgileri kontrol edip tekrar deneyin.'), 'other') : f;
   }
   return data.session ? 'signed-in' : 'confirm';
 }
@@ -281,7 +297,7 @@ export async function sendPasswordReset(email: string): Promise<void> {
     redirectTo: authUrl('auth/reset'),
   });
   if (error && (error.code === 'over_request_rate_limit' || error.code === 'over_email_send_rate_limit')) {
-    throw new Error(emailAuthMessage(error));
+    throw authFailure(error);
   }
 }
 
@@ -328,7 +344,8 @@ export async function updatePassword(password: string): Promise<void> {
   if (error) {
     if (error.code === 'same_password') throw new Error(tx('Yeni şifre eskisiyle aynı olamaz.'));
     if (error.code === 'reauthentication_needed') throw new Error(tx('Güvenlik için yeniden giriş yapıp tekrar deneyin.'));
-    throw new Error(emailAuthMessage(error) === 'E-posta ya da şifre hatalı.' ? tx('Şifre güncellenemedi.') : emailAuthMessage(error));
+    const f = authFailure(error);
+    throw f.kind === 'credentials' ? new AuthFailure(tx('Şifre güncellenemedi.'), 'other') : f;
   }
   recovery = false;
   emit();

@@ -1,12 +1,17 @@
 /**
  * Hatt gorsel kimligi: murekkep ve kagit.
  * - Sicak kagit zemin, murekkep rengi yazi ve birincil dugmeler
- * - Tek vurgu rengi: kiremit (hat sanatindaki kirmizi murekkebi andirir)
+ * - Tek vurgu rengi; varsayilan kiremit (hat sanatindaki kirmizi murekkep)
  * - Basliklarda serif (Fraunces), metinde sade grotesk (DM Sans)
  * - Ince kenarli kartlar, kucuk koseler; golgeler yok
- * Yazi sayfasi (kagit) her iki temada da acik renk kalir.
+ * Yazi sayfasi (kagit) her temada acik renk kalir.
+ *
+ * Renk temalari (Ayarlar > Gorunum): her biri acik ve koyu halde. Yazi
+ * renkleri her temada zemine karsi en az 4.5:1 kontrast (WCAG AA).
  */
 import { useColorScheme } from 'react-native';
+
+import { type ThemeId, useThemePref } from '@/lib/themePref';
 
 const light = {
   background: '#F5F2EB',
@@ -17,14 +22,14 @@ const light = {
   /** Kalem rengi dugmelerinin ince kenari (koyu temada siyah renk de secilebilsin). */
   swatchRing: 'rgba(40,33,22,0.18)',
   label: '#1F1C17',
-  // Yazi renkleri zemine karsi en az 4.5:1 kontrast (WCAG AA).
-  secondary: '#5A554C',
+  secondary: '#6B655B',
   tertiary: '#736D61',
-  accent: '#B04526',
-  accentSoft: 'rgba(176,69,38,0.10)',
+  accent: '#B8492A',
+  accentSoft: 'rgba(184,73,42,0.10)',
   ink: '#1F1C17',
   onInk: '#FFFEFB',
   danger: '#B3261E',
+  dangerSoft: 'rgba(179,38,30,0.08)',
   success: '#2A7549',
   warning: '#975A00',
   warningSoft: 'rgba(151,90,0,0.12)',
@@ -48,6 +53,7 @@ const dark: typeof light = {
   ink: '#F3EFE6',
   onInk: '#15130F',
   danger: '#F2706A',
+  dangerSoft: 'rgba(242,112,106,0.14)',
   success: '#5CB87F',
   warning: '#E0A040',
   warningSoft: 'rgba(224,160,64,0.16)',
@@ -57,9 +63,49 @@ const dark: typeof light = {
 };
 
 export type Palette = typeof light;
+export type { ColorMode, ThemeId } from '@/lib/themePref';
+
+const rgba = (hex: string, a: number) => {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+};
+
+/** Temanin degistirdigi renkler: zemin, yuzey ve vurgu. Digerleri ortaktir. */
+function variant(base: Palette, bg: string, surface: string, surfaceAlt: string, accent: string, soft: number): Palette {
+  return { ...base, background: bg, surface, surfaceAlt, accent, accentSoft: rgba(accent, soft) };
+}
+
+export const THEMES: Record<ThemeId, { light: Palette; dark: Palette }> = {
+  hatt: { light, dark },
+  lacivert: {
+    light: variant(light, '#F1F3F7', '#FFFFFF', '#E6EAF1', '#2D4F8E', 0.1),
+    dark: variant(dark, '#10131A', '#1A1F29', '#242A36', '#8EAAE6', 0.16),
+  },
+  orman: {
+    light: variant(light, '#F0F3EE', '#FFFFFE', '#E5EAE2', '#2E6A4C', 0.1),
+    dark: variant(dark, '#0F1411', '#18201B', '#212B25', '#7CC79D', 0.16),
+  },
+  murdum: {
+    light: variant(light, '#F6F1F3', '#FFFDFE', '#EEE5EA', '#7D3B6C', 0.1),
+    dark: variant(dark, '#151013', '#211A1E', '#2C2228', '#D693C3', 0.16),
+  },
+  grafit: {
+    light: variant(light, '#F3F3F1', '#FFFFFF', '#E8E8E5', '#45433F', 0.08),
+    dark: variant(dark, '#121212', '#1C1C1C', '#262626', '#CFCBC4', 0.14),
+  },
+};
+
+/** Gecerli tema: koyu mu? (Durum cubugu ve sistem dugmeleri icin.) */
+export function useIsDark(): boolean {
+  const { mode } = useThemePref();
+  const system = useColorScheme();
+  return mode === 'dark' || (mode === 'system' && system === 'dark');
+}
 
 export function useTheme(): Palette {
-  return useColorScheme() === 'dark' ? dark : light;
+  const { id } = useThemePref();
+  const isDark = useIsDark();
+  return THEMES[id][isDark ? 'dark' : 'light'];
 }
 
 /** Yuklenen yazi tipi aileleri (src/app/_layout.tsx). */

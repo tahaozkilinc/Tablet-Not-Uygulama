@@ -5,6 +5,7 @@ import { useSyncExternalStore } from 'react';
 
 import type { McpToolInfo } from '@/ai/mcpClient';
 
+import { applyThemePref, type ColorMode, type ThemeId } from './themePref';
 import { applyLangPref, type LangPref } from '../i18n';
 import { getJson, setJson } from './kv';
 import { getSecret, setSecret } from './secrets';
@@ -80,6 +81,9 @@ export interface Settings {
   onboarded: boolean;
   /** Uygulamanin dili: cihazin dili (auto), Turkce ya da Ingilizce. */
   language: LangPref;
+  /** Renk temasi ve acik / koyu / sistem. */
+  theme: ThemeId;
+  colorMode: ColorMode;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -107,6 +111,8 @@ export const DEFAULT_SETTINGS: Settings = {
   pencilOnly: false,
   onboarded: false,
   language: 'auto',
+  theme: 'hatt',
+  colorMode: 'light',
 };
 
 const KEY = 'settings:v1';
@@ -125,6 +131,7 @@ export async function loadSettings(): Promise<Settings> {
   };
   loaded = true;
   applyLangPref(current.language);
+  applyThemePref(current.theme, current.colorMode);
   listeners.forEach((l) => l());
   return current;
 }
@@ -136,6 +143,7 @@ export function getSettings(): Settings {
 export async function updateSettings(patch: Partial<Settings>): Promise<void> {
   current = { ...current, ...patch };
   if (patch.language) applyLangPref(patch.language);
+  if (patch.theme || patch.colorMode) applyThemePref(current.theme, current.colorMode);
   listeners.forEach((l) => l());
   await setJson(KEY, current);
 }

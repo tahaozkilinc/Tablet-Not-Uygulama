@@ -217,7 +217,7 @@ function AddMcpServer({ onAdded }: { onAdded: (m: McpServer) => void | Promise<v
   if (!adding) return <Row title={tx('MCP bağlantısı ekle')} icon="plus" onPress={() => setAdding(true)} last />;
   return (
     <>
-      <Field label={tx('Ad')} value={name} onChangeText={setName} placeholder={tx('ör. Perplexity, ChatGPT, şirket asistanı')} autoCapitalize="words" />
+      <Field label={tx('Bağlantı adı')} value={name} onChangeText={setName} placeholder={tx('ör. Perplexity, ChatGPT, şirket asistanı')} autoCapitalize="words" />
       <Field label={tx('MCP adresi')} value={url} onChangeText={setUrl} placeholder="https://.../mcp" keyboardType="url" />
       <Field label={tx('Erişim belirteci / API anahtarı (isteğe bağlı)')} value={token} onChangeText={setToken} secureTextEntry last />
       <View style={{ flexDirection: 'row', gap: 10, padding: 12 }}>

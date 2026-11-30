@@ -8,3 +8,12 @@ export function deviceLanguage(): string {
     return 'tr';
   }
 }
+
+/** Cihazin bolgesi (ulke kodu, ornegin TR). */
+export function deviceRegion(): string {
+  try {
+    return (getLocales()[0]?.regionCode ?? '').toUpperCase();
+  } catch {
+    return '';
+  }
+}

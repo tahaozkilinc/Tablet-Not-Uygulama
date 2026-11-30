@@ -18,6 +18,7 @@ import {
 
 import { Icon, type IconName } from './Icon';
 import { bodyFamily, fonts, radius, type as typeScale, useTheme } from './theme';
+import { tx } from '../i18n';
 
 type Variant = keyof typeof typeScale;
 /** Web'de tarayicinin odak cercevesi yerine kenar rengi kullanilir. */
@@ -217,26 +218,48 @@ export function Row({
   );
 }
 
-export function Field({ label, last, ...rest }: TextInputProps & { label: string; last?: boolean }) {
+export function Field({ label, last, revealable, ...rest }: TextInputProps & { label: string; last?: boolean; revealable?: boolean }) {
   const t = useTheme();
+  // Gizli alanlarda (anahtar, sifre) goz dugmesi: istenirse yazilan gorulur.
+  const [shown, setShown] = useState(false);
+  const input = (
+    <TextInput
+      placeholderTextColor={t.tertiary}
+      autoCapitalize="none"
+      autoCorrect={false}
+      accessibilityLabel={label}
+      {...rest}
+      secureTextEntry={revealable ? !shown : rest.secureTextEntry}
+      style={[{ fontFamily: fonts.body, color: t.label, fontSize: 16, paddingVertical: 6 }, noOutline, revealable && { flex: 1 }, rest.style]}
+    />
+  );
   return (
     <View style={[styles.field, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.separator }]}>
       <Text variant="footnote" color={t.secondary}>
         {label}
       </Text>
-      <TextInput
-        placeholderTextColor={t.tertiary}
-        autoCapitalize="none"
-        autoCorrect={false}
-        {...rest}
-        style={[{ fontFamily: fonts.body, color: t.label, fontSize: 16, paddingVertical: 6 }, noOutline, rest.style]}
-      />
+      {revealable ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          {input}
+          <IconButton name={shown ? 'eyeOff' : 'eye'} label={shown ? tx('Gizle') : tx('Göster')} size={20} color={t.secondary} onPress={() => setShown((v) => !v)} />
+        </View>
+      ) : (
+        input
+      )}
     </View>
   );
 }
 
 /** Tek basina duran giris alani (giris ekrani gibi formlar icin). */
-export function Input({ label, error, onFocus, onBlur, ...rest }: TextInputProps & { label: string; error?: string | null }) {
+export function Input({
+  label,
+  error,
+  invalid,
+  right,
+  onFocus,
+  onBlur,
+  ...rest
+}: TextInputProps & { label: string; error?: string | null; /** Kenar kirmizi olur, alta yazi eklenmez. */ invalid?: boolean; right?: ReactNode }) {
   const t = useTheme();
   const [focused, setFocused] = useState(false);
   return (
@@ -260,15 +283,62 @@ export function Input({ label, error, onFocus, onBlur, ...rest }: TextInputProps
         style={[
           styles.input,
           noOutline,
-          { fontFamily: fonts.body, color: t.label, borderColor: error ? t.danger : focused ? t.ink : t.border, backgroundColor: t.surface },
+          { fontFamily: fonts.body, color: t.label, borderColor: error || invalid ? t.danger : focused ? t.ink : t.border, backgroundColor: t.surface },
+          right ? { paddingRight: 48 } : null,
           rest.style,
         ]}
       />
+      {right ? <View style={styles.inputRight}>{right}</View> : null}
       {error ? (
         <Text variant="caption" color={t.danger} style={{ marginTop: 4 }}>
           {error}
         </Text>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * Bilgi ya da uyari karti. Hata ekranda duz kirmizi yazi olarak degil, bu
+ * kartla gosterilir: ikon, kisa baslik, aciklama ve gerekirse bir eylem.
+ */
+export function Notice({
+  tone = 'info',
+  title,
+  message,
+  action,
+  style,
+}: {
+  tone?: 'info' | 'danger' | 'success';
+  title?: string;
+  message: string;
+  action?: { label: string; onPress: () => void };
+  style?: ViewStyle;
+}) {
+  const t = useTheme();
+  const color = tone === 'danger' ? t.danger : tone === 'success' ? t.success : t.accent;
+  const bg = tone === 'danger' ? t.dangerSoft : tone === 'success' ? 'rgba(42,117,73,0.10)' : t.accentSoft;
+  return (
+    <View
+      style={[styles.notice, { backgroundColor: bg, borderColor: color }, style]}
+      accessibilityRole={tone === 'danger' ? 'alert' : undefined}
+      accessibilityLiveRegion="polite">
+      <Icon name={tone === 'danger' ? 'alert' : tone === 'success' ? 'checkCircle' : 'info'} size={20} color={color} />
+      <View style={{ flex: 1, gap: 2 }}>
+        {title ? (
+          <Text variant="subhead" style={{ fontWeight: '600' }}>
+            {title}
+          </Text>
+        ) : null}
+        <Text variant="footnote" color={title ? t.secondary : t.label}>
+          {message}
+        </Text>
+        {action ? (
+          <Text variant="footnote" color={t.accent} style={{ fontWeight: '600', marginTop: 4, alignSelf: 'flex-start' }} onPress={action.onPress} accessibilityRole="button">
+            {action.label}
+          </Text>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -355,6 +425,8 @@ const styles = StyleSheet.create({
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 14, minHeight: 46 },
   field: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 4 },
   input: { borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 },
+  inputRight: { position: 'absolute', right: 2, top: 24, height: 48, justifyContent: 'center' },
+  notice: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, padding: 12, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth },
   tabs: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, gap: 18 },
   tab: { minHeight: 44, minWidth: 44, paddingHorizontal: 4, justifyContent: 'center', alignItems: 'center', borderBottomWidth: 2, marginBottom: -StyleSheet.hairlineWidth },
   pill: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 4, alignSelf: 'flex-start' },

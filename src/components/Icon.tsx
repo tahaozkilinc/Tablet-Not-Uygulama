@@ -31,7 +31,14 @@ export type IconName =
   | 'more'
   | 'hand'
   | 'person'
-  | 'flag';
+  | 'flag'
+  | 'palette'
+  | 'card'
+  | 'info'
+  | 'eye'
+  | 'eyeOff'
+  | 'alert'
+  | 'external';
 
 interface Props {
   name: IconName;
@@ -165,6 +172,54 @@ export function Icon({ name, size = 22, color = '#1F1C17', strokeWidth = 1.8 }: 
             <Circle cx={12} cy={16.6} r={0.9} fill={color} stroke="none" />
           </>
         );
+      case 'palette':
+        return (
+          <>
+            <Path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.7-1 1.2-1.9-.5-1 .2-2.1 1.3-2.1h2a4 4 0 0 0 4-4c0-5-3.9-9-8.5-9z" {...p} />
+            <Circle cx={7.6} cy={11.2} r={1.1} fill={color} stroke="none" />
+            <Circle cx={10.4} cy={7.4} r={1.1} fill={color} stroke="none" />
+            <Circle cx={15} cy={7.6} r={1.1} fill={color} stroke="none" />
+          </>
+        );
+      case 'card':
+        return (
+          <>
+            <Rect x={3} y={5.5} width={18} height={13} rx={2.2} {...p} />
+            <Path d="M3 10h18M6.5 14.5h4" {...p} />
+          </>
+        );
+      case 'info':
+        return (
+          <>
+            <Circle cx={12} cy={12} r={9} {...p} />
+            <Path d="M12 11v5.5" {...p} />
+            <Circle cx={12} cy={7.8} r={1.1} fill={color} stroke="none" />
+          </>
+        );
+      case 'eye':
+        return (
+          <>
+            <Path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" {...p} />
+            <Circle cx={12} cy={12} r={3} {...p} />
+          </>
+        );
+      case 'eyeOff':
+        return (
+          <>
+            <Path d="M10.6 5.6c.46-.06.93-.1 1.4-.1 6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.4 3.2M6.6 6.6C4 8.3 2.5 12 2.5 12S6 18.5 12 18.5c1.9 0 3.5-.6 4.9-1.5" {...p} />
+            <Path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M3.5 3.5l17 17" {...p} />
+          </>
+        );
+      case 'alert':
+        return (
+          <>
+            <Path d="M10.3 4.2L2.8 17.4A2 2 0 0 0 4.5 20.4h15a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z" {...p} />
+            <Path d="M12 9.5v4.5" {...p} />
+            <Circle cx={12} cy={17} r={1.1} fill={color} stroke="none" />
+          </>
+        );
+      case 'external':
+        return <Path d="M14 4.5h5.5V10M19.5 4.5L11 13M17 14.5v3.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 5 18V9a1.5 1.5 0 0 1 1.5-1.5H10" {...p} />;
       case 'flag':
         return <Path d="M5.5 21V4.5M5.5 4.5h11l-2.2 4 2.2 4h-11" {...p} />;
       case 'more':

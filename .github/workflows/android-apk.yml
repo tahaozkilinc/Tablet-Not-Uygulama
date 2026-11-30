@@ -32,6 +32,14 @@ concurrency:
 env:
   EXPO_PUBLIC_SUPABASE_URL: https://rhbxhdxvluampupvbvwu.supabase.co
   EXPO_PUBLIC_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJoYnhoZHh2bHVhbXB1cHZidnd1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwMzU2NDQsImV4cCI6MjExMTYxMTY0NH0.mbIUyWd0m-bfSjuNbLNc9uvZYNs0Ix70X1lDP1N6bv8
+  # Hatt sunucusu (Supabase Edge Function "hatt-api"). Ucretsiz plan burada,
+  # Hatt'in Gemini anahtariyla calisir; anahtar sunucudadir, uygulamada yoktur.
+  EXPO_PUBLIC_API_URL: https://rhbxhdxvluampupvbvwu.supabase.co/functions/v1/hatt-api
+  # Gizlilik politikasi ve kullanim kosullari (bu deponun GitHub Pages sitesi).
+  EXPO_PUBLIC_PRIVACY_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/legal/privacy.html
+  EXPO_PUBLIC_TERMS_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/legal/terms.html
+  # Destek e-postasi: depo ayarlarindaki SUPPORT_EMAIL degiskeni (Settings > Secrets and variables > Actions > Variables).
+  EXPO_PUBLIC_SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
 
 jobs:
   apk:

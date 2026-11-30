@@ -10,7 +10,7 @@
  * secilir ("{0} question|{0} questions").
  *
  * Dil: kullanicinin secimi (Ayarlar > Sistem ayarlari > Dil) ya da cihazin
- * dili (Turkce degilse Ingilizce). Dil degisince uygulama yeniden cizilir
+ * dili (Turkce degilse Ingilizce). Dil degisince her ekranin icerigi yeniden
  * (_layout.tsx agaci dil anahtariyla yeniden kurar).
  */
 import { useSyncExternalStore } from 'react';

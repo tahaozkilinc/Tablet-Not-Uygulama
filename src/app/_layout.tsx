@@ -10,14 +10,15 @@ import * as Notifications from 'expo-notifications';
 import { router, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { LoginScreen } from '@/components/LoginScreen';
 import { SetPasswordScreen } from '@/components/SetPasswordScreen';
-import { useTheme } from '@/components/theme';
+import { DialogHost } from '@/components/DialogHost';
+import { useIsDark, useTheme } from '@/components/theme';
 import { loadProfile } from '@/lib/account';
 import { handleAuthLink, useRecovery, useSession } from '@/lib/auth';
 import { loadCalibration } from '@/lib/calibration';
@@ -35,7 +36,9 @@ initNotifications();
 
 export default function RootLayout() {
   const t = useTheme();
-  // Dil degisince butun agac yeniden kurulur: her metin yeni dilde yeniden olusur.
+  const isDark = useIsDark();
+  // Dil degisince ekranlarin icerigi yeniden kurulur (her metin yeni dilde olusur);
+  // gezinme gecmisi korunur, kullanici bulundugu sayfada kalir.
   const lang = useLang();
   const [ready, setReady] = useState(false);
   const { session, ready: authReady } = useSession();
@@ -97,14 +100,15 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.background }}>
-      <SafeAreaProvider key={lang}>
-        <StatusBar style="auto" />
+      <SafeAreaProvider>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
         {accountsEnabled && !session ? (
-          <LoginScreen notice={notice} />
+          <LoginScreen key={`login-${lang}`} notice={notice} />
         ) : accountsEnabled && recovery ? (
-          <SetPasswordScreen />
+          <SetPasswordScreen key={`password-${lang}`} />
         ) : (
         <Stack
+          screenLayout={({ children }) => <Fragment key={`screen-${lang}`}>{children}</Fragment>}
           screenOptions={{
             headerShown: false,
             contentStyle: { backgroundColor: t.background },
@@ -122,6 +126,7 @@ export default function RootLayout() {
           <Stack.Screen name="auth/reset" options={{ animation: 'none' }} />
         </Stack>
         )}
+        <DialogHost key={`dialog-${lang}`} />
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

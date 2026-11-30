@@ -46,3 +46,6 @@ example
 /android
 public/canvaskit.wasm
 dist-account/
+
+# Derlenmis Edge Function (kaynak: server/edge.ts; npm run edge:build)
+supabase/functions/hatt-api/index.js
