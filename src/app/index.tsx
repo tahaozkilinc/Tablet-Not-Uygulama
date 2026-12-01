@@ -44,7 +44,7 @@ export default function NotesScreen() {
   // Pro aboneligin bitmesine az kaldiysa sade bir uyari (son 3 gun).
   const planNotice =
     accountsEnabled && profile?.ent.plan === 'pro' && profile.ent.daysLeft > 0 && profile.ent.daysLeft <= 3 && !profile.ent.proExpiresAt?.startsWith('9999')
-      ? { title: tx('Hatt Pro {0} gün sonra bitiyor', profile.ent.daysLeft), text: tx('Yenilenmezse ücretsiz sürüme (Gemini) geçersiniz; notlarınız olduğu gibi kalır.') }
+      ? { title: tx('Hatt Pro {0} gün sonra bitiyor', profile.ent.daysLeft), text: tx('Yenilenmezse ücretsiz sürüme geçersiniz; notlarınız olduğu gibi kalır.') }
       : null;
   const [creating, setCreating] = useState(false);
   const onboarding = useOnboarding();
@@ -252,7 +252,7 @@ export default function NotesScreen() {
           }
           renderItem={({ item }) => (
             <View style={{ width: cardWidth }}>
-              <NoteCard meta={item} hit={hitById.get(item.id)} onPress={() => router.push({ pathname: '/note/[id]', params: { id: item.id } })} onLongPress={() => remove(item)} />
+              <NoteCard meta={item} hit={hitById.get(item.id)} onPress={() => router.push({ pathname: '/note/[id]', params: { id: item.id } })} onDelete={() => remove(item)} />
             </View>
           )}
         />
@@ -287,16 +287,20 @@ function Highlighted({ text, ranges, color }: { text: string; ranges: [number, n
   );
 }
 
-function NoteCard({ meta, hit, onPress, onLongPress }: { meta: NoteMeta; hit?: SearchHit; onPress: () => void; onLongPress: () => void }) {
+function NoteCard({ meta, hit, onPress, onDelete }: { meta: NoteMeta; hit?: SearchHit; onPress: () => void; onDelete: () => void }) {
   const t = useTheme();
   return (
     <Pressable
       onPress={onPress}
-      onLongPress={onLongPress}
+      onLongPress={onDelete}
       style={({ pressed }) => [styles.card, { backgroundColor: t.surface, borderColor: pressed ? t.secondary : meta.sample ? t.accent : t.border }]}>
-      <Text variant="headline" numberOfLines={1} style={{ fontFamily: fonts.display, fontSize: 18 }}>
-        {meta.title}
-      </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 4 }}>
+        <Text variant="headline" numberOfLines={1} style={{ fontFamily: fonts.display, fontSize: 18, flex: 1 }}>
+          {meta.title}
+        </Text>
+        {/* Notu silme: kartin sag ustunde (uzun basma da siler). */}
+        <IconButton name="trash" label={tx('Notu sil')} size={18} color={t.tertiary} onPress={onDelete} style={{ marginTop: -10, marginRight: -10 }} />
+      </View>
       <Text variant="footnote" color={t.secondary} style={{ marginTop: 2 }}>
         {formatRelative(new Date(meta.updatedAt))}
       </Text>

@@ -19,7 +19,7 @@ import { membersOnly } from '@/components/MembersOnly';
 
 /** Pro'nun faydalari (dil degisince yeniden olusturulur). */
 const benefits = () => [
-  tx('En iyi okuma modeli: Claude Opus 5.5'),
+  tx('Daha iyi el yazısı okuma'),
   tx('Reklamsız'),
   tx('Notlarınız yapay zeka eğitiminde kullanılmaz'),
   tx('İsterseniz kendi yapay zekanızı bağlayın (Claude, ChatGPT, Gemini)'),
@@ -51,7 +51,7 @@ function PaywallScreen() {
     ? ''
     : ent.plan === 'pro'
       ? tx('Hatt Pro üyesisiniz.')
-      : tx('Ücretsiz sürümdesiniz: notlarınızı Google Gemini okur. Pro ile daha iyi okuma ve reklamsız kullanım.');
+      : tx('Ücretsiz sürümdesiniz. Pro ile daha iyi okuma ve reklamsız kullanım.');
 
   const subscribe = async () => {
     const opt = options?.find((o) => o.id === selected);

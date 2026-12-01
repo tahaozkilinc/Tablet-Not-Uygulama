@@ -74,5 +74,7 @@ export function reminderContent(note: Note, insight: Insight): { title: string; 
   const parts = [`${isPlainNote(note) ? 'Not' : tx('Toplantı')}: ${relatedLabel(note)}`];
   if (insight.assignee) parts.push(tx('Sorumlu: {0}', insight.assignee));
   if (due) parts.push(tx('Son tarih {0}', formatTime(due)));
-  return { title: insight.text, body: parts.join(' · ') };
+  // Kullanicinin ekledigi not bildirimde ayri satirda gorunur.
+  const body = parts.join(' · ');
+  return { title: insight.text, body: insight.detail?.trim() ? `${insight.detail.trim()}\n${body}` : body };
 }

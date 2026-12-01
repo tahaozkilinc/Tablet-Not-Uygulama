@@ -24,6 +24,7 @@ import { notifyAnswer, offerNotifications } from '@/lib/answerNotify';
 import { accessToken } from '@/lib/auth';
 import { accountsEnabled, config, serverEnabled } from '@/lib/config';
 import { getApiKey, getMcpToken, getSettings, type McpServer, type Settings, updateSettings } from '@/lib/settings';
+import { uid } from '@/lib/ink';
 import { diffWords } from '@/lib/textdiff';
 import type { Insight, Note, NoteText } from '@/lib/types';
 
@@ -146,8 +147,8 @@ export async function accountModels() {
 }
 
 async function callAnalyze(input: Omit<AnalyzeInput, 'model'>): Promise<AnalysisResult & { readBy?: string }> {
-  // Hangi modelin kullanilacagina sunucu karar verir; ucretsizde secilen model yalnizca istek olarak gider.
-  if (!ownAi()) return analyzeRemote(config.apiUrl, await accountToken(), { ...input, model: getSettings().freeModel });
+  // Hangi modelin kullanilacagina sunucu karar verir (secim gosterilmez).
+  if (!ownAi()) return analyzeRemote(config.apiUrl, await accountToken(), { ...input, model: '' });
   const s = getSettings();
   if (s.provider === 'server') {
     if (!s.serverUrl) throw new AiError(tx('Sunucu adresi girilmemiş (Ayarlar).'), 'auth');
@@ -177,7 +178,7 @@ async function callAnswer(input: Omit<AnswerInput, 'model' | 'mcpServers'>): Pro
         token: m.hasToken ? await getMcpToken(m.id) : undefined,
       })),
   );
-  if (!ownAi()) return answerRemote(config.apiUrl, await accountToken(), { ...input, model: s.freeModel, mcpServers });
+  if (!ownAi()) return answerRemote(config.apiUrl, await accountToken(), { ...input, model: '', mcpServers });
   if (s.provider === 'server') {
     if (!s.serverUrl) throw new AiError(tx('Sunucu adresi girilmemiş (Ayarlar).'), 'auth');
     return answerRemote(s.serverUrl, await getApiKey('server'), { ...input, model: s.claudeModel, mcpServers });
@@ -520,6 +521,51 @@ export async function setupReminder(note: Note, insightId: string) {
   patchInsight(note.id, insightId, { notificationId, calendarItemId });
 }
 
+/** Kullanici bir hatirlaticiyi duzenledi (metin, not): yeniden okumada korunur, bildirim yenilenir. */
+export async function editInsight(noteId: string, insightId: string, patch: { text?: string; detail?: string }) {
+  const text = patch.text?.trim();
+  patchInsight(noteId, insightId, { ...(text ? { text } : {}), ...(patch.detail !== undefined ? { detail: patch.detail.trim() } : {}), edited: true });
+  const note = await getNote(noteId);
+  const ins = note?.insights.find((i) => i.id === insightId);
+  if (note && ins?.due && ins.status !== 'done') await setupReminder(note, insightId);
+  await flushNote(noteId);
+}
+
+/** Kagitta yazmayan yeni bir hatirlatici: kullanici elle ekler. */
+export async function addManualReminder(noteId: string, text: string, due: Date | null, detail = ''): Promise<void> {
+  const clean = text.trim();
+  if (!clean) return;
+  const ins: Insight = {
+    id: uid('i'),
+    kind: 'task',
+    text: clean,
+    original: clean,
+    due: due ? toLocalIso(due) : null,
+    assignee: null,
+    status: 'open',
+    createdAt: Date.now(),
+    detail: detail.trim() || undefined,
+    manual: true,
+    edited: true,
+  };
+  updateNote(noteId, (n) => ({ insights: [...n.insights, ins] }));
+  if (due) {
+    const fresh = await getNote(noteId);
+    if (fresh) await setupReminder(fresh, ins.id);
+  }
+  await flushNote(noteId);
+}
+
+/** Hatirlaticiyi siler; kurulu bildirimi de iptal eder. */
+export async function deleteInsight(noteId: string, insightId: string) {
+  const note = await getNote(noteId);
+  const ins = note?.insights.find((i) => i.id === insightId);
+  if (!note || !ins) return;
+  await cancelReminder(ins.notificationId);
+  updateNote(noteId, (n) => ({ insights: n.insights.filter((i) => i.id !== insightId) }));
+  await flushNote(noteId);
+}
+
 /** Gorevi bitir / yeniden ac. Bitince hatirlatmasi iptal edilir, acilinca yeniden kurulur. */
 export async function toggleInsightDone(noteId: string, insightId: string) {
   const note = await getNote(noteId);
@@ -541,7 +587,7 @@ export async function setInsightDue(noteId: string, insightId: string, date: Dat
   const ins = note?.insights.find((i) => i.id === insightId);
   if (!note || !ins) return;
   await cancelReminder(ins.notificationId);
-  patchInsight(noteId, insightId, { due: date ? toLocalIso(date) : null, notificationId: undefined });
+  patchInsight(noteId, insightId, { due: date ? toLocalIso(date) : null, notificationId: undefined, edited: true });
   const fresh = await getNote(noteId);
   if (fresh && date) await setupReminder(fresh, insightId);
   await flushNote(noteId);

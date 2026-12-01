@@ -26,6 +26,8 @@ export interface NoteText {
   y: number;
   text: string;
   color: string;
+  /** Yazi boyutu (sayfa birimi). Eski kutularda yok: TEXT_SIZE. */
+  size?: number;
   /** Son degisiklik ani (ms): yeni yazilanlarin okunmasi icin. */
   t: number;
 }
@@ -59,6 +61,12 @@ export interface Insight {
   answeredBy?: string;
   /** Kullanici cevabi bildirdi; cevap gizlenir (yeniden sorulunca kalkar). */
   reported?: boolean;
+  /** Kullanicinin hatirlaticiya ekledigi not. */
+  detail?: string;
+  /** Kullanici metni ya da tarihi degistirdi: yeniden okumada korunur. */
+  edited?: boolean;
+  /** Kullanici elle ekledi (kagitta yazmiyor): yeniden okumada silinmez. */
+  manual?: boolean;
   /** Planlanan yerel bildirim kimligi. */
   notificationId?: string;
   /** Cihaz takvimine / Hatirlaticilara eklenen kaydin kimligi. */

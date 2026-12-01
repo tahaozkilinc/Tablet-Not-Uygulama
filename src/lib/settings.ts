@@ -78,6 +78,8 @@ export interface Settings {
   research: ResearchSettings;
   penColor: string;
   penWidth: number;
+  /** Klavyeyle yazinin boyutu. */
+  textSize: 'small' | 'medium' | 'large';
   /** Acikken parmak yalnizca kaydirir, sadece kalem yazar (avuc reddi). */
   pencilOnly: boolean;
   onboarded: boolean;
@@ -111,6 +113,7 @@ export const DEFAULT_SETTINGS: Settings = {
   research: { mode: 'builtin', serverId: null, tool: null, argName: '', sendContext: true },
   penColor: '#1C1C1E',
   penWidth: 2.6,
+  textSize: 'medium',
   pencilOnly: false,
   onboarded: false,
   language: 'auto',

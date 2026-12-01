@@ -8,7 +8,7 @@ import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, TextInp
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isConfigured, readNote, useReadState } from '@/ai';
-import { InkCanvas, type InkTool, LINE_GAP } from '@/components/InkCanvas';
+import { InkCanvas, type InkTool, LINE_GAP, TEXT_SIZES } from '@/components/InkCanvas';
 import { DRAWER_TAB, DRAWER_TAB_TOP, PanelDrawer } from '@/components/PanelDrawer';
 import { SmartPanel } from '@/components/SmartPanel';
 import { fonts, PEN_COLORS, PEN_WIDTHS, useTheme } from '@/components/theme';
@@ -21,7 +21,7 @@ import { isAnswerable } from '@/lib/insights';
 import { confirm, notify } from '@/lib/confirm';
 import { copyNote, emailNote, sharePdf } from '@/lib/export';
 import { uid } from '@/lib/ink';
-import { flushNoteSafe, peekNote, updateNote, useNote } from '@/lib/notes';
+import { deleteNote, flushNoteSafe, peekNote, updateNote, useNote } from '@/lib/notes';
 import { updateSettings, useSettings } from '@/lib/settings';
 import { type Insight, type NoteText, PAGE_WIDTH, type Stroke } from '@/lib/types';
 import { friendlyMessage } from '@/lib/errors';
@@ -34,13 +34,14 @@ const ROW = 53;
 type Op = { kind: 'add'; strokes: Stroke[] } | { kind: 'erase'; strokes: Stroke[] };
 
 /** Yeni metin kutusu: dokunulan satira oturur, sayfanin disina tasmaz. */
-function newTextBox(x: number, y: number, color: string): NoteText {
+function newTextBox(x: number, y: number, color: string, size: number): NoteText {
   return {
     id: uid('t'),
-    x: Math.min(Math.max(12, x - 8), PAGE_WIDTH - 260),
+    x: Math.min(Math.max(12, x - 8), PAGE_WIDTH - 220),
     y: Math.max(LINE_GAP, Math.floor(y / LINE_GAP) * LINE_GAP),
     text: '',
     color,
+    size,
     t: Date.now(),
   };
 }
@@ -141,8 +142,12 @@ export default function NoteScreen() {
   useEffect(
     () => () => {
       if (idleTimer.current) clearTimeout(idleTimer.current);
+      // Nottan cikarken bos birakilan yazi kutulari silinir.
+      if (peekNote(id)?.texts?.some((x) => !x.text.trim())) {
+        updateNote(id, (n) => ({ texts: (n.texts ?? []).filter((x) => x.text.trim()) }));
+      }
     },
-    [],
+    [id],
   );
 
   const onActivity = useCallback(() => {
@@ -159,7 +164,7 @@ export default function NoteScreen() {
       setEditingText(hit);
       return;
     }
-    const item = newTextBox(x, y, settings.penColor);
+    const item = newTextBox(x, y, settings.penColor, TEXT_SIZES[settings.textSize ?? 'medium']);
     updateNote(id, (n) => ({ texts: [...(n.texts ?? []), item] }));
     setEditingText(item.id);
     onActivity();
@@ -244,6 +249,11 @@ export default function NoteScreen() {
     syncHist();
   };
 
+  const navigateBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  };
+
   const goBack = async () => {
     if (idleTimer.current) clearTimeout(idleTimer.current);
     await flushNoteSafe(id);
@@ -281,6 +291,17 @@ export default function NoteScreen() {
       if (what === 'mail' && !(await emailNote(note))) notify(tx('E-posta'), tx('Bu cihazda e-posta hesabı ayarlı değil.'));
     } catch (e) {
       notify(tx('Paylaşılamadı'), friendlyMessage(e));
+    }
+  };
+
+  const removeNote = async () => {
+    if (!(await confirm(tx('Not silinsin mi?'), tx('"{0}" kalıcı olarak silinecek.', note.title)))) return;
+    if (idleTimer.current) clearTimeout(idleTimer.current);
+    try {
+      await deleteNote(id);
+      navigateBack();
+    } catch (e) {
+      notify(tx('Not silinemedi'), friendlyMessage(e));
     }
   };
 
@@ -324,6 +345,44 @@ export default function NoteScreen() {
       </View>
     </Pressable>
   ));
+  // Yazi araci secilince kalinlik yerine yazi boyutu: kucuk / orta / buyuk.
+  const sizeLabel = { small: tx('Küçük yazı'), medium: tx('Orta yazı'), large: tx('Büyük yazı') } as const;
+  const textSizeButtons = (['small', 'medium', 'large'] as const).map((k, i) => {
+    const active = (settings.textSize ?? 'medium') === k;
+    return (
+      <Pressable
+        key={k}
+        accessibilityLabel={sizeLabel[k]}
+        accessibilityState={{ selected: active }}
+        onPress={() => {
+          setPaletteOpen(false);
+          void updateSettings({ textSize: k });
+          // Acik kutu da hemen bu boyuta gecer.
+          if (editingText) updateNote(id, (n) => ({ texts: (n.texts ?? []).map((x) => (x.id === editingText ? { ...x, size: TEXT_SIZES[k], t: Date.now() } : x)) }));
+        }}
+        style={styles.hit}>
+        <View style={[styles.widthBtn, active && { backgroundColor: t.accentSoft }]}>
+          <Text style={{ fontFamily: fonts.medium, fontSize: 12 + i * 4, color: t.label }}>A</Text>
+        </View>
+      </Pressable>
+    );
+  });
+  const removeText = () => {
+    if (!editingText) return;
+    const tid = editingText;
+    setEditingText(null);
+    updateNote(id, (n) => ({ texts: (n.texts ?? []).filter((x) => x.id !== tid) }));
+    scheduleRead();
+  };
+  const sizeGroup =
+    tool === 'text' ? (
+      <>
+        {textSizeButtons}
+        {editingText ? <IconButton name="trash" label={tx('Yazıyı sil')} color={t.danger} onPress={removeText} /> : null}
+      </>
+    ) : (
+      widthButtons
+    );
   const divider = (key?: string) => <View key={key} style={[styles.divider, { backgroundColor: t.separator }]} />;
 
   const toolbar = (
@@ -348,7 +407,7 @@ export default function NoteScreen() {
         <>
           {colorButtons}
           {divider()}
-          {widthButtons}
+          {sizeGroup}
         </>
       )}
       {divider()}
@@ -471,7 +530,7 @@ export default function NoteScreen() {
         />
         {wideBar && toolbar}
         <View style={styles.rightTools}>
-          <IconButton name="share" label={tx('Paylaş')} onPress={() => setShareOpen((s) => !s)} color={t.accent} />
+          <IconButton name="more" label={tx('Paylaş ve diğer')} onPress={() => setShareOpen((s) => !s)} color={t.accent} />
           {/* Telefonda panel alttaki cubuktan acilir; ust cubukta dugmesi yoktur. */}
           {wide ? (
             <View>
@@ -508,7 +567,7 @@ export default function NoteScreen() {
           <Pressable style={[StyleSheet.absoluteFill, { zIndex: 9 }]} accessibilityLabel={tx('Paleti kapat')} onPress={() => setPaletteOpen(false)} />
           <View style={[styles.palette, { top: insets.top + BAR + ROW, backgroundColor: t.surface, borderColor: t.border, shadowColor: '#000' }]}>
             <View style={styles.paletteRow}>{colorButtons}</View>
-            <View style={[styles.paletteRow, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.separator }]}>{widthButtons}</View>
+            <View style={[styles.paletteRow, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.separator }]}>{sizeGroup}</View>
           </View>
         </>
       )}
@@ -519,6 +578,7 @@ export default function NoteScreen() {
           <MenuItem icon="mail" label={tx('E-posta ile gönder')} onPress={() => share('mail')} />
           <MenuItem icon="copy" label={tx('Metni kopyala')} onPress={() => share('copy')} />
           <MenuItem icon="trash" label={tx('Sayfayı temizle')} danger onPress={() => { setShareOpen(false); void clearPage(); }} />
+          <MenuItem icon="trash" label={tx('Notu sil')} danger onPress={() => { setShareOpen(false); void removeNote(); }} />
         </View>
       )}
 
@@ -551,7 +611,6 @@ export default function NoteScreen() {
             editingTextId={editingText}
             onTextTap={onTextTap}
             onTextChange={onTextChange}
-            onTextDone={onTextDone}
           />
           {tool === 'text' && !editingText ? (
             <View style={[styles.textHint, { backgroundColor: t.ink }]} pointerEvents="none">

@@ -87,9 +87,9 @@ export function AccountPage() {
   const planSub =
     ent.plan === 'pro'
       ? ent.proExpiresAt && !ent.proExpiresAt.startsWith('9999')
-        ? tx('Claude Opus 5.5 · {0} tarihinde yenilenir', formatDate(new Date(ent.proExpiresAt)))
-        : tx('Claude Opus 5.5 · aktif')
-      : tx('Notlarınızı Google Gemini okur · reklamlı');
+        ? tx('Daha iyi okuma, reklamsız · {0} tarihinde yenilenir', formatDate(new Date(ent.proExpiresAt)))
+        : tx('Daha iyi okuma, reklamsız · aktif')
+      : tx('Ücretsiz · reklamlı');
 
   const act = async (key: string, fn: () => Promise<void>) => {
     setBusy(key);

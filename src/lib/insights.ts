@@ -60,15 +60,18 @@ export function mergeInsights(existing: Insight[], items: AnalysisResult['items'
     }
     if (best && bestScore >= 0.5) {
       used.add(best.id);
-      const merged: Insight = {
-        ...best,
-        kind: item.kind,
-        text: item.text,
-        original: item.original,
-        assignee: item.assignee,
-        // Kullanici tarihi kendisi degistirmediyse modelin tarihini al.
-        due: item.due ?? best.due,
-      };
+      // Kullanici duzelttiyse onun metni ve tarihi kalir; yalnizca kagittaki hal guncellenir.
+      const merged: Insight = best.edited
+        ? { ...best, original: item.original }
+        : {
+            ...best,
+            kind: item.kind,
+            text: item.text,
+            original: item.original,
+            assignee: item.assignee,
+            // Kullanici tarihi kendisi degistirmediyse modelin tarihini al.
+            due: item.due ?? best.due,
+          };
       if (merged.due !== best.due) rescheduled.push(merged);
       out.push(merged);
     } else {
@@ -90,8 +93,9 @@ export function mergeInsights(existing: Insight[], items: AnalysisResult['items'
   const removed: Insight[] = [];
   for (const ex of existing) {
     if (used.has(ex.id)) continue;
-    // Cevaplanmis ya da tamamlanmis ogeler gecmis olarak kalir.
-    if (ex.status === 'answered' || ex.status === 'done') out.push(ex);
+    // Cevaplanmis ya da tamamlanmis ogeler gecmis olarak kalir; kullanicinin
+    // elle ekledigi ya da duzelttigi hatirlaticilar da silinmez.
+    if (ex.status === 'answered' || ex.status === 'done' || ex.manual || ex.edited) out.push(ex);
     else removed.push(ex);
   }
   return { insights: out, added, rescheduled, removed };

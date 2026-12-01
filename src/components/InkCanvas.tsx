@@ -24,7 +24,7 @@ import {
   StrokeCap,
   StrokeJoin,
 } from '@shopify/react-native-skia';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentRef, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type LayoutChangeEvent, Platform, Pressable, Text as RNText, StyleSheet, TextInput, View, type ViewStyle } from 'react-native';
 import { GestureDetector, PointerType, usePanGesture, usePinchGesture, useSimultaneousGestures } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -43,6 +43,16 @@ export type InkTool = 'pen' | 'eraser' | 'hand' | 'text';
 /** Klavyeyle yazilan metnin boyutu ve satir yuksekligi (sayfa birimi; defter satirina oturur). */
 export const TEXT_SIZE = 34;
 export const LINE_GAP = 64;
+/** Secilebilen yazi boyutlari (sayfa birimi). */
+export const TEXT_SIZES = { small: 22, medium: 28, large: 36 } as const;
+/** Kucuk yazi yarim satir aralikla, digerleri defter satiriyla hizalanir. */
+const lineHeightFor = (size: number) => (size <= 24 ? LINE_GAP / 2 : LINE_GAP);
+/** Duzenlenen kutunun genisligi: yazilanin uzunluguna gore (sayfanin sagina tasmaz). */
+const editWidth = (item: NoteText) => {
+  const size = item.size ?? TEXT_SIZE;
+  const longest = Math.max(4, ...item.text.split('\n').map((l) => l.length + 1));
+  return Math.min(textBoxWidth(item.x), Math.max(160, longest * size * 0.56 + 28));
+};
 const MAX_ZOOM = 4;
 
 /** Metin kutusunun genisligi: bulundugu yerden sayfanin sagina kadar. */
@@ -76,7 +86,6 @@ export interface InkCanvasProps {
   /** "Yazi" aracinda dokunulan nokta (sayfa birimi) ve varsa ustune dokunulan metin. */
   onTextTap?: (x: number, y: number, hitId: string | null) => void;
   onTextChange?: (id: string, text: string) => void;
-  onTextDone?: (id: string) => void;
 }
 
 const ERASER_RADIUS = 14;
@@ -116,7 +125,6 @@ export function InkCanvas({
   editingTextId,
   onTextTap,
   onTextChange,
-  onTextDone,
 }: InkCanvasProps) {
   const t = useTheme();
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -205,6 +213,14 @@ export function InkCanvas({
 
   // Olculen metin kutulari (sayfa birimi): dokunulan yerde metin var mi?
   const boxes = useRef(new Map<string, { x: number; y: number; w: number; h: number }>());
+  // Acik kutu odagi kaybetse de (ornegin ust cubuktan boyut secilince) duzenleme surer;
+  // kutu sayfada baska yere dokununca ya da arac degisince kapanir. Boyut degisince
+  // imlec kutuya geri doner.
+  const editInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const editingSize = texts?.find((x) => x.id === editingTextId)?.size;
+  useEffect(() => {
+    if (editingTextId) editInput.current?.focus();
+  }, [editingTextId, editingSize]);
   const textTap = (px: number, py: number, screenY: number) => {
     let hit: string | null = null;
     for (const item of texts ?? []) {
@@ -493,7 +509,9 @@ export function InkCanvas({
       {size.w > 0 && texts && texts.length > 0 ? (
         <Animated.View pointerEvents="box-none" style={[styles.textLayer, { width: PAGE_WIDTH, height }, textLayerStyle]}>
           {texts.map((item) => {
-            const box = { left: item.x, top: item.y, width: textBoxWidth(item.x) };
+            const size = item.size ?? TEXT_SIZE;
+            const font = { fontSize: size, lineHeight: lineHeightFor(size) };
+            const box = { left: item.x, top: item.y };
             const record = (e: LayoutChangeEvent) => {
               const l = e.nativeEvent.layout;
               boxes.current.set(item.id, { x: l.x, y: l.y, w: l.width, h: l.height });
@@ -503,7 +521,7 @@ export function InkCanvas({
                 key={item.id}
                 value={item.text}
                 onChangeText={(v) => onTextChange?.(item.id, v)}
-                onBlur={() => onTextDone?.(item.id)}
+                ref={editInput}
                 onLayout={record}
                 autoFocus
                 multiline
@@ -511,10 +529,10 @@ export function InkCanvas({
                 placeholder={tx('Yazın…')}
                 placeholderTextColor={PAPER.muted}
                 accessibilityLabel={tx('Klavyeyle yazı')}
-                style={[styles.text, styles.editing, box, { color: item.color, fontFamily: fonts.body, borderColor: t.accent }]}
+                style={[styles.text, styles.editing, box, font, { width: editWidth(item), color: item.color, fontFamily: fonts.body, borderColor: t.accent }]}
               />
             ) : (
-              <RNText key={item.id} onLayout={record} pointerEvents="none" style={[styles.text, box, { color: item.color, fontFamily: fonts.body }]}>
+              <RNText key={item.id} onLayout={record} pointerEvents="none" style={[styles.text, box, font, { maxWidth: textBoxWidth(item.x), color: item.color, fontFamily: fonts.body }]}>
                 {item.text}
               </RNText>
             );
@@ -532,8 +550,8 @@ export function InkCanvas({
 
 const styles = StyleSheet.create({
   textLayer: { position: 'absolute', left: 0, top: 0, transformOrigin: 'top left' },
-  text: { position: 'absolute', fontSize: TEXT_SIZE, lineHeight: LINE_GAP, paddingHorizontal: 6, paddingVertical: 0 },
-  editing: { borderWidth: 2, borderRadius: 8, borderStyle: 'dashed', backgroundColor: 'rgba(255,255,255,0.85)', minHeight: LINE_GAP, outlineStyle: 'none' } as object,
+  text: { position: 'absolute', paddingHorizontal: 4, paddingVertical: 0 },
+  editing: { borderWidth: 1.5, borderRadius: 6, borderStyle: 'dashed', backgroundColor: 'rgba(255,255,255,0.85)', outlineStyle: 'none' } as object,
   zoomPill: {
     position: 'absolute',
     left: 12,
