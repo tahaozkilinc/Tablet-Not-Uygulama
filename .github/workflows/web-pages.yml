@@ -1,9 +1,8 @@
 # Web surumunu derler ve GitHub Pages'te yayinlar: https://hattnote.com
 #
-# Alan adi (Wix'ten alindi) DNS'te GitHub Pages'e yonlendirildiyse site alan
-# adinin kokune derlenir ve CNAME dosyasi eklenir. Yonlendirme henuz yoksa
-# eski adreste (https://<kullanici>.github.io/<depo>/) yayinlanmaya devam eder;
-# boylece DNS yerlesene kadar site hic kapanmaz.
+# Alan adi Wix'ten alindi; DNS kayitlari Wix'te (kok alan adi: GitHub Pages'in
+# dort A kaydi, www: tahaozkilinc.github.io CNAME). Eski github.io adresi
+# GitHub tarafindan hattnote.com'a yonlendirilir.
 #
 # Derlenen site "gh-pages" dalina konur. Ilk seferde depo ayarlarindan bir kez
 # acmak gerekir: Settings > Pages > Source: "Deploy from a branch",
@@ -59,26 +58,25 @@ jobs:
       - name: Bagimliliklar
         run: npm ci
 
-      - name: Alan adi GitHub Pages'e yonlenmis mi
-        id: domain
-        env:
-          REPO_NAME: ${{ github.event.repository.name }}
+      - name: Alan adi DNS durumu (yalnizca bilgi)
         run: |
-          ips=$(python3 -c "import socket,sys; print(' '.join(socket.gethostbyname_ex(sys.argv[1])[2]))" "$SITE_DOMAIN" 2>/dev/null || true)
-          echo "$SITE_DOMAIN -> ${ips:-yok}"
-          if printf ' %s ' "$ips" | grep -Eq ' 185\.199\.(108|109|110|111)\.153 '; then
-            { echo "ready=1"; echo "base="; } >> "$GITHUB_OUTPUT"
-          else
-            { echo "ready=0"; echo "base=/${REPO_NAME}"; } >> "$GITHUB_OUTPUT"
-            echo "::notice::$SITE_DOMAIN henuz GitHub Pages'e yonlenmemis; site eski adreste kaliyor."
-          fi
+          # Wix'teki kayitlarin GitHub Pages'e dogru yonlenip yonlenmedigini gosterir.
+          python3 - <<'PY'
+          import socket
+          for host in ("hattnote.com", "www.hattnote.com"):
+              try:
+                  name, aliases, ips = socket.gethostbyname_ex(host)
+                  print(f"{host}: ad={name} takma={aliases} ip={ips}")
+              except Exception as e:
+                  print(f"{host}: cozulemedi ({e})")
+          PY
 
       - name: Web surumunu derle
         run: npx expo export --platform web --output-dir dist
         env:
           CI: 1
-          # Alan adi hazirsa kok klasor, degilse depo adinin altindaki klasor.
-          HATT_WEB_BASE_URL: ${{ steps.domain.outputs.base }}
+          # Site alan adinin kokunde yayinlanir (https://hattnote.com/).
+          HATT_WEB_BASE_URL: ''
 
       - name: GitHub Pages icin hazirla
         env:
@@ -103,8 +101,8 @@ jobs:
           # "_expo" klasoru Jekyll tarafindan atlanmasin.
           touch dist/.nojekyll
           # Kendi alan adi: GitHub Pages bu dosyayla siteyi hattnote.com'da yayinlar
-          # ve eski github.io adresini oraya yonlendirir.
-          if [ "${{ steps.domain.outputs.ready }}" = "1" ]; then echo "$SITE_DOMAIN" > dist/CNAME; fi
+          # ve eski github.io adresini oraya yonlendirir (depo ayarlarindaki alan adiyla ayni).
+          echo "$SITE_DOMAIN" > dist/CNAME
 
       - name: gh-pages dalina gonder
         working-directory: dist
