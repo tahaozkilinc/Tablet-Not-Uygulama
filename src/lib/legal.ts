@@ -10,7 +10,13 @@ import { getLang } from '../i18n';
 import { config } from './config';
 
 export function legalUrl(kind: 'privacy' | 'terms'): string {
-  const base = kind === 'privacy' ? config.privacyUrl : config.termsUrl;
+  // Web'de sayfalar uygulamayla ayni sitededir: hangi adresten acildiysa oradan.
+  const base =
+    Platform.OS === 'web' && typeof window !== 'undefined'
+      ? `${window.location.origin}${process.env.EXPO_BASE_URL ?? ''}/legal/${kind}.html`
+      : kind === 'privacy'
+        ? config.privacyUrl
+        : config.termsUrl;
   return getLang() === 'en' && !base.includes('#') ? `${base}#en` : base;
 }
 

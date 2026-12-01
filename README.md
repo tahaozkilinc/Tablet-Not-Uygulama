@@ -57,7 +57,7 @@ npx eas-cli@latest build --profile preview --platform ios        # Apple Develop
 ## Hesap silme talepleri
 
 Kullanici hesabini uygulamadan silemez. Google Play'in istedigi silme sayfasi:
-`https://tahaozkilinc.github.io/Tablet-Not-Uygulama/legal/delete-account.html`
+`https://hattnote.com/legal/delete-account.html`
 (Play Console > Data safety > "Delete account URL" alanina bu adres yazilir).
 Gelen talepler Supabase > Table Editor > `account_deletion_requests` tablosuna
 duser. Talebi yapan adrese e-postayla dogrulama gonderin; dogrulaninca hesabi

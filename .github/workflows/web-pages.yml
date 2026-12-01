@@ -1,5 +1,9 @@
-# Web deneme surumunu derler ve GitHub Pages'te yayinlar:
-#   https://<kullanici>.github.io/<depo>/
+# Web surumunu derler ve GitHub Pages'te yayinlar: https://hattnote.com
+#
+# Alan adi (Wix'ten alindi) DNS'te GitHub Pages'e yonlendirildiyse site alan
+# adinin kokune derlenir ve CNAME dosyasi eklenir. Yonlendirme henuz yoksa
+# eski adreste (https://<kullanici>.github.io/<depo>/) yayinlanmaya devam eder;
+# boylece DNS yerlesene kadar site hic kapanmaz.
 #
 # Derlenen site "gh-pages" dalina konur. Ilk seferde depo ayarlarindan bir kez
 # acmak gerekir: Settings > Pages > Source: "Deploy from a branch",
@@ -35,9 +39,8 @@ env:
   # Hatt sunucusu (Supabase Edge Function "hatt-api"). Ucretsiz plan burada,
   # Hatt'in Gemini anahtariyla calisir; anahtar sunucudadir, uygulamada yoktur.
   EXPO_PUBLIC_API_URL: https://rhbxhdxvluampupvbvwu.supabase.co/functions/v1/hatt-api
-  # Gizlilik politikasi ve kullanim kosullari (bu deponun GitHub Pages sitesi).
-  EXPO_PUBLIC_PRIVACY_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/legal/privacy.html
-  EXPO_PUBLIC_TERMS_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/legal/terms.html
+  # Sitenin alan adi. Gizlilik ve kosullar sayfalari web'de sitenin kendisinden acilir.
+  SITE_DOMAIN: hattnote.com
   # Destek e-postasi: depo ayarlarindaki SUPPORT_EMAIL degiskeni (Settings > Secrets and variables > Actions > Variables).
   EXPO_PUBLIC_SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
 
@@ -56,12 +59,26 @@ jobs:
       - name: Bagimliliklar
         run: npm ci
 
+      - name: Alan adi GitHub Pages'e yonlenmis mi
+        id: domain
+        env:
+          REPO_NAME: ${{ github.event.repository.name }}
+        run: |
+          ips=$(python3 -c "import socket,sys; print(' '.join(socket.gethostbyname_ex(sys.argv[1])[2]))" "$SITE_DOMAIN" 2>/dev/null || true)
+          echo "$SITE_DOMAIN -> ${ips:-yok}"
+          if printf ' %s ' "$ips" | grep -Eq ' 185\.199\.(108|109|110|111)\.153 '; then
+            { echo "ready=1"; echo "base="; } >> "$GITHUB_OUTPUT"
+          else
+            { echo "ready=0"; echo "base=/${REPO_NAME}"; } >> "$GITHUB_OUTPUT"
+            echo "::notice::$SITE_DOMAIN henuz GitHub Pages'e yonlenmemis; site eski adreste kaliyor."
+          fi
+
       - name: Web surumunu derle
         run: npx expo export --platform web --output-dir dist
         env:
           CI: 1
-          # Site depo adinin altindaki klasorde yayinlanir.
-          HATT_WEB_BASE_URL: /${{ github.event.repository.name }}
+          # Alan adi hazirsa kok klasor, degilse depo adinin altindaki klasor.
+          HATT_WEB_BASE_URL: ${{ steps.domain.outputs.base }}
 
       - name: GitHub Pages icin hazirla
         env:
@@ -85,6 +102,9 @@ jobs:
           cp dist/index.html dist/404.html
           # "_expo" klasoru Jekyll tarafindan atlanmasin.
           touch dist/.nojekyll
+          # Kendi alan adi: GitHub Pages bu dosyayla siteyi hattnote.com'da yayinlar
+          # ve eski github.io adresini oraya yonlendirir.
+          if [ "${{ steps.domain.outputs.ready }}" = "1" ]; then echo "$SITE_DOMAIN" > dist/CNAME; fi
 
       - name: gh-pages dalina gonder
         working-directory: dist
@@ -96,4 +116,8 @@ jobs:
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -q -m "Web surumu: ${GITHUB_SHA::7}"
           git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
-          echo "Yayin adresi: https://${GITHUB_REPOSITORY_OWNER}.github.io/${{ github.event.repository.name }}/" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f CNAME ]; then
+            echo "Yayin adresi: https://$(cat CNAME)/" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Yayin adresi: https://${GITHUB_REPOSITORY_OWNER}.github.io/${{ github.event.repository.name }}/" >> "$GITHUB_STEP_SUMMARY"
+          fi

@@ -36,8 +36,8 @@ env:
   # Hatt'in Gemini anahtariyla calisir; anahtar sunucudadir, uygulamada yoktur.
   EXPO_PUBLIC_API_URL: https://rhbxhdxvluampupvbvwu.supabase.co/functions/v1/hatt-api
   # Gizlilik politikasi ve kullanim kosullari (bu deponun GitHub Pages sitesi).
-  EXPO_PUBLIC_PRIVACY_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/legal/privacy.html
-  EXPO_PUBLIC_TERMS_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/legal/terms.html
+  EXPO_PUBLIC_PRIVACY_URL: https://hattnote.com/legal/privacy.html
+  EXPO_PUBLIC_TERMS_URL: https://hattnote.com/legal/terms.html
   # Destek e-postasi: depo ayarlarindaki SUPPORT_EMAIL degiskeni (Settings > Secrets and variables > Actions > Variables).
   EXPO_PUBLIC_SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
 
