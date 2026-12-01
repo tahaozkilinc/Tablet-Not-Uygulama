@@ -1,5 +1,5 @@
 /**
- * Giris ekrani: Apple, Google, Microsoft (Outlook) ya da e-posta ve sifreyle
+ * Giris ekrani: Apple, Google, Facebook, Microsoft (Outlook) ya da e-posta ve sifreyle
  * normal uyelik. Kayit, giris ve sifre sifirlama ayni sade ekranda.
  */
 import * as AppleAuthentication from 'expo-apple-authentication';
@@ -27,7 +27,7 @@ import { GUEST_QUESTIONS } from '@/lib/config';
 import { openLegal } from '@/lib/legal';
 import { isValidEmail, passwordProblem } from '@/lib/password';
 
-import { AppleLogo, GoogleLogo, MicrosoftLogo } from './BrandIcons';
+import { AppleLogo, FacebookLogo, GoogleLogo, MicrosoftLogo } from './BrandIcons';
 import { BrandDot } from './Header';
 import { fonts, radius, useIsDark, useTheme } from './theme';
 import { Button, IconButton, Input, Notice, Text } from './ui';
@@ -90,7 +90,7 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
     void appleNativeAvailable().then(setNativeApple);
     void enabledProviders().then(setProviders);
   }, []);
-  const anyProvider = !!providers && (providers.google || providers.apple || providers.azure);
+  const anyProvider = !!providers && (providers.google || providers.facebook || providers.apple || providers.azure);
 
   const go = (m: Mode) => {
     setMode(m);
@@ -198,6 +198,9 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
               ))}
               {providers?.google && (
                 <ProviderButton id="google" label={tx('Google ile devam et')} icon={<GoogleLogo />} busy={busy} onPress={() => run('google', () => signInWithProvider('google'))} />
+              )}
+              {providers?.facebook && (
+                <ProviderButton id="facebook" label={tx('Facebook ile devam et')} icon={<FacebookLogo />} busy={busy} onPress={() => run('facebook', () => signInWithProvider('facebook'))} />
               )}
               {providers?.azure && (
                 <ProviderButton id="azure" label={tx('Microsoft ile devam et')} icon={<MicrosoftLogo />} busy={busy} onPress={() => run('azure', () => signInWithProvider('azure'))} />

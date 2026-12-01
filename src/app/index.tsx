@@ -21,6 +21,7 @@ import { formatRelative } from '@/lib/dates';
 import { findCurrentMeeting } from '@/lib/meeting';
 import { ensureSampleNote, useOnboarding } from '@/lib/onboarding';
 import { type SearchHit, searchNotes } from '@/lib/searchCore';
+import { useIntroDone } from '@/lib/launch';
 import { createNote, deleteNote, loadAllNotes, useNoteList } from '@/lib/notes';
 import { useSettings } from '@/lib/settings';
 import type { Note, NoteMeta } from '@/lib/types';
@@ -49,17 +50,19 @@ export default function NotesScreen() {
   const [creating, setCreating] = useState(false);
   const onboarding = useOnboarding();
   const welcomeShown = useRef(false);
+  const introDone = useIntroDone();
 
   // Ilk acilis: ornek notu ekle ve kisa tanitimi goster.
   useEffect(() => {
     void ensureSampleNote();
   }, []);
   useEffect(() => {
-    if (onboarding && !onboarding.welcomeSeen && !welcomeShown.current) {
+    // Tam ekran tanitim, acilis animasyonu bittikten sonra acilir.
+    if (introDone && onboarding && !onboarding.welcomeSeen && !welcomeShown.current) {
       welcomeShown.current = true;
       router.push('/welcome');
     }
-  }, [onboarding]);
+  }, [onboarding, introDone]);
 
   useEffect(() => {
     void isConfigured().then(setAiReady);

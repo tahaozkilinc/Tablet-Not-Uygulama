@@ -24,7 +24,7 @@ import { friendlyMessage } from './errors';
 import { sessionStorage } from './sessionStorage';
 import { tx } from '../i18n';
 
-export type OAuthProvider = 'google' | 'azure' | 'apple';
+export type OAuthProvider = 'google' | 'facebook' | 'azure' | 'apple';
 
 export const supabase: SupabaseClient | null = accountsEnabled
   ? createClient(config.supabaseUrl, config.supabaseAnonKey, {
@@ -100,6 +100,7 @@ export class AuthCancelled extends Error {}
 
 export interface EnabledProviders {
   google: boolean;
+  facebook: boolean;
   apple: boolean;
   azure: boolean;
 }
@@ -110,14 +111,14 @@ export interface EnabledProviders {
  * Ogrenilemezse (internet yok) hepsi gosterilir; tiklayinca anlasilir hata cikar.
  */
 export async function enabledProviders(): Promise<EnabledProviders> {
-  const all = { google: true, apple: true, azure: true };
+  const all = { google: true, facebook: true, apple: true, azure: true };
   if (!config.supabaseUrl) return all;
   try {
     const r = await fetch(`${config.supabaseUrl.replace(/\/$/, '')}/auth/v1/settings`, { headers: { apikey: config.supabaseAnonKey } });
     if (!r.ok) return all;
     const j = (await r.json()) as { external?: Record<string, boolean> };
     const e = j.external ?? {};
-    return { google: !!e.google, apple: !!e.apple, azure: !!e.azure };
+    return { google: !!e.google, facebook: !!e.facebook, apple: !!e.apple, azure: !!e.azure };
   } catch {
     return all;
   }
@@ -145,7 +146,7 @@ function claimCode(code: string): boolean {
   return true;
 }
 
-/** Google, Microsoft ya da (Android'de) Apple ile tarayici uzerinden giris. */
+/** Google, Facebook, Microsoft ya da (Android'de) Apple ile tarayici uzerinden giris. */
 export async function signInWithProvider(provider: OAuthProvider): Promise<void> {
   if (!supabase) throw new Error(tx('Hesap sistemi yapılandırılmamış.'));
   const to = redirectTo();

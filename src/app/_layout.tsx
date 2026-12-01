@@ -10,7 +10,7 @@ import * as Notifications from 'expo-notifications';
 import { router, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -18,12 +18,14 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { LoginScreen } from '@/components/LoginScreen';
 import { SetPasswordScreen } from '@/components/SetPasswordScreen';
 import { DialogHost } from '@/components/DialogHost';
+import { LaunchIntro } from '@/components/LaunchIntro';
 import { useIsDark, useTheme } from '@/components/theme';
 import { loadProfile } from '@/lib/account';
 import { handleAuthLink, useRecovery, useSession } from '@/lib/auth';
 import { loadCalibration } from '@/lib/calibration';
 import { loadOnboarding } from '@/lib/onboarding';
 import { initAds } from '@/lib/ads';
+import { markIntroDone } from '@/lib/launch';
 import { accountsEnabled } from '@/lib/config';
 import { initPurchases } from '@/lib/purchases';
 import { initNotifications } from '@/lib/reminders';
@@ -33,6 +35,8 @@ import '@/lib/webSetup';
 import { tx, useLang } from '@/i18n';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
+// Yerel acilis ekrani acilis animasyonuna yumusakca gecer (iOS; Android kendi gecisini yapar).
+SplashScreen.setOptions({ fade: true, duration: 250 });
 initNotifications();
 
 export default function RootLayout() {
@@ -75,17 +79,26 @@ export default function RootLayout() {
     void initPurchases(userId).catch(() => {});
   }, [userId]);
 
+  // Ayarlar (tema ve dil) once gelir: acilis animasyonu kullanicinin temasiyla baslar.
+  const [settingsReady, setSettingsReady] = useState(false);
   useEffect(() => {
-    void Promise.all([loadSettings(), loadCalibration(), loadSkia(), loadOnboarding()]).finally(() => setReady(true));
+    const settings = loadSettings().finally(() => setSettingsReady(true));
+    void Promise.all([settings, loadCalibration(), loadSkia(), loadOnboarding()]).finally(() => setReady(true));
   }, []);
 
   const showApp = ready && fontsReady && (!accountsEnabled || authReady);
+  // Acilis animasyonu yazi tipleri gelir gelmez baslar; uygulama arkada hazirlanir.
+  // Yerel acilis ekranini animasyon kaldirir (ayni zemin, ayni "H." isareti).
+  const [introDone, setIntroDone] = useState(false);
+  const onIntroDone = useCallback(() => {
+    setIntroDone(true);
+    markIntroDone();
+  }, []);
   useEffect(() => {
-    if (!showApp) return;
-    void SplashScreen.hideAsync().catch(() => {});
+    if (!showApp || !introDone) return;
     // Reklamlar (yalnizca ucretsiz plan): gerekirse onay penceresi, sonra baslatma.
     void initAds();
-  }, [showApp]);
+  }, [showApp, introDone]);
 
   // Hatirlatici ya da cevap bildirimine dokunulunca ilgili notu ac. Uygulama
   // kapaliyken bildirimle acildiysa da (son bildirim yaniti) ayni not acilir.
@@ -105,13 +118,13 @@ export default function RootLayout() {
     return () => sub.remove();
   }, [showApp]);
 
-  if (!showApp) return null;
+  if (!fontsReady || !settingsReady) return null;
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.background }}>
       <SafeAreaProvider>
         <StatusBar style={isDark ? 'light' : 'dark'} />
-        {accountsEnabled && !session ? (
+        {!showApp ? null : accountsEnabled && !session ? (
           <LoginScreen key={`login-${lang}`} notice={notice} />
         ) : accountsEnabled && recovery ? (
           <SetPasswordScreen key={`password-${lang}`} />
@@ -135,7 +148,8 @@ export default function RootLayout() {
           <Stack.Screen name="auth/reset" options={{ animation: 'none' }} />
         </Stack>
         )}
-        <DialogHost key={`dialog-${lang}`} />
+        {showApp ? <DialogHost key={`dialog-${lang}`} /> : null}
+        {introDone ? null : <LaunchIntro ready={showApp} onDone={onIntroDone} />}
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
