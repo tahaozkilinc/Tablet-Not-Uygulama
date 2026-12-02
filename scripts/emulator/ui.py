@@ -1,0 +1,82 @@
+"""Emulatorde ekrani okuyup dokunan kucuk yardimci (uiautomator ile).
+
+Kullanim:
+  ui.py see    SANIYE "yazi1|yazi2"   ekranda gorunene kadar bekler
+  ui.py tap    SANIYE "yazi1|yazi2"   bulunca ortasina dokunur
+  ui.py absent SANIYE "yazi1|yazi2"   verilen sure sonunda ekranda YOKSA basarili
+  ui.py size                          ekranin piksel boyutu: "GENISLIK YUKSEKLIK"
+Yazi, gorunen metinde ya da erisilebilirlik etiketinde (content-desc) aranir.
+"""
+import re
+import subprocess
+import sys
+import time
+
+
+def dump():
+    for _ in range(3):
+        subprocess.run(['adb', 'shell', 'uiautomator', 'dump', '/sdcard/ui.xml'], capture_output=True)
+        xml = subprocess.run(['adb', 'exec-out', 'cat', '/sdcard/ui.xml'], capture_output=True, text=True).stdout
+        if '<node' in xml:
+            return xml
+        time.sleep(1)
+    return ''
+
+
+def nodes(xml):
+    for m in re.finditer(r'<node [^>]*>', xml):
+        n = m.group(0)
+        t = (re.search(r' text="([^"]*)"', n) or [None, ''])[1]
+        d = (re.search(r' content-desc="([^"]*)"', n) or [None, ''])[1]
+        b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
+        if b:
+            yield t, d, tuple(map(int, b.groups()))
+
+
+def find(xml, words):
+    for t, d, (x1, y1, x2, y2) in nodes(xml):
+        if any(w.lower() in (t + ' ' + d).lower() for w in words):
+            return (x1 + x2) // 2, (y1 + y2) // 2
+    return None
+
+
+def texts(xml):
+    return sorted({t for t, _, _ in nodes(xml) if t} | {d for _, d, _ in nodes(xml) if d})[:50]
+
+
+mode = sys.argv[1]
+if mode == 'size':
+    out = subprocess.run(['adb', 'shell', 'wm', 'size'], capture_output=True, text=True).stdout
+    w, h = map(int, re.findall(r'(\d+)x(\d+)', out)[-1])
+    xml = dump()
+    first = next(nodes(xml), None)
+    if first:
+        _, _, (x1, y1, x2, y2) = first
+        w, h = x2 - x1, y2 - y1
+    print(w, h)
+    sys.exit(0)
+
+timeout, words = int(sys.argv[2]), sys.argv[3].split('|')
+if mode == 'absent':
+    time.sleep(timeout)
+    xml = dump()
+    if find(xml, words):
+        print('EKRANDA VAR (olmamali):', words[0])
+        print('ekrandaki yazilar:', texts(xml))
+        sys.exit(1)
+    print('YOK (beklendigi gibi):', words[0])
+    sys.exit(0)
+
+end = time.time() + timeout
+while time.time() < end:
+    xml = dump()
+    pos = find(xml, words)
+    if pos:
+        if mode == 'tap':
+            subprocess.run(['adb', 'shell', 'input', 'tap', str(pos[0]), str(pos[1])])
+        print('BULUNDU:', words[0], pos)
+        sys.exit(0)
+    time.sleep(2)
+print('BULUNAMADI:', words[0])
+print('ekrandaki yazilar:', texts(dump()))
+sys.exit(1)

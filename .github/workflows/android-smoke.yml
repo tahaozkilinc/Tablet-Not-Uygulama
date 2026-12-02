@@ -1,8 +1,10 @@
-# Play paketiyle ayni ayarlarla derlenen uygulamayi birden fazla Android
-# surumunde (emulator) acar ve kullanir:
-#   acilis -> giris ekrani -> "Misafir olarak dene" -> ornek notu acma.
+# Play paketiyle ayni ayarlarla derlenen uygulamayi telefon ve tablet
+# emulatorlerinde, birden fazla Android surumunde acar ve kullanir.
+#   Telefon: acilis -> giris -> "Misafir olarak dene" -> ornek not.
+#   Tablet: 7 ve 10 inc, yatay ve dikey; parmak ve kalemle yazma, notu okutma,
+#   klavyeyle yazma, ayarlar, takvim; yazi boyutu ve ekran yogunlugu degisimi.
 # Her adimda cokme kaydi (logcat) aranir. Ayrica uygulamanin izinleri ve
-# disa acik bilesenleri guvenlik icin listelenir.
+# disa acik bilesenleri guvenlik icin listelenir. Betikler: scripts/emulator/.
 # Elle calistirilir: Actions > Android - acilis denetimi > Run workflow.
 name: Android - acilis denetimi
 
@@ -13,6 +15,7 @@ on:
       - claude/gallant-galileo-tfd58y
     paths:
       - '.github/workflows/android-smoke.yml'
+      - 'scripts/emulator/**'
 
 permissions:
   contents: read
@@ -94,6 +97,7 @@ jobs:
           path: android/app/build/outputs/apk/release/app-release.apk
 
   emulator:
+    name: telefon (Android API ${{ matrix.api-level }})
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -102,6 +106,8 @@ jobs:
       matrix:
         api-level: [30, 34, 35, 36]
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           name: hatt-x86_64-apk
@@ -112,66 +118,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Denetim betigi
-        run: |
-          cat > ui.py <<'PY'
-          # Ekranda yazi ya da erisilebilirlik etiketi arar, bulunca ortasina dokunur.
-          import re, subprocess, sys, time
-          def dump():
-              subprocess.run(['adb', 'shell', 'uiautomator', 'dump', '/sdcard/ui.xml'], capture_output=True)
-              return subprocess.run(['adb', 'exec-out', 'cat', '/sdcard/ui.xml'], capture_output=True, text=True).stdout
-          def find(xml, words):
-              for m in re.finditer(r'<node [^>]*>', xml):
-                  n = m.group(0)
-                  t = (re.search(r' text="([^"]*)"', n) or [None, ''])[1]
-                  d = (re.search(r' content-desc="([^"]*)"', n) or [None, ''])[1]
-                  b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
-                  if b and any(w.lower() in (t + ' ' + d).lower() for w in words):
-                      x1, y1, x2, y2 = map(int, b.groups())
-                      return (x1 + x2) // 2, (y1 + y2) // 2
-              return None
-          mode, timeout, words = sys.argv[1], int(sys.argv[2]), sys.argv[3].split('|')
-          end = time.time() + timeout
-          while time.time() < end:
-              xml = dump()
-              pos = find(xml, words)
-              if pos:
-                  if mode == 'tap':
-                      subprocess.run(['adb', 'shell', 'input', 'tap', str(pos[0]), str(pos[1])])
-                  print('BULUNDU:', words[0], pos)
-                  sys.exit(0)
-              time.sleep(3)
-          print('BULUNAMADI:', words[0])
-          texts = sorted(set(re.findall(r' text="([^"]+)"', dump())))
-          print('ekrandaki yazilar:', texts[:40])
-          sys.exit(1)
-          PY
-          cat > smoke.sh <<'EOF'
-          set -x
-          ok=1
-          alive() { [ -n "$(adb shell pidof com.hattnote.app)" ]; }
-          adb install -r app-release.apk
-          adb logcat -c
-          adb shell am start -W -n com.hattnote.app/.MainActivity
-          python3 ui.py see 90 "Misafir olarak dene|Try as a guest" || ok=0
-          alive || ok=0
-          python3 ui.py tap 10 "Misafir olarak dene|Try as a guest" || ok=0
-          sleep 8
-          python3 ui.py tap 30 "Atla|Skip" || true
-          python3 ui.py see 60 "Yeni not|New note" || ok=0
-          python3 ui.py tap 20 "Örnek: Haftalık|Sample: Weekly" || ok=0
-          sleep 10
-          python3 ui.py see 30 "Kalem|Pen" || ok=0
-          alive || ok=0
-          adb exec-out screencap -p > ekran.png
-          adb logcat -d -v time > logcat.txt
-          if grep -q "FATAL EXCEPTION" logcat.txt; then ok=0; fi
-          echo "===== COKME SATIRLARI ====="
-          grep -E "FATAL EXCEPTION|E/AndroidRuntime|E/ReactNativeJS|Caused by" logcat.txt | grep -v "SemanticLocation\|RecoverySnapshot" | head -60 || true
-          if [ "$ok" = 1 ]; then echo "SONUC: GECTI"; else echo "SONUC: KALDI"; exit 1; fi
-          EOF
-
-      - name: Emulatorde ac ve kullan (Android API ${{ matrix.api-level }})
+      - name: Emulatorde ac ve kullan
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api-level }}
@@ -179,12 +126,72 @@ jobs:
           target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: bash smoke.sh
+          script: bash scripts/emulator/phone.sh
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: acilis-denetimi-api-${{ matrix.api-level }}
+          name: telefon-api-${{ matrix.api-level }}
           path: |
             logcat.txt
-            ekran.png
+            ekran-*.png
+
+  tablet:
+    name: tablet (${{ matrix.ad }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api-level: 30, profile: 'Nexus 7', ad: '7 inc, Android 11' }
+          - { api-level: 33, profile: 'Nexus 10', ad: '10 inc, Android 13' }
+          - { api-level: 34, profile: 'pixel_tablet', ad: 'Pixel Tablet, Android 14' }
+          - { api-level: 35, profile: 'pixel_c', ad: 'Pixel C, Android 15' }
+          - { api-level: 36, profile: 'medium_tablet', ad: '10 inc, Android 16' }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: hatt-x86_64-apk
+
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Tablet emulatorunde ac ve kullan
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          arch: x86_64
+          target: google_apis
+          profile: ${{ matrix.profile }}
+          ram-size: 4096M
+          cores: 3
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash scripts/emulator/tablet.sh
+
+      - name: Ekran goruntuleri (kucultulmus, kayitta)
+        if: always()
+        run: |
+          command -v convert > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick > /dev/null; }
+          for f in ekran-*.png; do
+            [ -f "$f" ] || continue
+            convert "$f" -resize '1100x1100>' -quality 55 "${f%.png}.jpg"
+            echo "EKRAN_BASLA ${f%.png}"
+            base64 -w 4000 "${f%.png}.jpg"
+            echo "EKRAN_BITTI"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tablet-api-${{ matrix.api-level }}
+          path: |
+            logcat.txt
+            ekran-*.png
