@@ -11,7 +11,7 @@
       "icon": "./assets/images/icon.png",
       "supportsTablet": true,
       "requireFullScreen": false,
-      "bundleIdentifier": "com.hattnotes.app",
+      "bundleIdentifier": "com.hattnote.app",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       },
@@ -21,7 +21,7 @@
       }
     },
     "android": {
-      "package": "com.hattnotes.app",
+      "package": "com.hattnote.app",
       "adaptiveIcon": {
         "backgroundColor": "#F5F2EB",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

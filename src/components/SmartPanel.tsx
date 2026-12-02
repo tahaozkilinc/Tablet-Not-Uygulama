@@ -27,6 +27,7 @@ import { confirm, notify } from '@/lib/confirm';
 import { formatRelative, formatTime, parseIso, quickDueOptions } from '@/lib/dates';
 import { isAnswerable, kindLabel } from '@/lib/insights';
 import { type ReportReason, sendReport } from '@/lib/reports';
+import { purchasesAvailable } from '@/lib/purchases';
 import { useSettings } from '@/lib/settings';
 import type { Insight, Note } from '@/lib/types';
 
@@ -223,7 +224,7 @@ function StatusLine({ readState, note, hasNewInk, aiReady }: { readState: ReadSt
         </Pressable>
       );
     }
-    if (readState.code === 'payment') {
+    if (readState.code === 'payment' && purchasesAvailable()) {
       return (
         <Pressable onPress={() => router.push('/paywall')}>
           <Text variant="footnote" color={t.accent} numberOfLines={3}>

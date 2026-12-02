@@ -6,7 +6,8 @@
  * - Avrupa'daki kullanicilar icin Google'in onay penceresi (UMP) ilk acilista
  *   gerekirse gosterilir; onay olmadan reklam istenmez.
  * - Reklam modulu yuklenemezse (Expo Go, web) sessizce kapanir; uygulama etkilenmez.
- * - AdMob hesabi acilana kadar Google'in test kimlikleri kullanilir.
+ * - Gercek AdMob kimligi verilmeyen derlemede reklam gosterilmez (magazada test
+ *   reklami yayinlanmaz). Deneme APK'si EXPO_PUBLIC_ADS_PREVIEW ile test reklami gosterir.
  */
 import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
@@ -26,8 +27,10 @@ const subscribe = (l: () => void) => {
   };
 };
 
-/** Bu derlemede reklam olabilir mi (ucretsiz plan icin ya da onizleme). */
-export const adsPossible = Platform.OS !== 'web' && (accountsEnabled || config.adsPreview);
+const realBannerId = Platform.OS === 'ios' ? config.admobBannerIos : config.admobBannerAndroid;
+
+/** Bu derlemede reklam olabilir mi (gercek reklam kimligiyle ucretsiz plan icin ya da onizleme). */
+export const adsPossible = Platform.OS !== 'web' && (config.adsPreview || (accountsEnabled && !!realBannerId));
 
 export async function initAds(): Promise<void> {
   if (!adsPossible || ready) return;
@@ -56,6 +59,5 @@ export function useShowAds(): boolean {
 }
 
 export function bannerUnitId(m: AdsModule): string {
-  const real = Platform.OS === 'ios' ? config.admobBannerIos : config.admobBannerAndroid;
-  return real || m.TestIds.ADAPTIVE_BANNER;
+  return realBannerId || m.TestIds.ADAPTIVE_BANNER;
 }

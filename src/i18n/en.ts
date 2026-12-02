@@ -192,7 +192,7 @@ export const EN: Record<string, string> = {
   "App Store": "App Store",
   "Google Play": "Google Play",
   "PRO": "PRO",
-  "Ödeme sistemi bu derlemede henüz yapılandırılmadı.": "Payments are not set up in this build yet.",
+  "Hatt Pro yakında. Şimdilik ücretsiz sürümün bütün özelliklerini kullanabilirsiniz.": "Hatt Pro is coming soon. Until then you can use every feature of the free version.",
   "Abone ol": "Subscribe",
   "Satın alımları geri yükle": "Restore purchases",
   "Ödeme {0} hesabınızdan alınır. Abonelik, dönem bitmeden en az 24 saat önce iptal edilmezse aynı ücretle otomatik yenilenir. İstediğiniz zaman {1} hesap ayarlarından iptal edebilirsiniz.": "Payment is charged to your {0} account. The subscription renews automatically at the same price unless cancelled at least 24 hours before the period ends. You can cancel any time in your {1} account settings.",

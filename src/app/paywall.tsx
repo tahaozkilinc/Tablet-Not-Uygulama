@@ -116,7 +116,7 @@ function PaywallScreen() {
 
         {!purchasesAvailable() ? (
           <Text variant="footnote" color={t.secondary} style={{ textAlign: 'center', marginTop: 20 }}>
-            {tx('Ödeme sistemi bu derlemede henüz yapılandırılmadı.')}
+            {tx('Hatt Pro yakında. Şimdilik ücretsiz sürümün bütün özelliklerini kullanabilirsiniz.')}
           </Text>
         ) : options === null ? (
           <ActivityIndicator style={{ marginTop: 24 }} />

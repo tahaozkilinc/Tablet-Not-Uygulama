@@ -1,0 +1,140 @@
+# Google Play icin imzali Android paketi (AAB) derler.
+#
+# Imza: deponun gizli degerleri (Settings > Secrets and variables > Actions > Secrets):
+#   HATT_UPLOAD_KEYSTORE   yukleme anahtari dosyasinin base64 metni
+#   HATT_UPLOAD_PASSWORD   anahtarin sifresi
+# Anahtar ve sifre depoya yazilmaz; yalnizca derleme sirasinda kullanilir.
+#
+# Gizli degerler varsa paket "hatt-play" surum sayfasina konur (Hatt.aab):
+# Play Console > Test ya da Uretim > Yeni surum olustur > bu dosyayi yukleyin.
+# Gizli degerler yoksa paket gecici bir anahtarla imzalanir, yalnizca derlemenin
+# calistigini gosterir ve surum sayfasina KONMAZ (Play'e yuklenmemeli).
+#
+# Reklam (AdMob) ve Hatt Pro aboneligi (RevenueCat) depo degiskenleri
+# (Settings > Secrets and variables > Actions > Variables) verilince acilir;
+# verilmezse bu surumde reklam ve satin alma yoktur.
+name: Android - Google Play (AAB)
+
+on:
+  push:
+    branches:
+      - main
+      - claude/gallant-galileo-tfd58y
+    paths-ignore:
+      - 'docs/**'
+      - 'store/**'
+      - 'public/**'
+      - '**.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-play-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  EXPO_PUBLIC_SUPABASE_URL: https://rhbxhdxvluampupvbvwu.supabase.co
+  EXPO_PUBLIC_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJoYnhoZHh2bHVhbXB1cHZidnd1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwMzU2NDQsImV4cCI6MjExMTYxMTY0NH0.mbIUyWd0m-bfSjuNbLNc9uvZYNs0Ix70X1lDP1N6bv8
+  EXPO_PUBLIC_API_URL: https://rhbxhdxvluampupvbvwu.supabase.co/functions/v1/hatt-api
+  EXPO_PUBLIC_PRIVACY_URL: https://hattnote.com/legal/privacy.html
+  EXPO_PUBLIC_TERMS_URL: https://hattnote.com/legal/terms.html
+  EXPO_PUBLIC_SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
+  ADMOB_ANDROID_APP_ID: ${{ vars.ADMOB_ANDROID_APP_ID }}
+  EXPO_PUBLIC_ADMOB_BANNER_ANDROID: ${{ vars.ADMOB_BANNER_ANDROID }}
+  EXPO_PUBLIC_REVENUECAT_ANDROID_KEY: ${{ vars.REVENUECAT_ANDROID_KEY }}
+
+jobs:
+  aab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Bagimliliklar
+        run: npm ci
+
+      - name: Yukleme anahtari
+        env:
+          KEYSTORE_B64: ${{ secrets.HATT_UPLOAD_KEYSTORE }}
+          KEYSTORE_PW: ${{ secrets.HATT_UPLOAD_PASSWORD }}
+        run: |
+          KS="$RUNNER_TEMP/upload.keystore"
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PW" ]; then
+            printf '%s' "$KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > "$KS"
+            keytool -list -keystore "$KS" -storepass "$KEYSTORE_PW" -alias hatt-upload > /dev/null \
+              || { echo "::error::Yukleme anahtari acilamadi: HATT_UPLOAD_KEYSTORE ya da HATT_UPLOAD_PASSWORD hatali."; exit 1; }
+            echo "HATT_SIGNED=1" >> "$GITHUB_ENV"
+          else
+            # Gizli degerler yok: derlemenin calistigini gormek icin gecici anahtar.
+            PW="gecici-$(openssl rand -hex 12)"
+            echo "::add-mask::$PW"
+            keytool -genkeypair -storetype PKCS12 -keystore "$KS" -alias hatt-upload -keyalg RSA -keysize 2048 \
+              -validity 30 -dname "CN=Hatt deneme" -storepass "$PW" -keypass "$PW" > /dev/null
+            echo "HATT_TEMP_PW=$PW" >> "$GITHUB_ENV"
+            echo "HATT_SIGNED=0" >> "$GITHUB_ENV"
+            echo "::warning::HATT_UPLOAD_KEYSTORE ve HATT_UPLOAD_PASSWORD yok; paket gecici anahtarla imzalandi ve Play'e yuklenmemeli."
+          fi
+          echo "HATT_UPLOAD_STORE_FILE=$KS" >> "$GITHUB_ENV"
+
+      - name: Android projesini olustur
+        run: |
+          # Play her yuklemede daha buyuk bir surum kodu ister.
+          echo "HATT_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          HATT_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER)) npx expo prebuild --platform android --no-install
+        env:
+          CI: 1
+
+      - name: AAB derle
+        working-directory: android
+        env:
+          HATT_UPLOAD_STORE_PASSWORD: ${{ secrets.HATT_UPLOAD_PASSWORD || env.HATT_TEMP_PW }}
+          HATT_UPLOAD_KEY_PASSWORD: ${{ secrets.HATT_UPLOAD_PASSWORD || env.HATT_TEMP_PW }}
+          HATT_UPLOAD_KEY_ALIAS: hatt-upload
+        run: ./gradlew bundleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86_64
+
+      - name: Paketi denetle
+        run: |
+          cp android/app/build/outputs/bundle/release/app-release.aab Hatt.aab
+          ls -lh Hatt.aab
+          SIGNER=$(keytool -printcert -jarfile Hatt.aab | grep -m1 'Owner:' || true)
+          echo "Imza: $SIGNER"
+          {
+            echo "### Google Play paketi"
+            echo "- Surum kodu: $HATT_VERSION_CODE"
+            echo "- Imza: $SIGNER"
+            if [ "$HATT_SIGNED" = "1" ]; then echo "- Yukleme anahtariyla imzali: Play'e yuklenebilir."; else echo "- Gecici anahtar: Play'e YUKLEMEYIN (gizli degerleri ekleyin)."; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hatt-aab
+          path: Hatt.aab
+
+      - name: Surum sayfasina yukle
+        if: env.HATT_SIGNED == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=hatt-play
+          NOTES="Google Play'e yuklenecek Android paketi (Hatt.aab). Play Console > Test ya da Uretim > Yeni surum olustur > Hatt.aab dosyasini yukleyin.
+          Surum kodu: ${HATT_VERSION_CODE}. Derleme: ${GITHUB_SHA::7} (${GITHUB_REF_NAME}), $(date -u '+%Y-%m-%d %H:%M') UTC"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes "$NOTES"
+          else
+            gh release create "$TAG" --prerelease --title "Hatt - Google Play paketi (AAB)" --notes "$NOTES" --target "$GITHUB_SHA"
+          fi
+          gh release upload "$TAG" Hatt.aab --clobber

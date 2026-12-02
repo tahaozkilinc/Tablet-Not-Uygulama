@@ -137,7 +137,7 @@ export function AccountPage() {
 
       <Section title={tx('Üyelik')}>
         <Row title={planTitle} subtitle={planSub} />
-        {ent.plan !== 'pro' && <Row title={tx("Hatt Pro'ya geç")} icon="sparkle" onPress={() => router.push('/paywall')} chevron last={!purchasesAvailable()} />}
+        {ent.plan !== 'pro' && purchasesAvailable() && <Row title={tx("Hatt Pro'ya geç")} icon="sparkle" onPress={() => router.push('/paywall')} chevron last={!purchasesAvailable()} />}
         {ent.plan === 'pro' && <Row title={tx('Aboneliği yönet')} onPress={() => void Linking.openURL(manageSubscriptionsUrl())} chevron last={!purchasesAvailable()} />}
         {purchasesAvailable() && (
           <Row
