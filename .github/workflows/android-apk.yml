@@ -17,6 +17,8 @@ on:
       - claude/gallant-galileo-tfd58y
     paths-ignore:
       - 'docs/**'
+      - 'scripts/emulator/**'
+      - '.github/workflows/android-smoke.yml'
       - '**.md'
   workflow_dispatch:
 

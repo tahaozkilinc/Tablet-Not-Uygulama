@@ -22,6 +22,8 @@ on:
       - claude/gallant-galileo-tfd58y
     paths-ignore:
       - 'docs/**'
+      - 'scripts/emulator/**'
+      - '.github/workflows/android-smoke.yml'
       - 'store/**'
       - 'public/**'
       - '**.md'
