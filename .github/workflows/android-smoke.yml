@@ -1,5 +1,8 @@
-# Play paketiyle ayni ayarlarla derlenen uygulamayi Android emulatorunde acar,
-# cokme olursa hata kaydini (logcat) ve ekran goruntusunu saklar.
+# Play paketiyle ayni ayarlarla derlenen uygulamayi birden fazla Android
+# surumunde (emulator) acar ve kullanir:
+#   acilis -> giris ekrani -> "Misafir olarak dene" -> ornek notu acma.
+# Her adimda cokme kaydi (logcat) aranir. Ayrica uygulamanin izinleri ve
+# disa acik bilesenleri guvenlik icin listelenir.
 # Elle calistirilir: Actions > Android - acilis denetimi > Run workflow.
 name: Android - acilis denetimi
 
@@ -30,9 +33,9 @@ env:
   EXPO_PUBLIC_REVENUECAT_ANDROID_KEY: ${{ vars.REVENUECAT_ANDROID_KEY }}
 
 jobs:
-  smoke:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -61,6 +64,48 @@ jobs:
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
 
+      - name: Guvenlik ozeti (izinler ve disa acik bilesenler)
+        run: |
+          M=android/app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml
+          [ -f "$M" ] || M=$(find android/app/build/intermediates -name AndroidManifest.xml -path '*merged_manifest*' | head -1)
+          python3 - "$M" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          A = '{http://schemas.android.com/apk/res/android}'
+          root = ET.parse(sys.argv[1]).getroot()
+          app = root.find('application')
+          print('===== GUVENLIK OZETI =====')
+          print('debuggable:', app.get(A + 'debuggable', 'false'))
+          print('allowBackup:', app.get(A + 'allowBackup', 'true'))
+          print('usesCleartextTraffic:', app.get(A + 'usesCleartextTraffic', 'false (varsayilan)'))
+          print('networkSecurityConfig:', app.get(A + 'networkSecurityConfig', 'yok'))
+          print('izinler:', sorted(p.get(A + 'name') for p in root.findall('uses-permission')))
+          for tag in ('activity', 'activity-alias', 'service', 'receiver', 'provider'):
+              for c in app.findall(tag):
+                  if c.get(A + 'exported') == 'true':
+                      perm = c.get(A + 'permission') or '-'
+                      filters = [a.get(A + 'name') for f in c.findall('intent-filter') for a in f.findall('action')]
+                      print(f'disa acik {tag}: {c.get(A + "name")} | izin: {perm} | {filters[:3]}')
+          print('===== OZET BITTI =====')
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hatt-x86_64-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+
+  emulator:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [30, 34, 35, 36]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: hatt-x86_64-apk
+
       - name: KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -69,24 +114,67 @@ jobs:
 
       - name: Denetim betigi
         run: |
+          cat > ui.py <<'PY'
+          # Ekranda yazi ya da erisilebilirlik etiketi arar, bulunca ortasina dokunur.
+          import re, subprocess, sys, time
+          def dump():
+              subprocess.run(['adb', 'shell', 'uiautomator', 'dump', '/sdcard/ui.xml'], capture_output=True)
+              return subprocess.run(['adb', 'exec-out', 'cat', '/sdcard/ui.xml'], capture_output=True, text=True).stdout
+          def find(xml, words):
+              for m in re.finditer(r'<node [^>]*>', xml):
+                  n = m.group(0)
+                  t = (re.search(r' text="([^"]*)"', n) or [None, ''])[1]
+                  d = (re.search(r' content-desc="([^"]*)"', n) or [None, ''])[1]
+                  b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
+                  if b and any(w.lower() in (t + ' ' + d).lower() for w in words):
+                      x1, y1, x2, y2 = map(int, b.groups())
+                      return (x1 + x2) // 2, (y1 + y2) // 2
+              return None
+          mode, timeout, words = sys.argv[1], int(sys.argv[2]), sys.argv[3].split('|')
+          end = time.time() + timeout
+          while time.time() < end:
+              xml = dump()
+              pos = find(xml, words)
+              if pos:
+                  if mode == 'tap':
+                      subprocess.run(['adb', 'shell', 'input', 'tap', str(pos[0]), str(pos[1])])
+                  print('BULUNDU:', words[0], pos)
+                  sys.exit(0)
+              time.sleep(3)
+          print('BULUNAMADI:', words[0])
+          texts = sorted(set(re.findall(r' text="([^"]+)"', dump())))
+          print('ekrandaki yazilar:', texts[:40])
+          sys.exit(1)
+          PY
           cat > smoke.sh <<'EOF'
           set -x
-          adb install -r android/app/build/outputs/apk/release/app-release.apk
+          ok=1
+          alive() { [ -n "$(adb shell pidof com.hattnote.app)" ]; }
+          adb install -r app-release.apk
           adb logcat -c
           adb shell am start -W -n com.hattnote.app/.MainActivity
-          sleep 30
+          python3 ui.py see 90 "Misafir olarak dene|Try as a guest" || ok=0
+          alive || ok=0
+          python3 ui.py tap 10 "Misafir olarak dene|Try as a guest" || ok=0
+          sleep 8
+          python3 ui.py tap 30 "Atla|Skip" || true
+          python3 ui.py see 60 "Yeni not|New note" || ok=0
+          python3 ui.py tap 20 "Örnek: Haftalık|Sample: Weekly" || ok=0
+          sleep 10
+          python3 ui.py see 30 "Kalem|Pen" || ok=0
+          alive || ok=0
           adb exec-out screencap -p > ekran.png
-          echo "PID: $(adb shell pidof com.hattnote.app)"
           adb logcat -d -v time > logcat.txt
+          if grep -q "FATAL EXCEPTION" logcat.txt; then ok=0; fi
           echo "===== COKME SATIRLARI ====="
-          grep -E "FATAL EXCEPTION|AndroidRuntime|ReactNativeJS|Error|Exception|libc|DEBUG" logcat.txt | grep -v "W/" | head -150 || true
-          echo "===== BITTI ====="
+          grep -E "FATAL EXCEPTION|E/AndroidRuntime|E/ReactNativeJS|Caused by" logcat.txt | grep -v "SemanticLocation\|RecoverySnapshot" | head -60 || true
+          if [ "$ok" = 1 ]; then echo "SONUC: GECTI"; else echo "SONUC: KALDI"; exit 1; fi
           EOF
 
-      - name: Emulatorde ac
+      - name: Emulatorde ac ve kullan (Android API ${{ matrix.api-level }})
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api-level }}
           arch: x86_64
           target: google_apis
           disable-animations: true
@@ -96,7 +184,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: acilis-denetimi
+          name: acilis-denetimi-api-${{ matrix.api-level }}
           path: |
             logcat.txt
             ekran.png
