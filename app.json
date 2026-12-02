@@ -75,6 +75,15 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 120
         }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": true,
+            "extraProguardRules": "# WorkManager ve Room: veritabani sinifi (WorkDatabase_Impl) yansima ile olusturulur.\n# R8 bu sinifi silerse uygulama acilista coker; korunur.\n-keep class * extends androidx.room.RoomDatabase { <init>(); }\n-keep class androidx.work.** { *; }\n-keep class androidx.room.** { *; }"
+          }
+        }
       ]
     ],
     "experiments": {
