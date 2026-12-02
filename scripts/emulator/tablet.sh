@@ -77,7 +77,7 @@ rot 0
 check "yazma sayfasi, geri donduruldu" "Kalem|Pen"
 dims
 
-ui tap 10 "Klavyeyle yaz|keyboard" || fail "klavye araci"
+ui tap 10 "=Klavyeyle yaz|=Type with keyboard" || fail "klavye araci"
 adb shell input tap $((W * 20 / 100)) $((H * 78 / 100))
 sleep 2
 adb shell input text "Toplanti%snotu"
@@ -85,23 +85,24 @@ sleep 2
 alive klavye
 ui see 5 "Toplanti notu" || fail "klavyeyle yazilan metin gorunmedi"
 shot 07-klavye
-adb shell input keyevent 4
+# Kalem aracina donunce yazi kutusu kapanir ve klavye iner
+ui tap 5 "=Kalem|=Pen" || fail "kalem aracina donus"
 sleep 2
 
-ui tap 10 "=Notlar|=Notes" || adb shell input keyevent 4
+ui tap 10 "=Notlar|=Notes" || fail "listeye donus dugmesi"
 sleep 3
 check "listeye donus" "Yeni not|New note"
 shot 08-liste-not-ile
 
-# Ikinci yeni not: ipucu yokken ilk cizgi
-ui tap 20 "Yeni not|New note" || fail "ikinci yeni not"
+# Not yeniden acilinca ilk cizgi (misafir tek not acabildigi icin ayni not)
+ui tap 15 "Bugün|Today|!Örnek|!Sample" || fail "notu yeniden acma"
 sleep 5
-check "ikinci not" "Kalem|Pen"
+check "yeniden acilan not" "Kalem|Pen"
 dims
-line touchscreen 15 45 15 60 "ikinci notta ilk cizgi (parmak)"
-line stylus 22 45 22 60 "ikinci notta ikinci cizgi (kalem)"
-shot 09-ikinci-not
-ui tap 10 "=Notlar|=Notes" || adb shell input keyevent 4
+line touchscreen 15 62 15 72 "yeniden acilan notta ilk cizgi (parmak)"
+line stylus 22 62 22 72 "yeniden acilan notta ikinci cizgi (kalem)"
+shot 09-yeniden-acilan-not
+ui tap 10 "=Notlar|=Notes" || fail "listeye donus dugmesi"
 sleep 3
 check "listeye donus 2" "Yeni not|New note"
 

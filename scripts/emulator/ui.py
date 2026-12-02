@@ -6,7 +6,8 @@ Kullanim:
   ui.py absent SANIYE "yazi1|yazi2"   verilen sure sonunda ekranda YOKSA basarili
   ui.py size                          ekranin piksel boyutu: "GENISLIK YUKSEKLIK"
 Yazi, gorunen metinde ya da erisilebilirlik etiketinde (content-desc) aranir;
-"=" ile baslayan yazi birebir aranir (ornegin "=Allow", "Don't allow" ile karismasin).
+"=" ile baslayan yazi birebir aranir (ornegin "=Allow", "Don't allow" ile karismasin);
+"!" ile baslayan yazi bulunan ogede OLMAMALI (ornegin "Today|!Sample").
 """
 import re
 import subprocess
@@ -42,8 +43,10 @@ def match(t, d, w):
 
 
 def find(xml, words):
+    pos = [w for w in words if not w.startswith('!')]
+    neg = [w[1:] for w in words if w.startswith('!')]
     for t, d, (x1, y1, x2, y2) in nodes(xml):
-        if any(match(t, d, w) for w in words):
+        if any(match(t, d, w) for w in pos) and not any(match(t, d, w) for w in neg):
             return (x1 + x2) // 2, (y1 + y2) // 2
     return None
 

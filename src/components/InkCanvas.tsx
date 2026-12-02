@@ -153,6 +153,13 @@ export function InkCanvas({
   const scrollableSV = useSharedValue(scrollable);
 
   const livePath = useSharedValue(Skia.Path.Make());
+  // Cizim motorunu onceden isitmak icin kenar boslugunda kagit renginde kucuk bir egri.
+  const warmPath = useMemo(() => {
+    const w = Skia.PathBuilder.Make();
+    w.moveTo(4, 4);
+    w.quadTo(9, 8, 14, 4);
+    return w.build();
+  }, []);
   const liveBuilder = useSharedValue<SkPathBuilder | null>(null);
   /** Kalem kalktiktan sonra, JS tarafinda kalici darbe olusana kadar gosterilen cizgi. */
   const pendingPath = useSharedValue(Skia.Path.Make());
@@ -247,6 +254,36 @@ export function InkCanvas({
     setZoomLabel(1);
   };
 
+  /**
+   * Kalemin yeni konumunu yazilan cizgiye ekler (ekran koordinati). Hareketin
+   * basladigi an (onActivate), her guncelleme ve parmagin kalktigi an icin
+   * cagrilir: cihaz bir an takilip hareket olaylari tek olaya toplansa da
+   * cizgi en azindan basindan sonuna kadar cikar, nokta olarak kalmaz.
+   */
+  const extendStroke = (ex: number, ey: number) => {
+    'worklet';
+    const s = scaleSV.value * zoom.value;
+    const px = (ex + scrollX.value) / s;
+    const py = (ey + scrollY.value) / s;
+    const pts = livePoints.value;
+    const n = pts.length;
+    if (n < 2) return;
+    const lx = pts[n - 2];
+    const ly = pts[n - 1];
+    const dx = px - lx;
+    const dy = py - ly;
+    if (dx * dx + dy * dy < 0.64) return;
+    livePoints.modify((arr) => {
+      'worklet';
+      arr.push(px, py);
+      return arr;
+    });
+    const b = liveBuilder.value;
+    if (!b) return;
+    b.quadTo(lx, ly, (lx + px) / 2, (ly + py) / 2);
+    livePath.value = b.build();
+  };
+
   const pan = usePanGesture({
     minDistance: 0,
     maxPointers: 2,
@@ -283,6 +320,11 @@ export function InkCanvas({
       livePath.value = b.build();
       livePoints.value = [px, py];
       scheduleOnRN(ping);
+    },
+    onActivate: (e) => {
+      'worklet';
+      if (pinching.value) return;
+      if (mode.value === 1 && toolSV.value === 'pen' && e.numberOfPointers < 2) extendStroke(e.x, e.y);
     },
     onUpdate: (e) => {
       'worklet';
@@ -322,25 +364,12 @@ export function InkCanvas({
         }
         return;
       }
-      const pts = livePoints.value;
-      const n = pts.length;
-      const lx = pts[n - 2];
-      const ly = pts[n - 1];
-      const dx = px - lx;
-      const dy = py - ly;
-      if (dx * dx + dy * dy < 0.64) return;
-      livePoints.modify((arr) => {
-        'worklet';
-        arr.push(px, py);
-        return arr;
-      });
-      const b = liveBuilder.value;
-      if (!b) return;
-      b.quadTo(lx, ly, (lx + px) / 2, (ly + py) / 2);
-      livePath.value = b.build();
+      extendStroke(e.x, e.y);
     },
-    onFinalize: () => {
+    onFinalize: (e) => {
       'worklet';
+      // Kalemin kalktigi yer de cizgiye eklenir (son hareket olayi kacmis olabilir).
+      if (mode.value === 1 && toolSV.value === 'pen' && !e.canceled && !pinching.value) extendStroke(e.x, e.y);
       if (mode.value === 3) {
         mode.set(0);
         scheduleOnRN(textTap, tapPx.value, tapPy.value, tapY.value);
@@ -479,6 +508,9 @@ export function InkCanvas({
                 <Picture picture={paperPicture} />
                 {overlay}
                 <Picture picture={picture} />
+                {/* Cizim motorunu (cizgi golgelendiricisi) sayfa acilirken hazirlar; ilk
+                    cizgide takilma olmaz. Kagit renginde, kenar boslugunda: gorunmez. */}
+                <Path path={warmPath} style="stroke" strokeWidth={width} color={PAPER.bg} strokeCap="round" strokeJoin="round" />
                 <Path
                   path={pendingPath}
                   style="stroke"
