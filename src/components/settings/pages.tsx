@@ -12,6 +12,7 @@ import { cleanApiKey } from '@/ai/keys';
 import { saveAiKey, setAiPreference } from '@/lib/account';
 import { type NotificationPermission, notificationPermission, requestNotifications } from '@/lib/answerNotify';
 import { getSession } from '@/lib/auth';
+import { type CalendarAccess, calendarAccess, requestCalendarAccess } from '@/lib/calendarAccess';
 import { accountsEnabled, serverEnabled } from '@/lib/config';
 import { getApiKey, type ProviderId, type Settings, updateSettings, useSettings } from '@/lib/settings';
 import { friendlyMessage } from '@/lib/errors';
@@ -363,25 +364,57 @@ function NotificationSettings() {
   );
 }
 
+/** Telefon takvimi izni: toplantiyi nota baglamak ve gorevleri takvime eklemek icin. */
+function CalendarAccessRow({ access, onChange }: { access: CalendarAccess | null; onChange: (a: CalendarAccess) => void }) {
+  if (Platform.OS === 'web' || !access || access === 'unsupported') return null;
+  const value = access === 'granted' ? tx('İzin verildi') : access === 'blocked' ? tx('Kapalı (telefon ayarlarından açın)') : tx('İzin ver');
+  return (
+    <Row
+      title={tx('Telefon takvimine erişim')}
+      subtitle={tx('Toplantıları notlara bağlamak ve görevleri takvime eklemek için')}
+      value={value}
+      chevron={access !== 'granted'}
+      onPress={access === 'granted' ? undefined : () => void requestCalendarAccess().then(onChange)}
+    />
+  );
+}
+
 function ReminderSettings() {
   const t = useTheme();
   const s = useSettings();
+  const [access, setAccess] = useState<CalendarAccess | null>(null);
+  useEffect(() => {
+    void calendarAccess().then(setAccess);
+  }, []);
+  // Takvim kullanan bir secenek acilinca izin yoksa once izin istenir; verilmezse secenek kapali kalir.
+  const withCalendar = async (on: boolean, apply: () => void) => {
+    if (!on || Platform.OS === 'web') return apply();
+    const a = await requestCalendarAccess();
+    setAccess(a);
+    if (a === 'granted') apply();
+  };
   return (
     <>
     <NotificationSettings />
     <Section
       title={tx('Takvim ve hatırlatmalar')}
       footer={tx('Görevler Hatt\'ın kendi takvimine eklenir ve hatırlatmayı Hatt kurar; bildirimde işin ne olduğu ve hangi toplantıdan geldiği yazar. İsterseniz {0} de kopyası eklenir.', Platform.OS === 'ios' ? tx('Hatırlatıcılar uygulamasına') : tx('telefonun takvimine'))}>
+      <CalendarAccessRow access={access} onChange={setAccess} />
       <Row
         title={Platform.OS === 'ios' ? tx('Hatırlatıcılar uygulamasına da ekle') : tx('Telefonun takvimine de ekle')}
         switchValue={s.systemReminders}
-        onSwitch={(systemReminders) => void updateSettings({ systemReminders })}
+        onSwitch={(systemReminders) =>
+          // iOS'ta Hatirlaticilar izni ayridir; gorev eklenirken sorulur.
+          Platform.OS === 'ios'
+            ? void updateSettings({ systemReminders })
+            : void withCalendar(systemReminders, () => void updateSettings({ systemReminders }))
+        }
       />
       <Row
         title={tx('Toplantı adını otomatik yaz')}
-        subtitle={tx('Yeni not açarken takvimdeki güncel toplantı başlık olur')}
-        switchValue={s.meetingAutofill}
-        onSwitch={(meetingAutofill) => void updateSettings({ meetingAutofill })}
+        subtitle={access === 'granted' ? tx('Yeni not açarken takvimdeki güncel toplantı başlık olur') : tx('Telefon takvimine erişim izni gerekir')}
+        switchValue={s.meetingAutofill && access === 'granted'}
+        onSwitch={(meetingAutofill) => void withCalendar(meetingAutofill, () => void updateSettings({ meetingAutofill }))}
       />
       <View style={{ padding: 12, gap: 8 }}>
         <Text variant="subhead" color={t.secondary}>

@@ -342,7 +342,7 @@ async function researchViaMcp(req: ResearchRequest): Promise<AnswerResult> {
   const prompt = buildResearchPrompt({
     ...req,
     now: nowContext(),
-    profile: s.profile,
+    profile: { ...s.profile, about: '' },
     glossary: s.glossary,
     sendContext: s.research.sendContext,
   });
@@ -361,7 +361,7 @@ export async function testResearch(question = tx('KDV ne demek?')): Promise<Answ
   const req: ResearchRequest = { question, kind: 'question', noteTitle: 'Deneme', noteText: '' };
   if (researchMode() === 'mcp') return researchViaMcp(req);
   const s = getSettings();
-  return callAnswer({ ...req, now: nowContext(), webSearch: s.webSearch, profile: s.profile });
+  return callAnswer({ ...req, now: nowContext(), webSearch: s.webSearch, profile: { ...s.profile, about: '' } });
 }
 
 // ---------------------------------------------------------------- kisisellestirme
@@ -380,7 +380,7 @@ async function personalContext(): Promise<PersonalContext> {
   }
   const s = getSettings();
   return {
-    profile: s.profile,
+    profile: { ...s.profile, about: '' },
     glossary: s.glossary,
     corrections: correctionHints(getCalibration()),
     calibrationSheet: sheet,
@@ -458,7 +458,7 @@ async function applyAnalysis(noteId: string, result: AnalysisResult, strokesUnti
   const note = await getNote(noteId);
   if (!note) return;
   const settings = getSettings();
-  const merged = mergeInsights(note.insights, result.items);
+  const merged = mergeInsights(note.insights, result.items, Date.now(), note.dismissed ?? []);
 
   for (const r of merged.removed) await cancelReminder(r.notificationId);
 
@@ -557,13 +557,30 @@ export async function addManualReminder(noteId: string, text: string, due: Date 
 }
 
 /** Hatirlaticiyi siler; kurulu bildirimi de iptal eder. */
+/**
+ * Soruyu ya da hatirlaticiyi nottan siler. Kagitta yazili kalsa bile not
+ * yeniden okundugunda geri eklenmez (kagittaki hali "silinenler" listesine girer).
+ */
 export async function deleteInsight(noteId: string, insightId: string) {
   const note = await getNote(noteId);
   const ins = note?.insights.find((i) => i.id === insightId);
   if (!note || !ins) return;
   await cancelReminder(ins.notificationId);
-  updateNote(noteId, (n) => ({ insights: n.insights.filter((i) => i.id !== insightId) }));
+  const keys = [ins.original, ins.text].map((k) => k.trim()).filter(Boolean);
+  updateNote(noteId, (n) => ({
+    insights: n.insights.filter((i) => i.id !== insightId),
+    dismissed: [...new Set([...(n.dismissed ?? []), ...keys])].slice(-200),
+  }));
   await flushNote(noteId);
+}
+
+/** Soruyu klavyeyle duzeltir ya da ek yapar ve yeniden sorar. */
+export async function rephraseQuestion(noteId: string, insightId: string, text: string): Promise<void> {
+  const clean = text.trim();
+  if (!clean) return;
+  patchInsight(noteId, insightId, { text: clean, edited: true, answer: undefined, sources: undefined, reported: false });
+  await flushNote(noteId);
+  await answerInsight(noteId, insightId);
 }
 
 /** Gorevi bitir / yeniden ac. Bitince hatirlatmasi iptal edilir, acilinca yeniden kurulur. */
@@ -617,7 +634,7 @@ export async function answerInsight(noteId: string, insightId: string): Promise<
     const res =
       researchMode() === 'mcp'
         ? await researchViaMcp(req)
-        : await callAnswer({ ...req, now: nowContext(), webSearch: s.webSearch, profile: s.profile });
+        : await callAnswer({ ...req, now: nowContext(), webSearch: s.webSearch, profile: { ...s.profile, about: '' } });
     patchInsight(noteId, insightId, {
       status: 'answered',
       reported: false,

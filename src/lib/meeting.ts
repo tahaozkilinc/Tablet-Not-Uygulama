@@ -12,10 +12,9 @@ import { tx } from '../i18n';
 export async function findCurrentMeeting(now = new Date()): Promise<MeetingInfo | null> {
   if (Platform.OS === 'web') return null;
   try {
+    // Izin yalnizca Ayarlar > Takvim ve hatirlatmalar'dan istenir; burada sorulmaz.
     const perm = await Calendar.getCalendarPermissions();
-    let granted = perm.granted;
-    if (!granted && perm.canAskAgain) granted = (await Calendar.requestCalendarPermissions()).granted;
-    if (!granted) return null;
+    if (!perm.granted) return null;
     const cals = await Calendar.getCalendars(Calendar.EntityTypes.EVENT);
     if (cals.length === 0) return null;
     const from = new Date(now.getTime() - 60 * 60_000);

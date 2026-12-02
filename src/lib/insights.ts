@@ -36,13 +36,20 @@ export interface MergeResult {
   removed: Insight[];
 }
 
-export function mergeInsights(existing: Insight[], items: AnalysisResult['items'], now = Date.now()): MergeResult {
+/** Kullanicinin sildigi bir ogeye (kagittaki ya da duzeltilmis haline) benziyor mu? */
+export function isDismissed(item: { text: string; original: string }, dismissed: readonly string[] = []): boolean {
+  return dismissed.some((d) => similarity(d, item.original) >= 0.8 || similarity(d, item.text) >= 0.8);
+}
+
+export function mergeInsights(existing: Insight[], items: AnalysisResult['items'], now = Date.now(), dismissed: readonly string[] = []): MergeResult {
   const used = new Set<string>();
   const out: Insight[] = [];
   const added: Insight[] = [];
   const rescheduled: Insight[] = [];
 
   for (const item of items) {
+    // Kullanici bu soruyu / hatirlaticiyi silmisti: kagitta dursa da geri eklenmez.
+    if (isDismissed(item, dismissed)) continue;
     let best: Insight | null = null;
     let bestScore = 0;
     for (const ex of existing) {

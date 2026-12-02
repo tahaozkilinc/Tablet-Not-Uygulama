@@ -116,6 +116,8 @@ export interface Note {
   folder?: string | null;
   /** Ilk acilista gosterilen ornek not (yapay zekaya gonderilmez, esitlenmez). */
   sample?: boolean;
+  /** Kullanicinin sildigi soru ve hatirlaticilar (kagittaki hali); yeniden okununca geri eklenmez. */
+  dismissed?: string[];
 }
 
 /** Liste ekraninda kullanilan hafif ozet (darbeler olmadan). */

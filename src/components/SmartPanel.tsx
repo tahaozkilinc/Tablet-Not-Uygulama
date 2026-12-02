@@ -19,6 +19,7 @@ import {
   learnFromEdit,
   patchInsight,
   type ReadState,
+  rephraseQuestion,
   setInsightDue,
   toggleInsightDone,
 } from '@/ai';
@@ -294,6 +295,25 @@ function QuestionCard({ noteId, insight, fresh }: { noteId: string; insight: Ins
   const [open, setOpen] = useState(() => !!fresh || insight.status !== 'answered');
   const [reporting, setReporting] = useState(false);
   const [sending, setSending] = useState(false);
+  // Soruya dokununca klavyeyle duzeltme ya da ek yapma; "Sor" ile yeniden cevaplanir.
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(insight.text);
+  const startEdit = () => {
+    setDraft(insight.text);
+    setEditing(true);
+  };
+  const ask = () => {
+    const text = draft.trim();
+    setEditing(false);
+    setOpen(true);
+    if (text && text !== insight.text) void rephraseQuestion(noteId, insight.id, text);
+    else if (text) void answerInsight(noteId, insight.id);
+  };
+  const remove = async () => {
+    if (await confirm(tx('Soru silinsin mi?'), tx('Soru ve cevabı bu nottan kaldırılır. Kağıtta yazılı kalsa da yeniden eklenmez.'), tx('Sil'))) {
+      await deleteInsight(noteId, insight.id);
+    }
+  };
 
   const report = async (reason: ReportReason) => {
     setSending(true);
@@ -320,27 +340,54 @@ function QuestionCard({ noteId, insight, fresh }: { noteId: string; insight: Ins
           </Text>
         </View>
       ) : null}
-      <Pressable
-        onPress={() => setOpen((o) => !o)}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        aria-expanded={open}
-        style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
-        <Icon name={insight.kind === 'research' ? 'search' : 'question'} size={20} color={t.accent} />
-        <View style={{ flex: 1 }}>
-          <Text variant="headline" style={{ fontSize: 16 }}>
-            {insight.text}
-          </Text>
-          {!open && insight.status === 'answered' && insight.answer && !insight.reported ? (
-            <Text variant="footnote" color={t.success} style={{ marginTop: 2 }}>
-              {tx('Cevaplandı · görmek için dokunun')}
-            </Text>
-          ) : null}
+      {editing ? (
+        <View style={{ gap: 8 }}>
+          <TextInput
+            value={draft}
+            onChangeText={setDraft}
+            autoFocus
+            multiline
+            maxLength={500}
+            accessibilityLabel={tx('Soruyu düzenle')}
+            placeholder={tx('Sorunuzu yazın')}
+            placeholderTextColor={t.tertiary}
+            style={[styles.editInput, { color: t.label, borderColor: t.accent, backgroundColor: t.background, fontFamily: font }]}
+          />
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Button small title={tx('Sor')} icon="refresh" onPress={ask} disabled={!draft.trim()} />
+            <Button small kind="plain" title={tx('Vazgeç')} onPress={() => setEditing(false)} />
+          </View>
         </View>
-        <View style={{ transform: [{ rotate: open ? '-90deg' : '90deg' }], marginTop: 1 }}>
-          <Icon name="chevronRight" size={18} color={t.tertiary} />
+      ) : (
+        <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
+          <Icon name={insight.kind === 'research' ? 'search' : 'question'} size={20} color={t.accent} />
+          {/* Soruya dokununca klavyeyle duzenlenir; cevabi acip kapatmak icin alttaki satir ya da ok. */}
+          <View style={{ flex: 1 }}>
+            <Pressable onPress={answering ? undefined : startEdit} accessibilityRole="button" accessibilityLabel={tx('Soruyu düzenle: {0}', insight.text)} accessibilityHint={tx('Soruya ekleme yapıp yeniden sorabilirsiniz')}>
+              <Text variant="headline" style={{ fontSize: 16 }}>
+                {insight.text}
+              </Text>
+            </Pressable>
+            {!open && insight.status === 'answered' && insight.answer && !insight.reported ? (
+              <Pressable onPress={() => setOpen(true)} accessibilityRole="button" hitSlop={6}>
+                <Text variant="footnote" color={t.success} style={{ marginTop: 2 }}>
+                  {tx('Cevaplandı · görmek için dokunun')}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <Pressable
+            onPress={() => setOpen((o) => !o)}
+            accessibilityRole="button"
+            accessibilityLabel={open ? tx('Cevabı gizle') : tx('Cevabı göster')}
+            accessibilityState={{ expanded: open }}
+            aria-expanded={open}
+            hitSlop={10}
+            style={{ transform: [{ rotate: open ? '-90deg' : '90deg' }], marginTop: 1, padding: 2 }}>
+            <Icon name="chevronRight" size={18} color={t.tertiary} />
+          </Pressable>
         </View>
-      </Pressable>
+      )}
       {open && (
         <View style={{ marginTop: 8, marginLeft: 30 }}>
           {answering ? (
@@ -401,6 +448,8 @@ function QuestionCard({ noteId, insight, fresh }: { noteId: string; insight: Ins
                 style={{ paddingHorizontal: 0 }}
               />
             )}
+            {!answering && <IconButton name="pen" label={tx('Soruyu düzenle')} size={18} color={t.secondary} onPress={startEdit} />}
+            {!answering && <IconButton name="trash" label={tx('Soruyu sil')} size={18} color={t.secondary} onPress={() => void remove()} />}
             {insight.answer && insight.status === 'answered' && !insight.reported ? (
               <>
                 <IconButton name="copy" label={tx('Kopyala')} size={18} color={t.secondary} onPress={() => Clipboard.setStringAsync(`${insight.text}\n\n${insight.answer}`)} />
@@ -692,7 +741,8 @@ const styles = StyleSheet.create({
   hint: { padding: 18 },
   card: { borderRadius: 10, padding: 14, borderWidth: StyleSheet.hairlineWidth },
   freshTag: { alignSelf: 'flex-start', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2, marginBottom: 8 },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, flexWrap: 'wrap' },
+  editInput: { borderWidth: 1.5, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 16, minHeight: 64, textAlignVertical: 'top' },
   bulletRow: { flexDirection: 'row', gap: 8, paddingVertical: 4, alignItems: 'flex-start' },
   kind: { fontWeight: '700', marginTop: 2, width: 58 },
   taskRow: { flexDirection: 'row', gap: 10, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'flex-start' },

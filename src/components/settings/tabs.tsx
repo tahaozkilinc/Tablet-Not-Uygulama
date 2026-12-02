@@ -56,17 +56,9 @@ export function ProfilePage() {
         </View>
       </View>
 
-      <Section title={tx('Sizi tanısın')} footer={tx('Hatt isimleri, kısaltmaları ve konuları bu bilgilere göre daha doğru okur. Notlarda geçen yeni isimler sözlüğe kendiliğinden eklenir.')}>
+      <Section title={tx('Sizi tanısın')} footer={tx('Hatt isimleri ve kısaltmaları bu bilgilere göre daha doğru okur. Notlarda geçen yeni isimler sözlüğe kendiliğinden eklenir.')}>
         <Field label={tx('Adınız')} value={s.profile.name} onChangeText={(v) => void updateSettings({ profile: { ...s.profile, name: v } })} autoCapitalize="words" />
         <Field label={tx('Göreviniz / şirketiniz')} value={s.profile.role} onChangeText={(role) => void updateSettings({ profile: { ...s.profile, role } })} autoCapitalize="sentences" />
-        <Field
-          label={tx('Sık konuştuğunuz konular')}
-          value={s.profile.about}
-          onChangeText={(about) => void updateSettings({ profile: { ...s.profile, about } })}
-          placeholder={tx('ör. vergi, e-ticaret, satış raporları')}
-          multiline
-          autoCapitalize="sentences"
-        />
         <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12 }}>
           <Text variant="footnote" color={t.secondary}>
             {tx('Kişisel sözlük (virgülle ayırın)')}
