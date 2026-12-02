@@ -283,7 +283,7 @@ const SEARCH_OFF_MS = 60 * 60_000;
 const searchOffUntil = new Map<string, number>();
 
 const NO_SEARCH_NOTE =
-  'Internet search is not available right now. Answer from your own knowledge; if the answer depends on recent or changing information, say briefly that it should be checked.';
+  'Internet search is not available right now. Answer from your own knowledge only for facts that do not change. Do not give current prices, exchange rates or other changing figures from memory: use the live data above if there is any, otherwise say you could not get the current figure and where to check it.';
 
 /**
  * searched: false ise cevap internette aranmadan (modelin kendi bilgisiyle)

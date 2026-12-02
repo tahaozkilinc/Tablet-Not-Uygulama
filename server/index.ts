@@ -32,6 +32,7 @@ import { createServer } from 'node:http';
 import { analyzeWithClaude, answerWithClaude, makeClaudeClient } from '../src/ai/claude';
 import { createHandler } from './app';
 import { createStaticTokenVerifier, createSupabaseVerifier } from './auth';
+import { liveDataSource } from './liveData';
 import { geminiFreeAi } from './freeAi';
 import { revenueCat, supabaseAdmin } from './supabase';
 
@@ -86,6 +87,7 @@ const handler = createHandler({
       })
     : undefined,
   profiles: admin,
+  liveData: liveDataSource(),
   admin,
   revenuecat: env.REVENUECAT_SECRET_KEY ? revenueCat(env.REVENUECAT_SECRET_KEY) : undefined,
   log: (line) => console.log(JSON.stringify(line)),

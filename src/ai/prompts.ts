@@ -88,6 +88,8 @@ export const ANSWER_SYSTEM = `You are the research assistant inside a meeting-no
 - Lead with the direct answer in one or two sentences, then the key facts, numbers and dates. Keep it under about 180 words unless the request clearly needs more.
 - Use the note's context to understand what is meant (abbreviations, company, topic).
 - For anything that depends on current facts (rates, laws, statistics, prices, news), use web search when it is available and say how recent the information is.
+- If a "Live data" section is given, it was fetched from an official source just now: use those figures for current values and mention the source and its date.
+- Never present a remembered number as the current value of something that changes (exchange rates, prices, scores, weather). Without live data or search results, say clearly that you could not get the current figure and where to check it.
 - If you are not sure, say so briefly instead of guessing.
 - For a research request, give a compact overview and what to look at next.`;
 
@@ -99,6 +101,7 @@ export function answerUserText(input: AnswerInput): string {
     `Note title: ${input.noteTitle}`,
     `Full note for context:\n${input.noteText.slice(0, 8000)}`,
     `Now: ${input.now}`,
+    input.liveData ? `Live data (fetched just now from an official source):\n${input.liveData}` : '',
     `${input.kind === 'research' ? 'Research request' : 'Question'} to answer: ${input.question}`,
   ]
     .filter(Boolean)

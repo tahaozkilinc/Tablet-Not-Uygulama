@@ -27,6 +27,7 @@ import { createHandler } from './app';
 import { createSupabaseVerifier } from './auth';
 import { stripPrefix } from './edgePath';
 import { geminiFreeAi } from './freeAi';
+import { liveDataSource } from './liveData';
 import { guestCounter, revenueCat, supabaseAdmin, usageCounter } from './supabase';
 
 // Deno'da Buffer genel degisken degildir; app.ts govdeyi Buffer ile okur.
@@ -83,6 +84,8 @@ const handler = createHandler({
   freeAi: geminiKey ? geminiFreeAi({ apiKey: geminiKey, models: list(env('GEMINI_MODELS')), freeTier: env('GEMINI_FREE_TIER') !== '0' }) : undefined,
   profiles: admin,
   admin,
+  // Doviz kurlari TCMB'den (yedek: Avrupa Merkez Bankasi) o an cekilir.
+  liveData: liveDataSource(),
   usage: usageCounter(supabaseUrl, serviceKey),
   guestUsage: guestCounter(supabaseUrl, serviceKey),
   revenuecat: env('REVENUECAT_SECRET_KEY') ? revenueCat(env('REVENUECAT_SECRET_KEY')!) : undefined,

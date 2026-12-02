@@ -85,6 +85,8 @@ export interface AnswerInput {
   webSearch: boolean;
   profile: PersonalContext['profile'];
   mcpServers: { name: string; url: string; token?: string }[];
+  /** Sunucunun resmi kaynaktan o an cektigi veri (ornegin TCMB doviz kurlari). */
+  liveData?: string;
 }
 
 export interface AnswerResult {
