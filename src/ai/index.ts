@@ -48,7 +48,19 @@ import { analyzeRemote, answerRemote, listModelsRemote } from './remote';
 import { buildArguments, buildResearchPrompt, effectiveResearchMode, extractAnswer, isAllowedMcpUrl, pickDefaultTool } from './research';
 import type { AnalysisResult, AnalyzeInput, AnswerInput, AnswerResult, PersonalContext } from './schema';
 import { friendlyMessage } from '@/lib/errors';
+import { interestLine, mergeInterests } from '@/lib/interests';
 import { tx } from '../i18n';
+
+/**
+ * Yapay zekaya giden profil: kullanicinin yazdigi bilgiler ve notlardan
+ * ogrenilen ilgi alanlari ("hakkinda" metnine eklenir). Ikisi de arayuzde
+ * gosterilmez; yalnizca baglam olarak gonderilir.
+ */
+function promptProfile(s: Settings): PersonalContext['profile'] {
+  const about = [s.profile.about.trim(), interestLine(s.interests)].filter(Boolean).join('. ');
+  return { name: s.profile.name, role: s.profile.role, about: about.slice(0, 1000) };
+}
+
 
 export { AiError };
 
@@ -342,7 +354,7 @@ async function researchViaMcp(req: ResearchRequest): Promise<AnswerResult> {
   const prompt = buildResearchPrompt({
     ...req,
     now: nowContext(),
-    profile: { ...s.profile, about: '' },
+    profile: promptProfile(s),
     glossary: s.glossary,
     sendContext: s.research.sendContext,
   });
@@ -361,7 +373,7 @@ export async function testResearch(question = tx('KDV ne demek?')): Promise<Answ
   const req: ResearchRequest = { question, kind: 'question', noteTitle: 'Deneme', noteText: '' };
   if (researchMode() === 'mcp') return researchViaMcp(req);
   const s = getSettings();
-  return callAnswer({ ...req, now: nowContext(), webSearch: s.webSearch, profile: { ...s.profile, about: '' } });
+  return callAnswer({ ...req, now: nowContext(), webSearch: s.webSearch, profile: promptProfile(s) });
 }
 
 // ---------------------------------------------------------------- kisisellestirme
@@ -380,7 +392,7 @@ async function personalContext(): Promise<PersonalContext> {
   }
   const s = getSettings();
   return {
-    profile: { ...s.profile, about: '' },
+    profile: promptProfile(s),
     glossary: s.glossary,
     corrections: correctionHints(getCalibration()),
     calibrationSheet: sheet,
@@ -486,6 +498,10 @@ async function applyAnalysis(noteId: string, result: AnalysisResult, strokesUnti
 
   if (result.newTerms.length) {
     await updateSettings({ glossary: mergeGlossary(settings.glossary, result.newTerms) });
+  }
+  // Notun konulari gizli ilgi alanlarina eklenir (arayuzde gosterilmez).
+  if (result.topics?.length) {
+    await updateSettings({ interests: mergeInterests(getSettings().interests ?? [], result.topics) });
   }
 
   const fresh = (await getNote(noteId))!;
@@ -634,7 +650,7 @@ export async function answerInsight(noteId: string, insightId: string): Promise<
     const res =
       researchMode() === 'mcp'
         ? await researchViaMcp(req)
-        : await callAnswer({ ...req, now: nowContext(), webSearch: s.webSearch, profile: { ...s.profile, about: '' } });
+        : await callAnswer({ ...req, now: nowContext(), webSearch: s.webSearch, profile: promptProfile(s) });
     patchInsight(noteId, insightId, {
       status: 'answered',
       reported: false,

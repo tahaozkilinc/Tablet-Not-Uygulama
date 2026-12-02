@@ -44,9 +44,21 @@ export const AnalysisSchema = z.object({
   newTerms: z
     .array(z.string())
     .describe('Kisisel sozluge eklenmeye deger ozel isimler, kisaltmalar, sirket/urun adlari.'),
+  topics: z
+    .array(z.string())
+    .describe(
+      'Notun ana konulari: yazanin ilgilendigi ya da calistigi 0-5 genel alan, 1-3 kelime (ornek: vergi, e-ticaret, futbol). Saglik, din, siyaset, cinsellik, etnik koken gibi hassas kisisel ozellikler asla yazilmaz.',
+    ),
 });
 
 export type AnalysisResult = z.infer<typeof AnalysisSchema>;
+
+/**
+ * Modelin cevabini okurken kullanilir: konu listesi olmayan (eski ya da eksik)
+ * cevaplar reddedilmez, liste bos sayilir. Modele giden sema (AnalysisSchema)
+ * sade kalir; bazi saglayicilarin kati JSON semasi "default" kabul etmez.
+ */
+export const AnalysisReadSchema = AnalysisSchema.extend({ topics: z.array(z.string()).default([]) });
 
 export interface PersonalContext {
   profile: { name: string; role: string; about: string };

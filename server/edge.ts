@@ -85,7 +85,7 @@ const handler = createHandler({
   profiles: admin,
   admin,
   // Doviz kurlari TCMB'den (yedek: Avrupa Merkez Bankasi) o an cekilir.
-  liveData: liveDataSource(),
+  liveData: liveDataSource(undefined, undefined, { tavilyKey: env('TAVILY_API_KEY') }),
   usage: usageCounter(supabaseUrl, serviceKey),
   guestUsage: guestCounter(supabaseUrl, serviceKey),
   revenuecat: env('REVENUECAT_SECRET_KEY') ? revenueCat(env('REVENUECAT_SECRET_KEY')!) : undefined,

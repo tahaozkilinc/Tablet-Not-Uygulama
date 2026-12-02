@@ -21,7 +21,7 @@ import { z } from 'zod';
 import { AiError } from './claude';
 import { explainProviderError } from './keys';
 import { ANALYZE_SYSTEM, ANSWER_SYSTEM, analyzeUserText, answerUserText, legendText } from './prompts';
-import { type AnalysisResult, AnalysisSchema, type AnalyzeInput, type AnswerInput, type AnswerResult } from './schema';
+import { AnalysisReadSchema, type AnalysisResult, AnalysisSchema, type AnalyzeInput, type AnswerInput, type AnswerResult } from './schema';
 import { tx } from '../i18n';
 
 const BASE = 'https://generativelanguage.googleapis.com/v1beta';
@@ -269,7 +269,7 @@ export async function analyzeWithGemini(client: GeminiClient, input: AnalyzeInpu
     } catch {
       throw new AiError(tx('Yapay zekadan geçerli bir yanıt alınamadı.'), 'bad_output');
     }
-    const parsed = AnalysisSchema.safeParse(json);
+    const parsed = AnalysisReadSchema.safeParse(json);
     if (!parsed.success) throw new AiError(tx('Yapay zeka yanıtı beklenen biçimde değil. Tekrar deneyin.'), 'bad_output');
     return parsed.data;
   } catch (err) {

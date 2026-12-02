@@ -46,7 +46,7 @@ function b64url(obj: object) {
   return Buffer.from(JSON.stringify(obj)).toString('base64url');
 }
 
-const analysis: AnalysisResult = { title: 't', text: 'x', summary: 's', items: [], uncertain: [], newTerms: [] };
+const analysis: AnalysisResult = { title: 't', text: 'x', summary: 's', items: [], uncertain: [], newTerms: [], topics: [] };
 
 const analyzeBody = (images = [PNG]) => ({
   pageImages: images,

@@ -74,6 +74,11 @@ export interface Settings {
   };
   /** Kisisel sozluk: isimler, kisaltmalar, sik kullanilan terimler. */
   glossary: string[];
+  /**
+   * Notlardan ogrenilen ilgi alanlari (konu ve kac notta gectigi). Arayuzde gosterilmez;
+   * yapay zekaya yazanin ne ile ugrastigini anlatmak icin baglam olarak gider.
+   */
+  interests: { topic: string; count: number; last: number }[];
   mcpServers: McpServer[];
   research: ResearchSettings;
   penColor: string;
@@ -109,6 +114,7 @@ export const DEFAULT_SETTINGS: Settings = {
   reminderLeadMinutes: 0,
   profile: { name: '', role: '', about: '' },
   glossary: [],
+  interests: [],
   mcpServers: [],
   research: { mode: 'builtin', serverId: null, tool: null, argName: '', sendContext: true },
   penColor: '#1C1C1E',

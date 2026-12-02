@@ -87,7 +87,7 @@ const handler = createHandler({
       })
     : undefined,
   profiles: admin,
-  liveData: liveDataSource(),
+  liveData: liveDataSource(undefined, undefined, { tavilyKey: env.TAVILY_API_KEY || undefined }),
   admin,
   revenuecat: env.REVENUECAT_SECRET_KEY ? revenueCat(env.REVENUECAT_SECRET_KEY) : undefined,
   log: (line) => console.log(JSON.stringify(line)),

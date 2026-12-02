@@ -7,6 +7,9 @@
  * Kaynaklar:
  *  - TCMB gosterge niteligindeki doviz kurlari (her is gunu 15:30'da yayinlanir).
  *  - Yedek: Avrupa Merkez Bankasi referans kurlari (Frankfurter API).
+ *  - Zamana bagli her soru (mac sonucu, haber, hava durumu, fiyat, borsa...):
+ *    internet aramasi (Tavily). TAVILY_API_KEY verilmemisse arama yapilmaz;
+ *    model o zaman guncel bilgiye ulasamadigini acikca soyler.
  */
 
 export interface LiveData {
@@ -15,7 +18,39 @@ export interface LiveData {
   sources: { title: string; url: string }[];
 }
 
-type Fetch = (url: string, init?: { signal?: AbortSignal; headers?: Record<string, string> }) => Promise<{ ok: boolean; text(): Promise<string> }>;
+type Fetch = (
+  url: string,
+  init?: { signal?: AbortSignal; headers?: Record<string, string>; method?: string; body?: string },
+) => Promise<{ ok: boolean; text(): Promise<string> }>;
+
+/**
+ * Soru guncel bilgi gerektiriyor mu? (bugun, son dakika, mac, skor, hava,
+ * haber, fiyat, borsa, kripto, secim... ya da bu yilin / gelecegin tarihi.)
+ */
+const TIMELY_STEMS = [
+  'bugün', 'bugun', 'dünkü', 'şu an', 'şuan', 'güncel', 'son dakika', 'son durum', 'en güncel',
+  'bu hafta', 'bu ay', 'bu sezon', 'geçen hafta', 'yarınki', 'maç', 'skor', 'kaç kaç', 'sonuçları',
+  'kim kazandı', 'kazandı', 'kazanan', 'yendi', 'puan durumu', 'ligde', 'şampiyon', 'transfer', 'hava durumu', 'hava nasıl',
+  'sıcaklık', 'yağmur', 'kar yağ', 'haberi', 'haberler', 'gündem', 'deprem', 'seçim', 'borsa', 'hisse', 'endeks',
+  'altın', 'bitcoin', 'ethereum', 'kripto', 'fiyat', 'kaç para', 'zamm', 'zamlı', 'enflasyon', 'faiz', 'asgari ücret',
+  'akaryakıt', 'benzin', 'motorin', 'trafik', 'uçuş', 'açık mı', 'nöbetçi', 'vizyonda', 'konser',
+  'today', 'yesterday', 'tonight', 'right now', 'currently', 'latest', 'score', 'who won',
+  'weather', 'forecast', 'price', 'stock', 'election', 'earthquake',
+];
+// Kisa ya da baska kelimelerin basi olabilen sozcukler yalnizca tam kelime olarak
+// aranir ("zam" ama "zaman" degil, "dün" ama "dünya" degil).
+const TIMELY_WORDS = ['dün', 'dun', 'şimdi', 'en son', 'mac', 'maci', 'macı', 'sonucu', 'lig', 'ligi', 'haber', 'zam', 'zamlar', 'bist', 'btc', 'live', 'news', 'result', 'results'];
+const TIMELY = new RegExp(
+  `(?<![\\p{L}\\p{N}])(?:(?:${TIMELY_STEMS.join('|')})|(?:${TIMELY_WORDS.join('|')})(?![\\p{L}\\p{N}]))`,
+  'u',
+);
+
+export function isTimely(question: string, year = new Date().getFullYear()): boolean {
+  const q = question.toLocaleLowerCase('tr');
+  if (TIMELY.test(q)) return true;
+  // "2026 seçimleri", "2027 bütçesi" gibi bu yilin ya da sonrasinin tarihi
+  return (q.match(/\b(20\d\d)\b/g) ?? []).some((y) => Number(y) >= year);
+}
 
 // Turkce ekler icin yalnizca kelimenin basi aranir ("doları", "dolar'ın", "euroya").
 const L = '(?<![\\p{L}\\p{N}])';
@@ -93,8 +128,51 @@ async function getText(fetchImpl: Fetch, url: string, ms = 5000): Promise<string
   }
 }
 
-export function liveDataSource(fetchImpl: Fetch = fetch as unknown as Fetch, now: () => number = Date.now) {
+export function liveDataSource(
+  fetchImpl: Fetch = fetch as unknown as Fetch,
+  now: () => number = Date.now,
+  opts: { tavilyKey?: string } = {},
+) {
   let cache: { at: number; xml: string } | null = null;
+  const searches = new Map<string, { at: number; data: LiveData | null }>();
+
+  /** Internet aramasi (Tavily): ilk 5 sonucun basligi, tarihi ve ozeti. */
+  async function webSearch(question: string): Promise<LiveData | null> {
+    if (!opts.tavilyKey) return null;
+    const key = question.trim().toLocaleLowerCase('tr');
+    const hit = searches.get(key);
+    if (hit && now() - hit.at < 5 * 60_000) return hit.data;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 9000);
+    let data: LiveData | null = null;
+    try {
+      const r = await fetchImpl('https://api.tavily.com/search', {
+        method: 'POST',
+        signal: ctrl.signal,
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${opts.tavilyKey}` },
+        body: JSON.stringify({ query: question.slice(0, 380), search_depth: 'basic', max_results: 5, include_answer: false }),
+      });
+      if (r.ok) {
+        const j = JSON.parse(await r.text()) as { results?: { title?: string; url?: string; content?: string; published_date?: string }[] };
+        const results = (j.results ?? []).filter((x) => x.url && x.content).slice(0, 5);
+        if (results.length) {
+          data = {
+            text: `İnternet araması sonuçları (${new Date(now()).toISOString().slice(0, 16).replace('T', ' ')} UTC):\n${results
+              .map((x, i) => `${i + 1}. ${x.title ?? ''}${x.published_date ? ` (${x.published_date})` : ''}: ${String(x.content).replace(/\s+/g, ' ').slice(0, 500)} [${x.url}]`)
+              .join('\n')}`,
+            sources: results.slice(0, 4).map((x) => ({ title: x.title || x.url!, url: x.url! })),
+          };
+        }
+      }
+    } catch {
+      data = null;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (searches.size > 200) searches.clear();
+    searches.set(key, { at: now(), data });
+    return data;
+  }
 
   async function tcmbXml(): Promise<string | null> {
     if (cache && now() - cache.at < 10 * 60_000) return cache.xml;
@@ -121,8 +199,7 @@ export function liveDataSource(fetchImpl: Fetch = fetch as unknown as Fetch, now
     }
   }
 
-  /** Soruya uygun guncel veri; yoksa null (soru doviz kuruyla ilgili degil ya da kaynaga ulasilamadi). */
-  return async function liveData(question: string): Promise<LiveData | null> {
+  async function fx(question: string): Promise<LiveData | null> {
     const codes = currenciesIn(question);
     if (!codes.length) return null;
     const xml = await tcmbXml();
@@ -134,5 +211,17 @@ export function liveDataSource(fetchImpl: Fetch = fetch as unknown as Fetch, now
       };
     }
     return ecb(codes);
+  }
+
+  /**
+   * Soruya uygun guncel veri: doviz kuru sorusunda resmi kur, zamana bagli
+   * her soruda (ve arastirma isteklerinde) internet aramasi. Hicbiri yoksa null.
+   */
+  return async function liveData(question: string, kind: 'question' | 'research' = 'question'): Promise<LiveData | null> {
+    const wantSearch = kind === 'research' || isTimely(question, new Date(now()).getFullYear());
+    const [rates, found] = await Promise.all([fx(question), wantSearch ? webSearch(question) : Promise.resolve(null)]);
+    const parts = [rates, found].filter((x): x is LiveData => !!x);
+    if (!parts.length) return null;
+    return { text: parts.map((p) => p.text).join('\n\n'), sources: parts.flatMap((p) => p.sources).slice(0, 6) };
   };
 }

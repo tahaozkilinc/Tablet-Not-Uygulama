@@ -54,7 +54,7 @@ export interface ServerConfig {
 
 export interface Deps {
   /** Guncel veri (doviz kurlari gibi); sorunun cevabina resmi kaynaktan eklenir. */
-  liveData?: (question: string) => Promise<{ text: string; sources: { title: string; url: string }[] } | null>;
+  liveData?: (question: string, kind?: 'question' | 'research') => Promise<{ text: string; sources: { title: string; url: string }[] } | null>;
   config: ServerConfig;
   verify: TokenVerifier;
   /** Pro plan yapay zekasi (Claude). Yoksa Pro kullanicilar da ucretsiz modelle okur. */
@@ -123,7 +123,7 @@ const SECURITY_HEADERS: Record<string, string> = {
 export function createHandler(deps: Deps) {
   const cfg = deps.config;
   // Guncel veri alinamazsa cevap yine verilir (model eski rakam soylememesi icin uyarilidir).
-  const liveFor = async (question: string) => (deps.liveData ? await deps.liveData(question).catch(() => null) : null);
+  const liveFor = async (question: string, kind?: 'question' | 'research') => (deps.liveData ? await deps.liveData(question, kind).catch(() => null) : null);
   const withLiveSources = <T extends { sources?: { title: string; url: string }[] }>(out: T, live: { sources: { title: string; url: string }[] } | null): T =>
     live ? { ...out, sources: [...live.sources, ...(out.sources ?? []).filter((s) => !live.sources.some((l) => l.url === s.url))].slice(0, 6) } : out;
   const now = deps.now ?? (() => Date.now());
@@ -358,7 +358,7 @@ export function createHandler(deps: Deps) {
           const { model: used, ...out } = await free.analyze({ ...(input as Omit<AnalyzeInput, 'model'>), model });
           send(res, 200, { ...out, readBy: free.label(used ?? model) }, cors);
         } else {
-          const live = await liveFor((input as Omit<AnswerInput, 'model'>).question);
+          const live = await liveFor((input as Omit<AnswerInput, 'model'>).question, (input as Omit<AnswerInput, 'model'>).kind);
           const { model: used, ...out } = await free.answer({ ...(input as Omit<AnswerInput, 'model'>), model, liveData: live?.text });
           send(res, 200, { ...withLiveSources(out, live), answeredBy: free.label(used ?? model) }, cors);
         }
@@ -426,7 +426,7 @@ export function createHandler(deps: Deps) {
     const parsed = AnswerSchema.safeParse(await readJson(req, 256 * 1024));
     if (!parsed.success) throw new HttpError(400, 'Eksik ya da geçersiz alanlar.', 'bad_request');
     const { model: wanted, ...input } = parsed.data;
-    const live = await liveFor(input.question);
+    const live = await liveFor(input.question, input.kind);
     if (plan === 'pro' && deps.ai) {
       const out = await deps.ai.answer({ ...input, model: cfg.model, liveData: live?.text });
       send(res, 200, { ...withLiveSources(out, live), answeredBy: modelLabel('claude', cfg.model) }, cors);

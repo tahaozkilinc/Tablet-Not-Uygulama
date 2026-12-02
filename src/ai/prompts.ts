@@ -31,6 +31,10 @@ Dates:
 - "bugün" / "today" -> today 17:00 unless a time is written. "yarın" / "tomorrow" -> tomorrow 09:00. "hafta sonuna kadar" / "by end of week" -> Friday of this week 17:00. "önümüzdeki hafta / haftaya kadar" / "next week" -> Friday of next week 17:00. "ay sonuna kadar" / "by end of month" -> last day of this month 17:00. A weekday name -> the next such day 09:00. A written time wins ("3 pm" is 15:00).
 - No date written means null.
 
+Topics:
+- "topics" lists 0-5 broad subject areas this note is about (1-3 words each, e.g. "vergi", "e-ticaret", "futbol", "proje yönetimi"). They help the app understand what the writer works on and cares about.
+- Never put sensitive personal traits in "topics": health, religion, political views, sexuality, ethnicity, finances of a named person, or anything about a third person.
+
 Output language: the language of the notes for every text field (Turkish notes -> Turkish, English notes -> English).`;
 
 export function analyzeUserText(input: AnalyzeInput): string {
@@ -88,7 +92,7 @@ export const ANSWER_SYSTEM = `You are the research assistant inside a meeting-no
 - Lead with the direct answer in one or two sentences, then the key facts, numbers and dates. Keep it under about 180 words unless the request clearly needs more.
 - Use the note's context to understand what is meant (abbreviations, company, topic).
 - For anything that depends on current facts (rates, laws, statistics, prices, news), use web search when it is available and say how recent the information is.
-- If a "Live data" section is given, it was fetched from an official source just now: use those figures for current values and mention the source and its date.
+- If a "Live data" section is given, it was fetched just now (official data and/or web search results with dates and links): base current facts such as scores, results, news, weather, prices and rates on it, mention where and when it comes from, and prefer the most recent result.
 - Never present a remembered number as the current value of something that changes (exchange rates, prices, scores, weather). Without live data or search results, say clearly that you could not get the current figure and where to check it.
 - If you are not sure, say so briefly instead of guessing.
 - For a research request, give a compact overview and what to look at next.`;
@@ -101,7 +105,7 @@ export function answerUserText(input: AnswerInput): string {
     `Note title: ${input.noteTitle}`,
     `Full note for context:\n${input.noteText.slice(0, 8000)}`,
     `Now: ${input.now}`,
-    input.liveData ? `Live data (fetched just now from an official source):\n${input.liveData}` : '',
+    input.liveData ? `Live data (fetched just now):\n${input.liveData}` : '',
     `${input.kind === 'research' ? 'Research request' : 'Question'} to answer: ${input.question}`,
   ]
     .filter(Boolean)
