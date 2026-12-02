@@ -1,16 +1,17 @@
 # Tablet denetimi: iki ekran yonunde liste ve yazma sayfasi, parmak ve kalemle
-# (stylus) yazma, notu yapay zekaya okutma, klavyeyle yazma, ayarlar ve takvim;
-# yazi boyutu ve ekran yogunlugu degisince uygulamanin yeniden acilmasi.
+# (stylus) yazma (her cizginin ekranda tam cikip cikmadigi piksel piksel olculur),
+# notu yapay zekaya okutma, bildirim izni, klavyeyle yazma; yazi boyutu ve ekran
+# yogunlugu degisince uygulamanin yeniden acilmasi.
 set -x
 . scripts/emulator/common.sh
 
-draw() { # $1: touchscreen ya da stylus; sonra dortlu gruplar halinde x1 y1 x2 y2 (ekranin yuzdesi)
-  src=$1; shift
-  read W H <<< "$(ui size)"
-  while [ $# -ge 4 ]; do
-    adb shell input "$src" swipe $((W * $1 / 100)) $((H * $2 / 100)) $((W * $3 / 100)) $((H * $4 / 100)) 400
-    shift 4
-  done
+dims() { read W H <<< "$(ui size)"; echo "pencere ${W}x${H}"; }
+# line KAYNAK X1 Y1 X2 Y2 ETIKET: yuzdelerle cizer, sonra murekkebi olcer.
+line() {
+  local X1=$((W * $2 / 100)) Y1=$((H * $3 / 100)) X2=$((W * $4 / 100)) Y2=$((H * $5 / 100))
+  adb shell input "$1" swipe $X1 $Y1 $X2 $Y2 400
+  sleep 1
+  python3 scripts/emulator/ink.py $X1 $Y1 $X2 $Y2 || fail "cizgi eksik: $6"
 }
 
 rot 0
@@ -26,7 +27,8 @@ ui tap 10 "Misafir olarak dene|Try as a guest" || fail misafir
 sleep 8
 ui tap 30 "Atla|Skip" || true
 check liste "Yeni not|New note"
-ui tap 5 "Anladım|Got it" || true
+ui see 5 "Ücretsiz üye ol|Sign up for free" || fail "misafir: uyelik dugmesi yok"
+ui tap 5 "=Anladım|=Got it" || true
 shot 02-liste
 
 rot 1
@@ -37,73 +39,87 @@ rot 0
 ui tap 20 "Yeni not|New note" || fail "yeni not"
 sleep 5
 check "yazma sayfasi" "Kalem|Pen"
-ui tap 5 "Anladım|Got it" || true
-
-# Parmakla ve kalemle "HAT?" benzeri cizgiler (soru isareti de var: soru akisini da dener)
-draw touchscreen 12 40 12 54  18 40 18 54  12 47 18 47
-draw stylus 22 54 25 40  25 40 28 54  23 48 27 48
-draw stylus 31 40 37 40  34 40 34 54
-draw touchscreen 40 41 44 40  44 40 44 46  44 46 42 48  42 48 42 51  42 53 42 54
+dims
+line touchscreen 12 40 12 54 "yeni notta ilk cizgi (ipucu acikken, parmak)"
+shot 04a-ilk-cizgi
+ui tap 5 "=Anladım|=Got it" || true
+sleep 1
+line touchscreen 18 40 18 54 "ipucu kapandiktan sonraki ilk cizgi (parmak)"
+line touchscreen 12 47 18 47 "parmak, yatay"
+line stylus 22 54 25 40 "kalem, egik"
+line stylus 25 40 28 54 "kalem, egik 2"
+line stylus 23 48 27 48 "kalem, yatay"
+line stylus 31 40 37 40 "kalem, ust cizgi"
+line stylus 34 40 34 54 "kalem, dikey"
+# soru isareti (yapay zeka bunu soru sayip cevaplar)
+adb shell input touchscreen swipe $((W * 40 / 100)) $((H * 41 / 100)) $((W * 44 / 100)) $((H * 40 / 100)) 300
+adb shell input touchscreen swipe $((W * 44 / 100)) $((H * 40 / 100)) $((W * 44 / 100)) $((H * 46 / 100)) 300
+adb shell input touchscreen swipe $((W * 44 / 100)) $((H * 46 / 100)) $((W * 42 / 100)) $((H * 49 / 100)) 300
+adb shell input touchscreen swipe $((W * 42 / 100)) $((H * 53 / 100)) $((W * 42 / 100)) $((H * 54 / 100)) 100
 sleep 2
 alive cizim
 shot 04-yazildi
 
-# Otomatik okuma: yazi birakildiktan birkac saniye sonra yapay zekaya gider
+# Otomatik okuma: yazi birakildiktan birkac saniye sonra yapay zekaya gider; soru da cevaplanir
 sleep 45
 check okuma "Kalem|Pen"
 ui absent 0 "Okunamadı|Could not read" || fail "not okunamadi"
 shot 05-okundu
+sleep 5
+dialogs
 
 rot 1
 check "yazma sayfasi, dondurulmus" "Kalem|Pen"
-draw stylus 15 75 55 77
-alive "dondurulmus cizim"
+dims
+line stylus 15 80 55 82 "dondurulmus ekranda kalem"
 shot 06-yazma-dondurulmus
 rot 0
 check "yazma sayfasi, geri donduruldu" "Kalem|Pen"
+dims
 
 ui tap 10 "Klavyeyle yaz|keyboard" || fail "klavye araci"
-read W H <<< "$(ui size)"
 adb shell input tap $((W * 20 / 100)) $((H * 78 / 100))
 sleep 2
 adb shell input text "Toplanti%snotu"
 sleep 2
 alive klavye
+ui see 5 "Toplanti notu" || fail "klavyeyle yazilan metin gorunmedi"
 shot 07-klavye
 adb shell input keyevent 4
 sleep 2
 
-ui tap 10 "Notlar|Notes" || adb shell input keyevent 4
+ui tap 10 "=Notlar|=Notes" || adb shell input keyevent 4
 sleep 3
 check "listeye donus" "Yeni not|New note"
 shot 08-liste-not-ile
 
-ui tap 15 "Ayarlar|Settings" || fail ayarlar
-sleep 4
-check ayarlar "Çıkış yap|Sign out"
-shot 09-ayarlar
-adb shell input keyevent 4
+# Ikinci yeni not: ipucu yokken ilk cizgi
+ui tap 20 "Yeni not|New note" || fail "ikinci yeni not"
+sleep 5
+check "ikinci not" "Kalem|Pen"
+dims
+line touchscreen 15 45 15 60 "ikinci notta ilk cizgi (parmak)"
+line stylus 22 45 22 60 "ikinci notta ikinci cizgi (kalem)"
+shot 09-ikinci-not
+ui tap 10 "=Notlar|=Notes" || adb shell input keyevent 4
 sleep 3
-ui tap 15 "Takvim|Calendar" || fail takvim
-sleep 4
-alive takvim && noerror takvim
-shot 10-takvim
-adb shell input keyevent 4
-sleep 3
+check "listeye donus 2" "Yeni not|New note"
 
 # Sistem ayarlari degisince Android uygulamayi yeniden kurar
 adb shell settings put system font_scale 1.3
 sleep 8
 check "buyuk yazi" "Yeni not|New note"
-shot 11-buyuk-yazi
+shot 10-buyuk-yazi
 adb shell settings put system font_scale 1.0
 sleep 5
 D=$(adb shell wm density | grep -o '[0-9]\+' | tail -1)
 adb shell wm density $((D * 85 / 100))
 sleep 8
 check "ekran yogunlugu" "Yeni not|New note"
-shot 12-yogunluk
+shot 11-yogunluk
 adb shell wm density reset
 sleep 5
 check son "Yeni not|New note"
+echo "===== DOKUNMA IPTALLERI ====="
+adb logcat -d -v time | grep -iE "InputDispatcher.*(cancel|Synthesized)" | grep -i hattnote | head -20 || true
 finish

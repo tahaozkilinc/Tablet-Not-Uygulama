@@ -62,7 +62,7 @@ export async function offerNotifications(): Promise<boolean> {
   await setJson(OFFERED_KEY, true);
   const ok = await confirm(
     tx('Bildirim gönderelim mi?'),
-    tx('Sorularınızın cevabı geldiğinde ve hatırlatma zamanı geldiğinde telefonunuza bildirim gönderelim. İstediğiniz zaman Ayarlar\'dan kapatabilirsiniz.'),
+    tx('Sorularınızın cevabı geldiğinde ve hatırlatma zamanı geldiğinde cihazınıza bildirim gönderelim. İstediğiniz zaman Ayarlar\'dan kapatabilirsiniz.'),
     tx('İzin ver'),
     false,
   );

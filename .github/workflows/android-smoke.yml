@@ -163,6 +163,9 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Cizgi olcumu icin Pillow
+        run: python3 -m pip install --quiet --break-system-packages pillow || sudo apt-get install -y -qq python3-pil
+
       - name: Tablet emulatorunde ac ve kullan
         uses: reactivecircus/android-emulator-runner@v2
         with:

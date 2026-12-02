@@ -5,7 +5,8 @@ Kullanim:
   ui.py tap    SANIYE "yazi1|yazi2"   bulunca ortasina dokunur
   ui.py absent SANIYE "yazi1|yazi2"   verilen sure sonunda ekranda YOKSA basarili
   ui.py size                          ekranin piksel boyutu: "GENISLIK YUKSEKLIK"
-Yazi, gorunen metinde ya da erisilebilirlik etiketinde (content-desc) aranir.
+Yazi, gorunen metinde ya da erisilebilirlik etiketinde (content-desc) aranir;
+"=" ile baslayan yazi birebir aranir (ornegin "=Allow", "Don't allow" ile karismasin).
 """
 import re
 import subprocess
@@ -33,9 +34,16 @@ def nodes(xml):
             yield t, d, tuple(map(int, b.groups()))
 
 
+def match(t, d, w):
+    if w.startswith('='):
+        w = w[1:].lower()
+        return t.strip().lower() == w or d.strip().lower() == w
+    return w.lower() in (t + ' ' + d).lower()
+
+
 def find(xml, words):
     for t, d, (x1, y1, x2, y2) in nodes(xml):
-        if any(w.lower() in (t + ' ' + d).lower() for w in words):
+        if any(match(t, d, w) for w in words):
             return (x1 + x2) // 2, (y1 + y2) // 2
     return None
 
@@ -68,7 +76,9 @@ if mode == 'absent':
     sys.exit(0)
 
 end = time.time() + timeout
-while time.time() < end:
+first = True
+while first or time.time() < end:
+    first = False
     xml = dump()
     pos = find(xml, words)
     if pos:

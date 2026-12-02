@@ -345,7 +345,7 @@ function NotificationSettings() {
     void notificationPermission().then(setPerm);
   }, []);
   if (Platform.OS === 'web' || !perm || perm === 'unsupported') return null;
-  const permText = perm === 'granted' ? tx('İzin verildi') : perm === 'blocked' ? tx('Kapalı (telefon ayarlarından açın)') : tx('İzin ver');
+  const permText = perm === 'granted' ? tx('İzin verildi') : perm === 'blocked' ? tx('Kapalı (cihaz ayarlarından açın)') : tx('İzin ver');
   return (
     <Section title={tx('Bildirimler')} footer={tx('Hatırlatmalar ve cevaplar bildirimle gelir. Not ekranda açıkken cevap için bildirim gönderilmez; sağdaki sekmede kırmızı rozet görünür.')}>
       <Row
@@ -367,10 +367,10 @@ function NotificationSettings() {
 /** Telefon takvimi izni: toplantiyi nota baglamak ve gorevleri takvime eklemek icin. */
 function CalendarAccessRow({ access, onChange }: { access: CalendarAccess | null; onChange: (a: CalendarAccess) => void }) {
   if (Platform.OS === 'web' || !access || access === 'unsupported') return null;
-  const value = access === 'granted' ? tx('İzin verildi') : access === 'blocked' ? tx('Kapalı (telefon ayarlarından açın)') : tx('İzin ver');
+  const value = access === 'granted' ? tx('İzin verildi') : access === 'blocked' ? tx('Kapalı (cihaz ayarlarından açın)') : tx('İzin ver');
   return (
     <Row
-      title={tx('Telefon takvimine erişim')}
+      title={tx('Cihaz takvimine erişim')}
       subtitle={tx('Toplantıları notlara bağlamak ve görevleri takvime eklemek için')}
       value={value}
       chevron={access !== 'granted'}
@@ -398,10 +398,10 @@ function ReminderSettings() {
     <NotificationSettings />
     <Section
       title={tx('Takvim ve hatırlatmalar')}
-      footer={tx('Görevler Hatt\'ın kendi takvimine eklenir ve hatırlatmayı Hatt kurar; bildirimde işin ne olduğu ve hangi toplantıdan geldiği yazar. İsterseniz {0} de kopyası eklenir.', Platform.OS === 'ios' ? tx('Hatırlatıcılar uygulamasına') : tx('telefonun takvimine'))}>
+      footer={tx('Görevler Hatt\'ın kendi takvimine eklenir ve hatırlatmayı Hatt kurar; bildirimde işin ne olduğu ve hangi toplantıdan geldiği yazar. İsterseniz {0} de kopyası eklenir.', Platform.OS === 'ios' ? tx('Hatırlatıcılar uygulamasına') : tx('cihazın takvimine'))}>
       <CalendarAccessRow access={access} onChange={setAccess} />
       <Row
-        title={Platform.OS === 'ios' ? tx('Hatırlatıcılar uygulamasına da ekle') : tx('Telefonun takvimine de ekle')}
+        title={Platform.OS === 'ios' ? tx('Hatırlatıcılar uygulamasına da ekle') : tx('Cihazın takvimine de ekle')}
         switchValue={s.systemReminders}
         onSwitch={(systemReminders) =>
           // iOS'ta Hatirlaticilar izni ayridir; gorev eklenirken sorulur.
@@ -412,7 +412,7 @@ function ReminderSettings() {
       />
       <Row
         title={tx('Toplantı adını otomatik yaz')}
-        subtitle={access === 'granted' ? tx('Yeni not açarken takvimdeki güncel toplantı başlık olur') : tx('Telefon takvimine erişim izni gerekir')}
+        subtitle={access === 'granted' ? tx('Yeni not açarken takvimdeki güncel toplantı başlık olur') : tx('Cihaz takvimine erişim izni gerekir')}
         switchValue={s.meetingAutofill && access === 'granted'}
         onSwitch={(meetingAutofill) => void withCalendar(meetingAutofill, () => void updateSettings({ meetingAutofill }))}
       />

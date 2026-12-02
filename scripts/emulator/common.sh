@@ -6,7 +6,17 @@ ui() { python3 scripts/emulator/ui.py "$@"; }
 alive() { [ -n "$(adb shell pidof $PKG)" ] || { fail "uygulama kapandi ($1)"; return 1; }; }
 noerror() { ui absent 0 "Beklenmeyen bir sorun|Something went wrong" || fail "hata ekrani ($1)"; }
 shot() { adb exec-out screencap -p > "ekran-$1.png"; }
+# Izin pencereleri (uygulamanin "Bildirim gondereyim mi?" sorusu ve Android'in izni) acilirsa izin verir.
+dialogs() {
+  if ui tap 0 "=İzin ver|=İZİN VER|=ALLOW|=Allow" > /dev/null; then
+    echo "izin penceresi: izin verildi"
+    sleep 2
+    ui tap 3 "=İzin ver|=Allow|=ALLOW" > /dev/null || true
+    sleep 1
+  fi
+}
 check() { # $1: adim adi, $2: ekranda beklenen yazi
+  dialogs
   alive "$1" && { ui see 30 "$2" || fail "$1: '$2' gorunmedi"; } && noerror "$1"
 }
 rot() { # 0: cihazin dogal yonu, 1: 90 derece
