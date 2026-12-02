@@ -11,7 +11,7 @@ import { router, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { Fragment, useCallback, useEffect, useState } from 'react';
-import { Platform } from 'react-native';
+import { Platform, Pressable, Text as RNText, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -34,10 +34,35 @@ import { loadSkia } from '@/lib/skiaReady';
 import '@/lib/webSetup';
 import { tx, useLang } from '@/i18n';
 
+// Acilista calisan bu adimlarin hicbiri uygulamayi dusurmemeli (bazi telefonlarda
+// yerel moduller farkli davranabilir); hata olursa sessizce gecilir.
 void SplashScreen.preventAutoHideAsync().catch(() => {});
-// Yerel acilis ekrani acilis animasyonuna yumusakca gecer (iOS; Android kendi gecisini yapar).
-SplashScreen.setOptions({ fade: true, duration: 250 });
-initNotifications();
+try {
+  // Yerel acilis ekrani acilis animasyonuna yumusakca gecer (iOS; Android kendi gecisini yapar).
+  SplashScreen.setOptions({ fade: true, duration: 250 });
+} catch {}
+try {
+  initNotifications();
+} catch {}
+
+/**
+ * Beklenmeyen bir hata ekrani cizerken olursa uygulama kapanmaz; sade bir
+ * "tekrar dene" ekrani gosterilir.
+ */
+export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {
+  console.warn('[Hatt] ekran hatasi', error?.message);
+  return (
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, backgroundColor: '#F5F2EB' }}>
+      <RNText style={{ fontSize: 20, fontWeight: '600', color: '#1F1C17', marginBottom: 10, textAlign: 'center' }}>{tx('Beklenmeyen bir sorun oldu')}</RNText>
+      <RNText style={{ fontSize: 15, color: '#6B645A', textAlign: 'center', marginBottom: 24 }}>
+        {tx('Notlarınız güvende. Tekrar deneyin; sürerse uygulamayı kapatıp yeniden açın.')}
+      </RNText>
+      <Pressable onPress={() => void retry()} accessibilityRole="button" style={{ backgroundColor: '#1F1C17', paddingHorizontal: 24, paddingVertical: 12, borderRadius: 10 }}>
+        <RNText style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '600' }}>{tx('Tekrar dene')}</RNText>
+      </Pressable>
+    </View>
+  );
+}
 
 export default function RootLayout() {
   const t = useTheme();

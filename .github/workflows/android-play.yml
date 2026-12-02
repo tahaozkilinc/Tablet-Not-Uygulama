@@ -40,7 +40,7 @@ env:
   EXPO_PUBLIC_API_URL: https://rhbxhdxvluampupvbvwu.supabase.co/functions/v1/hatt-api
   EXPO_PUBLIC_PRIVACY_URL: https://hattnote.com/legal/privacy.html
   EXPO_PUBLIC_TERMS_URL: https://hattnote.com/legal/terms.html
-  EXPO_PUBLIC_SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
+  EXPO_PUBLIC_SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL || 'ozkilinctaha@gmail.com' }}
   ADMOB_ANDROID_APP_ID: ${{ vars.ADMOB_ANDROID_APP_ID }}
   EXPO_PUBLIC_ADMOB_BANNER_ANDROID: ${{ vars.ADMOB_BANNER_ANDROID }}
   EXPO_PUBLIC_REVENUECAT_ANDROID_KEY: ${{ vars.REVENUECAT_ANDROID_KEY }}

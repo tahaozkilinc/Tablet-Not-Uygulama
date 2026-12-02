@@ -38,8 +38,8 @@ env:
   # Gizlilik politikasi ve kullanim kosullari (bu deponun GitHub Pages sitesi).
   EXPO_PUBLIC_PRIVACY_URL: https://hattnote.com/legal/privacy.html
   EXPO_PUBLIC_TERMS_URL: https://hattnote.com/legal/terms.html
-  # Destek e-postasi: depo ayarlarindaki SUPPORT_EMAIL degiskeni (Settings > Secrets and variables > Actions > Variables).
-  EXPO_PUBLIC_SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
+  # Destek e-postasi (herkese acik). Depo degiskeni SUPPORT_EMAIL verilirse o kullanilir.
+  EXPO_PUBLIC_SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL || 'ozkilinctaha@gmail.com' }}
 
 jobs:
   apk:

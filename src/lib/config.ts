@@ -23,7 +23,8 @@ export const config = {
   /** Gizlilik politikasi ve kullanim kosullari (bos ise hattnote.com'daki sayfalar). */
   privacyUrl: process.env.EXPO_PUBLIC_PRIVACY_URL || `${LEGAL_BASE}/privacy.html`,
   termsUrl: process.env.EXPO_PUBLIC_TERMS_URL || `${LEGAL_BASE}/terms.html`,
-  supportEmail: process.env.EXPO_PUBLIC_SUPPORT_EMAIL ?? '',
+  /** Herkese acik destek e-postasi (gizlilik ve kosullar sayfalarinda da yazar). */
+  supportEmail: process.env.EXPO_PUBLIC_SUPPORT_EMAIL || 'ozkilinctaha@gmail.com',
   /** AdMob reklam birimi kimlikleri (bos ise Google'in test reklamlari). */
   admobBannerAndroid: process.env.EXPO_PUBLIC_ADMOB_BANNER_ANDROID ?? '',
   admobBannerIos: process.env.EXPO_PUBLIC_ADMOB_BANNER_IOS ?? '',

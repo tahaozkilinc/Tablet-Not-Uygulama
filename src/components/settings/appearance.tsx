@@ -95,6 +95,13 @@ export function AppearancePage() {
   );
 }
 
+/** Ornek: "1.0.0 (105)". Parantezdeki sayi Play'deki surum kodudur. */
+function appVersion(): string {
+  const v = Constants.expoConfig?.version ?? '1.0.0';
+  const build = (Constants.expoConfig?.extra as { buildNumber?: number | null } | undefined)?.buildNumber;
+  return build ? `${v} (${build})` : v;
+}
+
 export function AboutPage() {
   return (
     <>
@@ -104,7 +111,7 @@ export function AboutPage() {
         {config.supportEmail ? <Row title={tx('Destek')} icon="mail" value={config.supportEmail} onPress={() => void Linking.openURL(`mailto:${config.supportEmail}`)} last /> : null}
       </Section>
       <Section>
-        <Row title={tx('Sürüm')} value={Constants.expoConfig?.version ?? '1.0.0'} last />
+        <Row title={tx('Sürüm')} value={appVersion()} last />
       </Section>
     </>
   );

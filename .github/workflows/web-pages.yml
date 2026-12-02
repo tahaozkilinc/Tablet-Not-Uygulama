@@ -40,8 +40,8 @@ env:
   EXPO_PUBLIC_API_URL: https://rhbxhdxvluampupvbvwu.supabase.co/functions/v1/hatt-api
   # Sitenin alan adi. Gizlilik ve kosullar sayfalari web'de sitenin kendisinden acilir.
   SITE_DOMAIN: hattnote.com
-  # Destek e-postasi: depo ayarlarindaki SUPPORT_EMAIL degiskeni (Settings > Secrets and variables > Actions > Variables).
-  EXPO_PUBLIC_SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
+  # Destek e-postasi (herkese acik). Depo degiskeni SUPPORT_EMAIL verilirse o kullanilir.
+  EXPO_PUBLIC_SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL || 'ozkilinctaha@gmail.com' }}
 
 jobs:
   pages:
@@ -79,23 +79,14 @@ jobs:
           HATT_WEB_BASE_URL: ''
 
       - name: GitHub Pages icin hazirla
-        env:
-          SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
         run: |
           # Skia motoru public/ klasorunden gelir; yoksa elle kopyala.
           test -f dist/canvaskit.wasm || cp public/canvaskit.wasm dist/
           # Gizlilik politikasi ve kullanim kosullari (Google Play bu adresleri ister).
           mkdir -p dist/legal && cp -r public/legal/. dist/legal/
-          # Iletisim: depo degiskeni SUPPORT_EMAIL varsa e-posta, yoksa GitHub "Issues" sayfasi.
-          if printf '%s' "$SUPPORT_EMAIL" | grep -Eq '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'; then
-            CONTACT="<a href=\"mailto:${SUPPORT_EMAIL}\">${SUPPORT_EMAIL}</a>"
-          else
-            CONTACT="<a href=\"https://github.com/${GITHUB_REPOSITORY}/issues\">github.com/${GITHUB_REPOSITORY}/issues</a>"
-          fi
-          sed -i "s|__CONTACT__|${CONTACT}|g" dist/legal/*.html
           # Hesap silme talebi formu Supabase'e yazar (herkese acik adres ve anahtar).
           sed -i "s|__SUPABASE_URL__|${EXPO_PUBLIC_SUPABASE_URL}|g; s|__SUPABASE_ANON_KEY__|${EXPO_PUBLIC_SUPABASE_ANON_KEY}|g" dist/legal/delete-account.html
-          if grep -q "__CONTACT__\|__SUPABASE_" dist/legal/*.html; then echo "Sozlesme sayfalari doldurulamadi"; exit 1; fi
+          if grep -q "__SUPABASE_" dist/legal/*.html; then echo "Sozlesme sayfalari doldurulamadi"; exit 1; fi
           # Dogrudan bir nota gidilince (ya da sayfa yenilenince) uygulama acilsin.
           cp dist/index.html dist/404.html
           # "_expo" klasoru Jekyll tarafindan atlanmasin.

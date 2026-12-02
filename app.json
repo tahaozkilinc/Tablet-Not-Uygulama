@@ -81,7 +81,7 @@
         {
           "android": {
             "enableMinifyInReleaseBuilds": true,
-            "extraProguardRules": "# WorkManager ve Room: veritabani sinifi (WorkDatabase_Impl) yansima ile olusturulur.\n# R8 bu sinifi silerse uygulama acilista coker; korunur.\n-keep class * extends androidx.room.RoomDatabase { <init>(); }\n-keep class androidx.work.** { *; }\n-keep class androidx.room.** { *; }"
+            "extraProguardRules": "# WorkManager ve Room: veritabani sinifi (WorkDatabase_Impl) yansima ile olusturulur.\n# R8 bu sinifi silerse uygulama acilista coker; korunur.\n-keep class * extends androidx.room.RoomDatabase { <init>(); }\n-keep class androidx.work.** { *; }\n-keep class androidx.room.** { *; }\n# Sinif adlari karistirilmaz: Play'deki cokme kayitlari okunur kalir, adla aranan siniflar bozulmaz.\n-dontobfuscate\n-keepattributes SourceFile,LineNumberTable,*Annotation*,Signature,InnerClasses,EnclosingMethod"
           }
         }
       ]
