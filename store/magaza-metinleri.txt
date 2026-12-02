@@ -6,36 +6,42 @@ Uygulama adi:
 Hatt: El Yazısı Akıllı Notlar
 
 Kisa aciklama:
-Kalemle yazın; Hatt okusun, sorularınızı araştırsın, işlerinizi hatırlatsın.
+El yazınızı okuyan akıllı not defteri: özet, kaynaklı cevap ve hatırlatıcı.
 
 Tam aciklama:
-Hatt, kalemle aldığınız notları okuyan bir not defteridir. Toplantıda, derste ya da telefonda ne yazıyorsanız kâğıda yazar gibi yazın; gerisini Hatt halleder.
+Hatt, kalemle aldığınız notları yapay zekâ ile okuyan ve düzenleyen akıllı bir not defteridir. Toplantılarda, derslerde ve görüşmelerde kâğıda yazar gibi el yazınızla not alın; Hatt notunuzu metne çevirir, özetler, sorularınızı araştırır ve tarihli işlerinizi hatırlatıcıya dönüştürür.
 
-KALEMLE YAZIN, HATT OKUSUN
-Tablet kaleminizle ya da parmağınızla çizgili sayfaya yazın. Yazmayı bıraktığınızda Hatt el yazınızı okur ve temiz metne çevirir. Dilerseniz klavyeyle de yazabilirsiniz.
+EL YAZISINI METNE ÇEVİRME
+Tablet kalemiyle ya da parmağınızla çizgili sayfaya yazın. Yazmayı bıraktığınızda Hatt el yazınızı okur ve düzenli, aranabilir metne dönüştürür. Dilerseniz klavyeyle de not ekleyebilirsiniz.
 
-SORULARINIZA KAYNAKLI CEVAP
-Bir satırın sonuna soru işareti koyun ya da "araştır" yazın. Hatt soruyu yapay zekayla araştırır, cevabı kaynaklarıyla birlikte yan panele yazar. Cevap gelince bildirim alırsınız.
+YAPAY ZEKÂ DESTEKLİ ARAŞTIRMA
+Bir satırı soru işaretiyle bitirin ya da "araştır" yazın. Hatt sorunuzu araştırır ve cevabı kaynaklarıyla birlikte notunuzun yanında sunar. Cevap hazır olduğunda bildirim alırsınız.
 
-ÖZET, KARARLAR VE HATIRLATICILAR
-Hatt notunuzun kısa özetini çıkarır, alınan kararları ayırır. "Yarın 15:00 Mehmet'i ara" gibi tarihli işleri kendiliğinden hatırlatıcıya çevirir; zamanı gelince telefonunuz sizi uyarır. Hatırlatıcıları düzenleyebilir, yenilerini ekleyebilirsiniz.
+OTOMATİK ÖZET VE KARARLAR
+Toplantı notlarınızın kısa özetini çıkarır; alınan kararları ve önemli noktaları ayrı bir listede toplar.
 
-TAKVİM
-Takvimde her günün notlarını ve görevlerini bir arada görün. Takviminizdeki toplantı o sırada sürüyorsa not kendiliğinden o toplantıya bağlanır.
+AKILLI HATIRLATICILAR
+"Yarın 15:00'te müşteriyi ara" gibi tarihli işler otomatik olarak hatırlatıcıya dönüşür ve zamanı geldiğinde bildirim alırsınız. Hatırlatıcıları düzenleyebilir, yenilerini ekleyebilirsiniz.
 
-EL YAZINIZI TANITIN
-Alfabeyi bir kez kendi elinizle yazın; Hatt sizin yazınızı çok daha doğru okusun.
+TAKVİM ENTEGRASYONU
+Takvim görünümünde her günün notlarını ve görevlerini bir arada görün. Not aldığınız sırada takviminizde süren bir toplantı varsa not o toplantıyla eşleştirilir.
 
-SADE VE ODAKLI
-Reklamsız yazma sayfası, açık ve koyu tema, yakınlaştırma, renkli kalemler, silgi, geri al. Türkçe ve İngilizce.
+KİŞİSEL EL YAZISI TANIMA
+Alfabeyi bir kez kendi el yazınızla yazın; Hatt yazı stilinizi öğrenerek notlarınızı daha doğru okur.
 
-ÜYE OLMADAN DENEYİN
-"Misafir olarak dene" ile hesap açmadan birkaç soru sorup Hatt'ı tanıyın. Üye olunca e-posta, Google ya da Facebook ile giriş yapabilirsiniz.
+SADE VE ODAKLI TASARIM
+Dikkat dağıtmayan yazma alanı, açık ve koyu tema, yakınlaştırma, renkli kalemler, silgi ve geri alma. Tablet ve telefon için tasarlandı; Türkçe ve İngilizce kullanılabilir.
 
-GİZLİLİK
-Notlarınız cihazınızda saklanır. Okuma ve araştırma için notun içeriği yapay zeka hizmetine gönderilir. Ücretsiz sürümde notlarınız yapay zeka hizmetini geliştirmek için kullanılabilir; ayrıntılar gizlilik politikasındadır: hattnote.com/legal/privacy.html
+KİMLER İÇİN
+Toplantı notu alan yöneticiler ve ekipler, ders notu tutan öğrenciler, görüşme notu alan danışmanlar ve kalemle yazmayı seven herkes için.
 
-Hatt yapay zeka kullanır; cevaplar hatalı olabilir, önemli bilgileri kaynağından doğrulayın.
+ÜCRETSİZ DENEYİN
+Hesap açmadan "Misafir olarak dene" seçeneğiyle Hatt'ı hemen deneyebilirsiniz. Üyelik için e-posta, Google veya Facebook hesabınızı kullanabilirsiniz.
+
+GİZLİLİK VE GÜVENLİK
+Notlarınız cihazınızda saklanır ve tüm bağlantılar şifrelidir. Okuma ve araştırma için not içeriği yapay zekâ hizmetine iletilir. Ücretsiz sürümde notlar yapay zekâ hizmetinin geliştirilmesi için kullanılabilir. Ayrıntılı bilgi: hattnote.com/legal/privacy.html
+
+Hatt yapay zekâ kullanır; yanıtlar hatalı olabilir. Önemli bilgileri kaynağından doğrulamanızı öneririz.
 
 
 === INGILIZCE (istege bagli ceviri, en-US) ===
