@@ -1,0 +1,102 @@
+# Play paketiyle ayni ayarlarla derlenen uygulamayi Android emulatorunde acar,
+# cokme olursa hata kaydini (logcat) ve ekran goruntusunu saklar.
+# Elle calistirilir: Actions > Android - acilis denetimi > Run workflow.
+name: Android - acilis denetimi
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - claude/gallant-galileo-tfd58y
+    paths:
+      - '.github/workflows/android-smoke.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-smoke
+  cancel-in-progress: true
+
+env:
+  EXPO_PUBLIC_SUPABASE_URL: https://rhbxhdxvluampupvbvwu.supabase.co
+  EXPO_PUBLIC_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJoYnhoZHh2bHVhbXB1cHZidnd1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwMzU2NDQsImV4cCI6MjExMTYxMTY0NH0.mbIUyWd0m-bfSjuNbLNc9uvZYNs0Ix70X1lDP1N6bv8
+  EXPO_PUBLIC_API_URL: https://rhbxhdxvluampupvbvwu.supabase.co/functions/v1/hatt-api
+  EXPO_PUBLIC_PRIVACY_URL: https://hattnote.com/legal/privacy.html
+  EXPO_PUBLIC_TERMS_URL: https://hattnote.com/legal/terms.html
+  EXPO_PUBLIC_SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
+  ADMOB_ANDROID_APP_ID: ${{ vars.ADMOB_ANDROID_APP_ID }}
+  EXPO_PUBLIC_ADMOB_BANNER_ANDROID: ${{ vars.ADMOB_BANNER_ANDROID }}
+  EXPO_PUBLIC_REVENUECAT_ANDROID_KEY: ${{ vars.REVENUECAT_ANDROID_KEY }}
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Bagimliliklar
+        run: npm ci
+
+      - name: Android projesini olustur (Play ayarlariyla)
+        run: npx expo prebuild --platform android --no-install
+        env:
+          CI: 1
+          HATT_VERSION_CODE: '999'
+
+      - name: Emulator icin derle (x86_64)
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
+
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Denetim betigi
+        run: |
+          cat > smoke.sh <<'EOF'
+          set -x
+          adb install -r android/app/build/outputs/apk/release/app-release.apk
+          adb logcat -c
+          adb shell am start -W -n com.hattnote.app/.MainActivity
+          sleep 30
+          adb exec-out screencap -p > ekran.png
+          echo "PID: $(adb shell pidof com.hattnote.app)"
+          adb logcat -d -v time > logcat.txt
+          echo "===== COKME SATIRLARI ====="
+          grep -E "FATAL EXCEPTION|AndroidRuntime|ReactNativeJS|Error|Exception|libc|DEBUG" logcat.txt | grep -v "W/" | head -150 || true
+          echo "===== BITTI ====="
+          EOF
+
+      - name: Emulatorde ac
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash smoke.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: acilis-denetimi
+          path: |
+            logcat.txt
+            ekran.png
