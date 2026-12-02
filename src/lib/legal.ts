@@ -9,18 +9,27 @@ import { Linking, Platform } from 'react-native';
 import { getLang } from '../i18n';
 import { config } from './config';
 
-export function legalUrl(kind: 'privacy' | 'terms'): string {
+type LegalPage = 'privacy' | 'terms' | 'delete-account';
+
+/** Hesap silme talebi sayfasi (Google Play uygulamanin icinden de ulasilabilmesini ister). */
+function siteUrl(): string {
+  return config.privacyUrl.replace(/\/legal\/privacy\.html.*$/, '');
+}
+
+export function legalUrl(kind: LegalPage): string {
   // Web'de sayfalar uygulamayla ayni sitededir: hangi adresten acildiysa oradan.
   const base =
     Platform.OS === 'web' && typeof window !== 'undefined'
       ? `${window.location.origin}${process.env.EXPO_BASE_URL ?? ''}/legal/${kind}.html`
       : kind === 'privacy'
         ? config.privacyUrl
-        : config.termsUrl;
+        : kind === 'terms'
+          ? config.termsUrl
+          : `${siteUrl()}/legal/delete-account.html`;
   return getLang() === 'en' && !base.includes('#') ? `${base}#en` : base;
 }
 
-export function openLegal(kind: 'privacy' | 'terms'): void {
+export function openLegal(kind: LegalPage): void {
   const url = legalUrl(kind);
   if (Platform.OS === 'web') {
     window.open(url, '_blank', 'noopener');

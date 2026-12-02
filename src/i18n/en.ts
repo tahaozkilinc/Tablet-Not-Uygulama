@@ -249,6 +249,8 @@ export const EN: Record<string, string> = {
   "Apple ile devam et": "Continue with Apple",
   "Google ile devam et": "Continue with Google",
   "Facebook ile devam et": "Continue with Facebook",
+  "Hesap silme talebi": "Request account deletion",
+  "Hesabınızın ve bağlı verilerinizin silinmesini web sayfamızdaki formla isteyebilirsiniz.": "You can ask for your account and its data to be deleted through the form on our website.",
   "Yazın. Gerisini Hatt halleder.": "Write. Hatt takes care of the rest.",
   "Geç": "Skip",
   "Microsoft ile devam et": "Continue with Microsoft",

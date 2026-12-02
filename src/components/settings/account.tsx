@@ -161,6 +161,11 @@ export function AccountPage() {
         {config.supportEmail ? <Row title={tx('Destek')} value={config.supportEmail} onPress={() => void Linking.openURL(`mailto:${config.supportEmail}`)} last /> : null}
       </Section>
 
+      {/* Hesap uygulamadan silinmez; talep web formuyla iletilir (Google Play bu baglantiyi ister). */}
+      <Section footer={tx('Hesabınızın ve bağlı verilerinizin silinmesini web sayfamızdaki formla isteyebilirsiniz.')}>
+        <Row title={tx('Hesap silme talebi')} onPress={() => openLegal('delete-account')} chevron last />
+      </Section>
+
     </>
   );
 }
