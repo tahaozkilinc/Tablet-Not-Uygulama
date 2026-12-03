@@ -195,3 +195,38 @@ export function quickDueOptions(now = new Date()): { label: string; date: Date }
     { label: E ? 'Next week' : 'Gelecek hafta', date: at(monday, 9) },
   ].filter((o) => o.date.getTime() > now.getTime());
 }
+
+/** "Baska zaman" seciminde gosterilen gunler: bugunden baslayarak `count` gun. */
+export function upcomingDays(count = 21, now = new Date()): Date[] {
+  return Array.from({ length: count }, (_, i) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + i));
+}
+
+/** Gun kutucugu etiketi: "Bugün", "Yarın", sonra "Cmt 5" gibi kisa ad ve gun. */
+export function dayChipLabel(d: Date, now = new Date()): string {
+  const diff = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86_400_000);
+  const E = en();
+  if (diff === 0) return E ? 'Today' : 'Bugün';
+  if (diff === 1) return E ? 'Tomorrow' : 'Yarın';
+  const name = days()[d.getDay()];
+  return `${name.slice(0, 3)} ${d.getDate()}${d.getDate() === 1 || diff > 6 ? ' ' + months()[d.getMonth()].slice(0, 3) : ''}`;
+}
+
+/** Saat kutucuklari: 07:00'den 22:00'ye yarim saatte bir (saat, dakika). */
+export function timeSlots(fromHour = 7, toHour = 22): { h: number; m: number }[] {
+  const out: { h: number; m: number }[] = [];
+  for (let h = fromHour; h <= toHour; h++) {
+    out.push({ h, m: 0 });
+    if (h < toHour) out.push({ h, m: 30 });
+  }
+  return out;
+}
+
+/** Secilen gun ve saati birlestirir (yerel saat). */
+export function atDayTime(day: Date, h: number, m: number): Date {
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m, 0, 0);
+}
+
+/** Ayni takvim gunu mu. */
+export function sameDay(a: Date, b: Date): boolean {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}

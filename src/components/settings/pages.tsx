@@ -45,7 +45,7 @@ export const settingsPages = (): Record<SettingsSection, { title: string; icon: 
   account: { title: tx('Hesap ve üyelik'), icon: 'card' },
   ai: { title: tx('Yapay zeka'), icon: 'sparkle' },
   writing: { title: tx('Yazma ve okuma'), icon: 'pen' },
-  reminders: { title: tx('Takvim ve hatırlatmalar'), icon: 'bell' },
+  reminders: { title: tx('Hatırlatmalar ve takvim'), icon: 'bell' },
   appearance: { title: tx('Görünüm ve dil'), icon: 'palette' },
   advanced: { title: tx('Gelişmiş'), icon: 'settings' },
   about: { title: tx('Hakkında'), icon: 'info' },
@@ -63,7 +63,7 @@ const readDelays = () => [
 ];
 
 const reminderLeads = () => [
-  { value: '0', label: tx('Zamanında') },
+  { value: '0', label: tx('Tam zamanında') },
   { value: '15', label: tx('15 dk önce') },
   { value: '60', label: tx('1 saat önce') },
   { value: '1440', label: tx('1 gün önce') },
@@ -422,34 +422,38 @@ function ReminderSettings() {
   };
   return (
     <>
-    <NotificationSettings />
-    <Section
-      title={tx('Takvim ve hatırlatmalar')}
-      footer={tx('Görevler Hatt\'ın kendi takvimine eklenir ve hatırlatmayı Hatt kurar; bildirimde işin ne olduğu ve hangi toplantıdan geldiği yazar. İsterseniz {0} de kopyası eklenir.', Platform.OS === 'ios' ? tx('Hatırlatıcılar uygulamasına') : tx('cihazın takvimine'))}>
-      <CalendarAccessRow access={access} onChange={setAccess} />
-      <Row
-        title={Platform.OS === 'ios' ? tx('Hatırlatıcılar uygulamasına da ekle') : tx('Cihazın takvimine de ekle')}
-        switchValue={s.systemReminders}
-        onSwitch={(systemReminders) =>
-          // iOS'ta Hatirlaticilar izni ayridir; gorev eklenirken sorulur.
-          Platform.OS === 'ios'
-            ? void updateSettings({ systemReminders })
-            : void withCalendar(systemReminders, () => void updateSettings({ systemReminders }))
-        }
-      />
-      <Row
-        title={tx('Toplantı adını otomatik yaz')}
-        subtitle={access === 'granted' ? tx('Yeni not açarken takvimdeki güncel toplantı başlık olur') : tx('Cihaz takvimine erişim izni gerekir')}
-        switchValue={s.meetingAutofill && access === 'granted'}
-        onSwitch={(meetingAutofill) => void withCalendar(meetingAutofill, () => void updateSettings({ meetingAutofill }))}
-      />
-      <View style={{ padding: 12, gap: 8 }}>
-        <Text variant="subhead" color={t.secondary}>
-          {tx('Ne zaman hatırlatılsın')}
-        </Text>
-        <Segmented value={String(s.reminderLeadMinutes)} onChange={(v) => void updateSettings({ reminderLeadMinutes: Number(v) })} options={reminderLeads()} />
-      </View>
-    </Section>
+      <NotificationSettings />
+      <Section
+        title={tx('Hatırlatmalar')}
+        footer={tx('Notlarınızdaki tarihli işler için Hatt size bildirim gönderir; bildirimde işin ne olduğu ve hangi nottan geldiği yazar.')}>
+        <View style={{ padding: 12, gap: 8 }}>
+          <Text variant="subhead" color={t.secondary}>
+            {tx('Ne zaman hatırlatılsın')}
+          </Text>
+          <Segmented value={String(s.reminderLeadMinutes)} onChange={(v) => void updateSettings({ reminderLeadMinutes: Number(v) })} options={reminderLeads()} />
+        </View>
+      </Section>
+      <Section title={tx('Takvim')}>
+        <CalendarAccessRow access={access} onChange={setAccess} />
+        <Row
+          title={Platform.OS === 'ios' ? tx('Hatırlatıcılar uygulamasına da ekle') : tx('Telefonun takvimine de ekle')}
+          subtitle={tx('Hatırlatmalar telefonunuzun kendi takviminde de görünür')}
+          switchValue={s.systemReminders}
+          onSwitch={(systemReminders) =>
+            // iOS'ta Hatirlaticilar izni ayridir; gorev eklenirken sorulur.
+            Platform.OS === 'ios'
+              ? void updateSettings({ systemReminders })
+              : void withCalendar(systemReminders, () => void updateSettings({ systemReminders }))
+          }
+        />
+        <Row
+          title={tx('Toplantı adını otomatik yaz')}
+          subtitle={access === 'granted' ? tx('Yeni not açarken takvimdeki güncel toplantı başlık olur') : tx('Cihaz takvimine erişim izni gerekir')}
+          switchValue={s.meetingAutofill && access === 'granted'}
+          onSwitch={(meetingAutofill) => void withCalendar(meetingAutofill, () => void updateSettings({ meetingAutofill }))}
+          last
+        />
+      </Section>
     </>
   );
 }

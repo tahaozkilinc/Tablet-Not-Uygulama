@@ -25,7 +25,7 @@ import {
 } from '@/ai';
 import { accountsEnabled, serverEnabled } from '@/lib/config';
 import { confirm, notify } from '@/lib/confirm';
-import { formatRelative, formatTime, parseIso, quickDueOptions } from '@/lib/dates';
+import { formatRelative, formatTime, parseIso } from '@/lib/dates';
 import { isAnswerable, kindLabel } from '@/lib/insights';
 import { type ReportReason, sendReport } from '@/lib/reports';
 import { purchasesAvailable } from '@/lib/purchases';
@@ -34,6 +34,7 @@ import type { Insight, Note } from '@/lib/types';
 
 import { AdSlot } from './AdSlot';
 import { Icon } from './Icon';
+import { WhenPicker } from './WhenPicker';
 import { font, useTheme } from './theme';
 import { Button, IconButton, Segmented, Text } from './ui';
 import { friendlyMessage } from '@/lib/errors';
@@ -158,23 +159,7 @@ export function SmartPanel({
               </>
             ))}
 
-          {tab === 'tasks' && (
-            <>
-              {tasks.length > 0 ? (
-                <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border, paddingVertical: 4 }]}>
-                  {tasks.map((task, i) => (
-                    <TaskRow key={task.id} note={note} insight={task} last={i === tasks.length - 1} />
-                  ))}
-                </View>
-              ) : (
-                <Empty
-                  title={tx('Hatırlatılacak iş yok')}
-                  text={tx('"Cumaya kadar bitsin", "yarın 15:00 Mehmet\'i ara" gibi tarihli işler görev olur, takvime düşer ve zamanı gelince hatırlatılır.')}
-                />
-              )}
-              <AddReminder noteId={note.id} />
-            </>
-          )}
+          {tab === 'tasks' && <TasksTab note={note} tasks={tasks} />}
           <AdSlot style={{ marginTop: 8 }} />
         </ScrollView>
       )}
@@ -482,35 +467,100 @@ function QuestionCard({ noteId, insight, fresh }: { noteId: string; insight: Ins
   );
 }
 
+/** Acik isler once (en yakin tarih en ustte, tarihsizler sonda); bitenler ayri, kapali bir grupta. */
+function sortTasks(tasks: Insight[]): { open: Insight[]; done: Insight[] } {
+  const time = (i: Insight) => parseIso(i.due)?.getTime() ?? Number.POSITIVE_INFINITY;
+  const open = tasks.filter((i) => i.status !== 'done').sort((x, y) => time(x) - time(y));
+  return { open, done: tasks.filter((i) => i.status === 'done') };
+}
+
+function TasksTab({ note, tasks }: { note: Note; tasks: Insight[] }) {
+  const t = useTheme();
+  const [showDone, setShowDone] = useState(false);
+  const { open, done } = sortTasks(tasks);
+  return (
+    <>
+      <AddReminder noteId={note.id} />
+      {open.length > 0 ? (
+        <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border, paddingVertical: 4, paddingHorizontal: 0, marginTop: 12 }]}>
+          {open.map((task, i) => (
+            <TaskRow key={task.id} note={note} insight={task} last={i === open.length - 1} />
+          ))}
+        </View>
+      ) : (
+        <Empty
+          title={done.length ? tx('Bütün işler tamamlandı') : tx('Hatırlatılacak iş yok')}
+          text={tx('"Cumaya kadar bitsin", "yarın 15:00 Mehmet\'i ara" gibi tarihli işler görev olur, takvime düşer ve zamanı gelince hatırlatılır.')}
+        />
+      )}
+      {done.length > 0 && (
+        <>
+          <Pressable onPress={() => setShowDone((v) => !v)} style={styles.doneToggle} accessibilityRole="button" accessibilityState={{ expanded: showDone }}>
+            <Text variant="footnote" color={t.secondary} style={{ fontWeight: '600' }}>
+              {tx('Tamamlananlar ({0})', done.length)}
+            </Text>
+            <Icon name={showDone ? 'chevronLeft' : 'chevronRight'} size={14} color={t.secondary} />
+          </Pressable>
+          {showDone && (
+            <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border, paddingVertical: 4, paddingHorizontal: 0 }]}>
+              {done.map((task, i) => (
+                <TaskRow key={task.id} note={note} insight={task} last={i === done.length - 1} />
+              ))}
+            </View>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+/** Tarih kutucugu: zil (hatirlatma kurulu) ya da takvim simgesi ve "Yarin 09:00"; gecmisse kirmizi. */
+function DueChip({ insight, onPress }: { insight: Insight; onPress: () => void }) {
+  const t = useTheme();
+  const [renderedAt] = useState(() => Date.now());
+  const due = parseIso(insight.due);
+  const done = insight.status === 'done';
+  if (done && !due) return null;
+  const overdue = !!due && !done && due.getTime() < renderedAt;
+  const color = !due ? t.secondary : overdue ? t.danger : t.accent;
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={6}
+      accessibilityRole="button"
+      accessibilityLabel={due ? tx('Hatırlatma zamanı: {0}', formatRelative(due)) : tx('Hatırlatma zamanı ekle')}
+      style={[styles.dueChip, { backgroundColor: !due ? t.fill : overdue ? t.dangerSoft : t.accentSoft }]}>
+      <Icon name={insight.notificationId ? 'bell' : 'calendar'} size={13} color={color} />
+      <Text variant="footnote" color={color} style={{ fontWeight: '600' }}>
+        {due ? (overdue ? tx('Gecikti · {0}', formatRelative(due)) : formatRelative(due)) : tx('Zaman ekle')}
+      </Text>
+    </Pressable>
+  );
+}
+
 function TaskRow({ note, insight, last }: { note: Note; insight: Insight; last: boolean }) {
   const t = useTheme();
-  const [choosing, setChoosing] = useState(false);
-  // Duzenleme: metni degistirme ve hatirlaticiya not ekleme.
+  // Satira dokununca ayni yerde duzenleme acilir: metin, not, zaman ve silme tek yerde.
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(insight.text);
   const [detail, setDetail] = useState(insight.detail ?? '');
-  const due = parseIso(insight.due);
+  const [when, setWhen] = useState<Date | null>(null);
   const done = insight.status === 'done';
-  const [renderedAt] = useState(() => Date.now());
-  const overdue = due && !done && due.getTime() < renderedAt;
-
-  const toggleDone = () => void toggleInsightDone(note.id, insight.id);
-
-  const setDue = async (d: Date | null) => {
-    setChoosing(false);
-    await setInsightDue(note.id, insight.id, d);
-  };
+  const divider = !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.separator };
 
   const startEdit = () => {
     setDraft(insight.text);
     setDetail(insight.detail ?? '');
-    setChoosing(false);
+    setWhen(parseIso(insight.due));
     setEditing(true);
   };
   const save = async () => {
     if (!draft.trim()) return;
     setEditing(false);
+    const before = parseIso(insight.due)?.getTime() ?? null;
+    const after = when?.getTime() ?? null;
     await editInsight(note.id, insight.id, { text: draft, detail });
+    if (before !== after) await setInsightDue(note.id, insight.id, when);
   };
   const remove = async () => {
     if (await confirm(tx('Hatırlatıcı silinsin mi?'), insight.text, tx('Sil'))) await deleteInsight(note.id, insight.id);
@@ -518,7 +568,7 @@ function TaskRow({ note, insight, last }: { note: Note; insight: Insight; last: 
 
   if (editing) {
     return (
-      <View style={[styles.taskRow, { flexDirection: 'column', alignItems: 'stretch' }, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.separator }]}>
+      <View style={[styles.taskRow, { flexDirection: 'column', alignItems: 'stretch', gap: 10 }, divider]}>
         <TextInput
           value={draft}
           onChangeText={setDraft}
@@ -527,7 +577,7 @@ function TaskRow({ note, insight, last }: { note: Note; insight: Insight; last: 
           placeholder={tx('Hatırlatıcı')}
           placeholderTextColor={t.tertiary}
           accessibilityLabel={tx('Hatırlatıcı')}
-          style={[styles.taskInput, { color: t.label, borderColor: t.border, backgroundColor: t.background, fontFamily: font }]}
+          style={[styles.taskInput, { color: t.label, borderColor: t.border, backgroundColor: t.background, fontFamily: font, marginBottom: 0 }]}
         />
         <TextInput
           value={detail}
@@ -536,8 +586,9 @@ function TaskRow({ note, insight, last }: { note: Note; insight: Insight; last: 
           placeholder={tx('Not ekleyin (isteğe bağlı)')}
           placeholderTextColor={t.tertiary}
           accessibilityLabel={tx('Hatırlatıcı notu')}
-          style={[styles.taskInput, { color: t.label, borderColor: t.border, backgroundColor: t.background, fontFamily: font, minHeight: 56 }]}
+          style={[styles.taskInput, { color: t.label, borderColor: t.border, backgroundColor: t.background, fontFamily: font, minHeight: 48, marginBottom: 0 }]}
         />
+        {!done && <WhenPicker value={when} onChange={setWhen} />}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Button title={tx('Kaydet')} small onPress={() => void save()} disabled={!draft.trim()} />
           <Button title={tx('Vazgeç')} small kind="plain" onPress={() => setEditing(false)} />
@@ -549,113 +600,85 @@ function TaskRow({ note, insight, last }: { note: Note; insight: Insight; last: 
   }
 
   return (
-    <View style={[styles.taskRow, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.separator }]}>
-      <Pressable onPress={toggleDone} hitSlop={8} style={{ paddingTop: 1 }} accessibilityRole="checkbox" accessibilityState={{ checked: done }} accessibilityLabel={insight.text}>
+    <View style={[styles.taskRow, divider]}>
+      <Pressable
+        onPress={() => void toggleInsightDone(note.id, insight.id)}
+        hitSlop={8}
+        style={{ paddingTop: 1 }}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: done }}
+        accessibilityLabel={done ? tx('Yapılmadı olarak işaretle: {0}', insight.text) : tx('Tamamlandı olarak işaretle: {0}', insight.text)}>
         <Icon name={done ? 'checkCircle' : 'circle'} size={22} color={done ? t.success : t.tertiary} />
       </Pressable>
-      <Pressable style={{ flex: 1 }} onPress={startEdit} accessibilityRole="button" accessibilityHint={tx('Düzenlemek için dokunun')}>
+      <Pressable style={{ flex: 1, gap: 4 }} onPress={startEdit} accessibilityRole="button" accessibilityHint={tx('Düzenlemek için dokunun')}>
         <Text variant="subhead" color={done ? t.secondary : t.label} style={done ? { textDecorationLine: 'line-through' } : undefined}>
           {insight.text}
         </Text>
         {insight.detail ? (
-          <Text variant="footnote" color={t.secondary} style={{ marginTop: 2 }}>
+          <Text variant="footnote" color={t.secondary}>
             {insight.detail}
           </Text>
         ) : null}
-        <View style={{ flexDirection: 'row', gap: 8, marginTop: 3, flexWrap: 'wrap' }}>
-          {due && (
-            <Text variant="footnote" color={overdue ? t.danger : t.accent}>
-              {formatRelative(due)}
-            </Text>
-          )}
-          {insight.assignee && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <DueChip insight={insight} onPress={startEdit} />
+          {insight.assignee ? (
             <Text variant="footnote" color={t.secondary}>
               {insight.assignee}
             </Text>
-          )}
-          {insight.notificationId && (
-            <Text variant="footnote" color={t.secondary}>
-              {tx('Hatırlatıcı kurulu')}
-            </Text>
-          )}
+          ) : null}
         </View>
-        {choosing && (
-          <View style={styles.chips}>
-            {quickDueOptions().map((o) => (
-              <Pressable key={o.label} onPress={() => setDue(o.date)} style={[styles.chip, { backgroundColor: t.accentSoft }]}>
-                <Text variant="footnote" color={t.accent} style={{ fontWeight: '600' }}>
-                  {o.label}
-                </Text>
-              </Pressable>
-            ))}
-            {due && (
-              <Pressable onPress={() => setDue(null)} style={[styles.chip, { backgroundColor: t.fill }]}>
-                <Text variant="footnote" color={t.secondary} style={{ fontWeight: '600' }}>
-                  {tx('Tarihi kaldır')}
-                </Text>
-              </Pressable>
-            )}
-          </View>
-        )}
       </Pressable>
-      <IconButton name="pen" label={tx('Düzenle')} size={18} color={t.tertiary} onPress={startEdit} />
-      {!done && <IconButton name="bell" label={tx('Hatırlatma zamanı')} size={18} color={due ? t.accent : t.tertiary} onPress={() => setChoosing((c) => !c)} />}
     </View>
   );
 }
 
-/** Kagitta yazmayan bir hatirlaticiyi elle ekleme. */
+/** Kagitta yazmayan bir hatirlaticiyi elle ekleme: kutu hep acik, yazinca zaman secenekleri gorunur. */
 function AddReminder({ noteId }: { noteId: string }) {
   const t = useTheme();
-  const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
-  const [due, setDue] = useState<{ label: string; date: Date } | null>(null);
+  const [due, setDue] = useState<Date | null>(null);
+  const [focused, setFocused] = useState(false);
   const add = async () => {
     if (!text.trim()) return;
-    await addManualReminder(noteId, text, due?.date ?? null);
+    await addManualReminder(noteId, text, due);
     setText('');
     setDue(null);
-    setOpen(false);
   };
-  if (!open) {
-    return (
-      <Button title={tx('Hatırlatıcı ekle')} icon="plus" kind="tinted" small onPress={() => setOpen(true)} style={{ alignSelf: 'flex-start', marginTop: 10 }} />
-    );
-  }
+  const expanded = focused || !!text.trim();
   return (
-    <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border, marginTop: 10, gap: 8 }]}>
-      <TextInput
-        value={text}
-        onChangeText={setText}
-        autoFocus
-        multiline
-        placeholder={tx('Ne hatırlatılsın?')}
-        placeholderTextColor={t.tertiary}
-        accessibilityLabel={tx('Yeni hatırlatıcı')}
-        style={[styles.taskInput, { color: t.label, borderColor: t.border, backgroundColor: t.background, fontFamily: font }]}
-      />
-      <View style={styles.chips}>
-        {quickDueOptions().map((o) => {
-          const active = due?.label === o.label;
-          return (
-            <Pressable
-              key={o.label}
-              onPress={() => setDue(active ? null : o)}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: active }}
-              aria-checked={active}
-              style={[styles.chip, { backgroundColor: active ? t.accent : t.accentSoft }]}>
-              <Text variant="footnote" color={active ? t.onInk : t.accent} style={{ fontWeight: '600' }}>
-                {o.label}
-              </Text>
-            </Pressable>
-          );
-        })}
+    <View style={[styles.card, { backgroundColor: t.surface, borderColor: expanded ? t.accent : t.border, gap: 10, paddingVertical: 10 }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Icon name="plus" size={18} color={t.accent} />
+        <TextInput
+          value={text}
+          onChangeText={setText}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onSubmitEditing={() => void add()}
+          returnKeyType="done"
+          placeholder={tx('Yeni hatırlatıcı ekleyin')}
+          placeholderTextColor={t.tertiary}
+          accessibilityLabel={tx('Yeni hatırlatıcı')}
+          style={[styles.addInput, { color: t.label, fontFamily: font }]}
+        />
       </View>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Button title={tx('Ekle')} small onPress={() => void add()} disabled={!text.trim()} />
-        <Button title={tx('Vazgeç')} small kind="plain" onPress={() => setOpen(false)} />
-      </View>
+      {expanded && (
+        <>
+          <WhenPicker value={due} onChange={setDue} />
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Button title={tx('Ekle')} small onPress={() => void add()} disabled={!text.trim()} />
+            <Button
+              title={tx('Vazgeç')}
+              small
+              kind="plain"
+              onPress={() => {
+                setText('');
+                setDue(null);
+              }}
+            />
+          </View>
+        </>
+      )}
     </View>
   );
 }
@@ -727,7 +750,7 @@ function TextTab({ note }: { note: Note }) {
         </View>
       )}
       <Text variant="footnote" color={t.secondary} style={{ marginTop: 14 }}>
-        {tx('Düzelttiğiniz kelimeler kişisel sözlüğünüze eklenir ve sonraki okumalarda kullanılır.')}
+        {tx('Düzelttiğiniz kelimeler isim ve terim listenize eklenir ve sonraki okumalarda kullanılır.')}
       </Text>
     </ScrollView>
   );
@@ -749,6 +772,9 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
   reportBox: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, padding: 10, marginTop: 6 },
   chip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
+  doneToggle: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 12, paddingHorizontal: 4, alignSelf: 'flex-start' },
+  dueChip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999 },
+  addInput: { flex: 1, minWidth: 0, fontSize: 16, paddingVertical: 6, outlineStyle: 'none' } as object,
   taskInput: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 15, minHeight: 40, marginBottom: 8, outlineStyle: 'none' } as object,
   textInput: { fontSize: 16, lineHeight: 24, padding: 14, minHeight: 240, textAlignVertical: 'top', outlineStyle: 'none' } as object,
 });

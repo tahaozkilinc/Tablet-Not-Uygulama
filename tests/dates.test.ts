@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatRelative, parseTurkishDue, toLocalIso } from '@/lib/dates';
+import { atDayTime, dayChipLabel, formatRelative, parseTurkishDue, sameDay, timeSlots, toLocalIso, upcomingDays } from '@/lib/dates';
 
 // 29 Kasim 2026 Pazar 10:00 (yerel saat)
 const now = new Date(2026, 10, 29, 10, 0, 0);
@@ -31,5 +31,32 @@ describe('formatting', () => {
   });
   it('produces local ISO with offset', () => {
     expect(toLocalIso(now)).toMatch(/^2026-11-29T10:00:00[+-]\d{2}:\d{2}$/);
+  });
+});
+
+describe('hatirlatma zamani secici yardimcilari', () => {
+  it('gunler bugunden baslar ve ay degisimini dogru gecer', () => {
+    const list = upcomingDays(5, now);
+    expect(list.map(ymd)).toEqual(['2026-11-29 0:00', '2026-11-30 0:00', '2026-12-1 0:00', '2026-12-2 0:00', '2026-12-3 0:00']);
+  });
+  it('gun kutucuklari: Bugün, Yarın, sonra kisa gun adi; ayin ilk gunu ay adiyla', () => {
+    const [today, tomorrow, first, second] = upcomingDays(4, now);
+    expect(dayChipLabel(today, now)).toBe('Bugün');
+    expect(dayChipLabel(tomorrow, now)).toBe('Yarın');
+    expect(dayChipLabel(first, now)).toBe('Sal 1 Ara');
+    expect(dayChipLabel(second, now)).toBe('Çar 2');
+  });
+  it('saatler 07:00 ile 22:00 arasinda yarim saatte bir', () => {
+    const slots = timeSlots();
+    expect(slots[0]).toEqual({ h: 7, m: 0 });
+    expect(slots[1]).toEqual({ h: 7, m: 30 });
+    expect(slots[slots.length - 1]).toEqual({ h: 22, m: 0 });
+    expect(slots).toHaveLength(31);
+  });
+  it('gun ve saat birlesir, ayni gun karsilastirmasi saati yok sayar', () => {
+    const d = atDayTime(new Date(2026, 11, 5), 14, 30);
+    expect(ymd(d)).toBe('2026-12-5 14:30');
+    expect(sameDay(d, new Date(2026, 11, 5, 8))).toBe(true);
+    expect(sameDay(d, new Date(2026, 11, 6, 8))).toBe(false);
   });
 });

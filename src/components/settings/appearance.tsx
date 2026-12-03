@@ -98,8 +98,8 @@ export function AppearancePage() {
 /** Ornek: "1.0.0 (105)". Parantezdeki sayi Play'deki surum kodudur. */
 function appVersion(): string {
   const v = Constants.expoConfig?.version ?? '1.0.0';
-  const build = (Constants.expoConfig?.extra as { buildNumber?: number | null } | undefined)?.buildNumber;
-  return build ? `${v} (${build})` : v;
+  const build: unknown = (Constants.expoConfig?.extra as { buildNumber?: unknown } | undefined)?.buildNumber;
+  return typeof build === 'number' && build > 0 ? `${v} (${build})` : v;
 }
 
 export function AboutPage() {

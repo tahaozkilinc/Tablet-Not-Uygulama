@@ -60,7 +60,9 @@ import { tx } from '../i18n';
  */
 function promptProfile(s: Settings): PersonalContext['profile'] {
   const about = [s.profile.about.trim(), interestLine(s.interests)].filter(Boolean).join('. ');
-  return { name: s.profile.name, role: s.profile.role, about: about.slice(0, 1000) };
+  // Unvan ve sirket yapay zekaya tek satir olarak gider (ornek: "Finans Muduru, Hatt A.S.").
+  const role = [s.profile.role.trim(), (s.profile.company ?? '').trim()].filter(Boolean).join(', ');
+  return { name: s.profile.name, role, about: about.slice(0, 1000) };
 }
 
 

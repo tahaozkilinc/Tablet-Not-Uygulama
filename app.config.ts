@@ -30,7 +30,9 @@ const AD_ID_PERMISSIONS = [
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...(config as ExpoConfig),
   ...(WEB_BASE_URL ? { experiments: { ...(config.experiments ?? {}), baseUrl: WEB_BASE_URL } } : {}),
-  extra: { ...(config.extra ?? {}), buildNumber: VERSION_CODE ?? null },
+  // Surum kodu yalnizca Play derlemesinde verilir; yoksa anahtar hic eklenmez
+  // (null degeri yapilandirmada {} olarak cikiyor ve ekranda "[object Object]" yaziyordu).
+  extra: { ...(config.extra ?? {}), ...(VERSION_CODE ? { buildNumber: VERSION_CODE } : {}) },
   android: {
     ...config.android,
     ...(VERSION_CODE ? { versionCode: VERSION_CODE } : {}),

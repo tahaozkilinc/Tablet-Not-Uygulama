@@ -69,10 +69,13 @@ export interface Settings {
   reminderLeadMinutes: number;
   profile: {
     name: string;
+    /** Unvan (ornek: Finans Muduru). */
     role: string;
+    /** Calistigi sirket ya da kurum. */
+    company: string;
     about: string;
   };
-  /** Kisisel sozluk: isimler, kisaltmalar, sik kullanilan terimler. */
+  /** Sik kullanilan isim ve terimler: kisiler, kurumlar, kisaltmalar (okuma bunlara gore yapilir). */
   glossary: string[];
   /**
    * Notlardan ogrenilen ilgi alanlari (konu ve kac notta gectigi). Arayuzde gosterilmez;
@@ -120,7 +123,7 @@ export const DEFAULT_SETTINGS: Settings = {
   answerNotifications: true,
   meetingAutofill: true,
   reminderLeadMinutes: 0,
-  profile: { name: '', role: '', about: '' },
+  profile: { name: '', role: '', company: '', about: '' },
   glossary: [],
   interests: [],
   mcpServers: [],
