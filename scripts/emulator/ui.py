@@ -46,10 +46,13 @@ def dump():
         app = foreign_anr(xml)
         if not app:
             break
-        pos = find(xml, ['=Wait', '=Bekle'])
+        # Donan baska uygulama kapatilir (Bekle'ye basmak emulatorun Launcher'inda
+        # yetmiyor, tekrar tekrar donuyor); Hatt am start ile acildigi icin etkilenmez.
+        pos = find(xml, ['=Close app', '=Uygulamayı kapat', '=Wait', '=Bekle'])
         if not pos:
             break
-        print(f'SISTEM: "{app}" yanit vermiyor (Hatt degil); Bekle\'ye basildi')
+        # stderr'e: "ui size" ciktisi (GENISLIK YUKSEKLIK) bozulmasin.
+        print(f'SISTEM: "{app}" yanit vermiyor (Hatt degil); pencere kapatildi', file=sys.stderr)
         subprocess.run(['adb', 'shell', 'input', 'tap', str(pos[0]), str(pos[1])])
         time.sleep(2)
         xml = raw_dump()
