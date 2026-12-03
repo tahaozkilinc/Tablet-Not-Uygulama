@@ -79,12 +79,14 @@ dims
 
 ui tap 10 "=Klavyeyle yaz|=Type with keyboard" || fail "klavye araci"
 adb shell input tap $((W * 20 / 100)) $((H * 78 / 100))
+# Yazi karti acilip kutu odaklanmadan yazilirsa ilk harf kaybolur (yavas emulatorde
+# 2 sn yetmedi). Kullanici da klavye acilinca yazar: once kartin acilmasi beklenir.
+ui see 10 "=Bitti|=Done" || fail "yazi duzenleyicisi (Bitti) gorunmedi"
 sleep 2
 adb shell input text "Toplanti%snotu"
 sleep 2
 alive klavye
 ui see 5 "Toplanti notu" || fail "klavyeyle yazilan metin gorunmedi"
-ui see 5 "=Bitti|=Done" || fail "yazi duzenleyicisi (Bitti) gorunmedi"
 shot 07-klavye
 # "Bitti": duzenleyici kapanir, yazi sayfada kalir
 ui tap 5 "=Bitti|=Done" || fail "Bitti dugmesi"
