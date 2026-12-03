@@ -9,13 +9,14 @@ Yazi, gorunen metinde ya da erisilebilirlik etiketinde (content-desc) aranir;
 "=" ile baslayan yazi birebir aranir (ornegin "=Allow", "Don't allow" ile karismasin);
 "!" ile baslayan yazi bulunan ogede OLMAMALI (ornegin "Today|!Sample").
 """
+import html
 import re
 import subprocess
 import sys
 import time
 
 
-def dump():
+def raw_dump():
     for _ in range(3):
         subprocess.run(['adb', 'shell', 'uiautomator', 'dump', '/sdcard/ui.xml'], capture_output=True)
         xml = subprocess.run(['adb', 'exec-out', 'cat', '/sdcard/ui.xml'], capture_output=True, text=True).stdout
@@ -23,6 +24,36 @@ def dump():
             return xml
         time.sleep(1)
     return ''
+
+
+ANR = re.compile(r"^(.+?) (?:isn't responding|yanıt vermiyor)$")
+
+
+def foreign_anr(xml):
+    """Baska bir uygulamanin (ornegin emulatorun Pixel Launcher'i) "yanit vermiyor"
+    penceresi: Hatt'la ilgisi yok ama ekrani kapatir. Hatt'in kendi penceresi
+    kapatilmaz (o bir hatadir ve denetimde gorunmeli)."""
+    for t, d, _ in nodes(xml):
+        m = ANR.match(html.unescape(t or d).strip())
+        if m and 'hatt' not in m.group(1).lower():
+            return m.group(1)
+    return None
+
+
+def dump():
+    xml = raw_dump()
+    for _ in range(3):
+        app = foreign_anr(xml)
+        if not app:
+            break
+        pos = find(xml, ['=Wait', '=Bekle'])
+        if not pos:
+            break
+        print(f'SISTEM: "{app}" yanit vermiyor (Hatt degil); Bekle\'ye basildi')
+        subprocess.run(['adb', 'shell', 'input', 'tap', str(pos[0]), str(pos[1])])
+        time.sleep(2)
+        xml = raw_dump()
+    return xml
 
 
 def nodes(xml):
