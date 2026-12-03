@@ -112,6 +112,8 @@ jobs:
         run: |
           cp android/app/build/outputs/bundle/release/app-release.aab Hatt.aab
           ls -lh Hatt.aab
+          # Kod karartma acik: Play'in cokme kayitlarini cozebilmesi icin eslesme dosyasi pakette olmali.
+          unzip -l Hatt.aab | grep -q 'BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map' || { echo 'AAB icinde R8 eslesme dosyasi yok'; exit 1; }
           SIGNER=$(keytool -printcert -jarfile Hatt.aab | grep -m1 'Owner:' || true)
           echo "Imza: $SIGNER"
           {
