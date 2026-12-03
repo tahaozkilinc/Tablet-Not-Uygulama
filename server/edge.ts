@@ -17,12 +17,19 @@
  *   CORS_ORIGINS        Web surumunun adresi, ornegin https://kullanici.github.io
  *   GEMINI_FREE_TIER, GEMINI_MODELS, COUNTRY_HEADER, FREE_ANALYZE_PER_DAY,
  *   FREE_ANSWER_PER_DAY, REVENUECAT_SECRET_KEY, REVENUECAT_WEBHOOK_AUTH
+ *
+ * Yogunluk (binlerce es zamanli kullanici), bkz. aiGate.ts:
+ *   AI_RPM              Google'a dakikada en fazla kac istek gidecegi (projenin
+ *                       kotasinin ~%80'i). Verilmezse kapi kapali (sinir yok).
+ *   AI_BURST            Anlik patlama payi (varsayilan AI_RPM / 6)
+ *   GEMINI_API_KEYS     Yedek anahtarlar (virgulle), AYRI ve faturali projelerden
  * SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY Supabase tarafindan verilir.
  */
 import { Buffer } from 'node:buffer';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { analyzeWithClaude, answerWithClaude, makeClaudeClient } from '../src/ai/claude';
+import { createAiGate, dbBucket } from './aiGate';
 import { createHandler } from './app';
 import { createSupabaseVerifier } from './auth';
 import { stripPrefix } from './edgePath';
@@ -47,6 +54,9 @@ const admin = supabaseAdmin(supabaseUrl, serviceKey);
 const claudeKey = env('ANTHROPIC_API_KEY');
 const claude = claudeKey ? makeClaudeClient(claudeKey) : null;
 const geminiKey = env('GEMINI_API_KEY');
+const geminiKeys = list(env('GEMINI_API_KEYS'));
+const aiRpm = Number(env('AI_RPM') || 0);
+const aiBurst = Number(env('AI_BURST') || 0);
 const webhookAuth = env('REVENUECAT_WEBHOOK_AUTH');
 
 const handler = createHandler({
@@ -81,7 +91,20 @@ const handler = createHandler({
         answer: (input) => answerWithClaude(claude, input),
       }
     : undefined,
-  freeAi: geminiKey ? geminiFreeAi({ apiKey: geminiKey, models: list(env('GEMINI_MODELS')), freeTier: env('GEMINI_FREE_TIER') !== '0' }) : undefined,
+  freeAi:
+    geminiKey || geminiKeys.length
+      ? geminiFreeAi({ apiKey: geminiKey, apiKeys: geminiKeys, models: list(env('GEMINI_MODELS')), freeTier: env('GEMINI_FREE_TIER') !== '0' })
+      : undefined,
+  // Butun Edge Function kopyalari ayni kovayi (veritabani) kullanir.
+  aiGate:
+    aiRpm > 0
+      ? createAiGate({
+          rpm: aiRpm,
+          burst: aiBurst > 0 ? aiBurst : undefined,
+          store: dbBucket(supabaseUrl, serviceKey),
+          onError: (e) => console.log(JSON.stringify({ level: 'warn', where: 'ai_gate', error: e instanceof Error ? e.message : 'unknown' })),
+        })
+      : undefined,
   profiles: admin,
   admin,
   // Doviz kurlari TCMB'den (yedek: Avrupa Merkez Bankasi) o an cekilir.

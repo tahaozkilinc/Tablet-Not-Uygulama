@@ -284,3 +284,51 @@ describe('Sunucu (ucretsiz plan): yogun modelden siradakine gecis', () => {
     expect(free.label(out.model!)).toBe('Gemini 3.5 Flash Lite · ücretsiz');
   });
 });
+
+describe('Sunucu (ucretsiz plan): birden cok anahtar', () => {
+  const KEY2 = 'AIza' + 'y'.repeat(35);
+  const quota = { status: 429, json: { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'You exceeded your current quota.' } } };
+
+  it('ilk anahtarin butun modelleri dolunca ikinci anahtarla okunur; dolan anahtar bir sure sona alinir', async () => {
+    resetGeminiCooldown();
+    calls = [];
+    // Ilk anahtarin kotasi dolu, ikincisi bos.
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const headers = new Headers(init?.headers);
+      calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null, headers });
+      const r: { status?: number; json: unknown } = headers.get('x-goog-api-key') === KEY ? quota : ok(JSON.stringify(ANALYSIS));
+      return new Response(JSON.stringify(r.json), { status: r.status ?? 200 });
+    });
+    let t = 1_000;
+    const free = geminiFreeAi({ apiKeys: [KEY, KEY2], models: ['gemini-3.8-flash', 'gemini-3.5-flash-lite'], freeTier: true, now: () => t });
+    const out = await free.analyze({ ...input, model: 'gemini-3.8-flash' });
+    expect(out.title).toBe('Bütçe toplantısı');
+    // Ikinci anahtarda istenen model (Flash) kullanilir; ilk anahtarin dolmasi onu etkilemez.
+    expect(out.model).toBe('gemini-3.8-flash');
+    expect(calls.map((c) => c.headers.get('x-goog-api-key'))).toEqual([KEY, KEY, KEY2]);
+    // Sonraki istek sira ilk anahtara gelse de dinlenen anahtar atlanir.
+    calls = [];
+    t += 5_000;
+    await free.analyze({ ...input, model: 'gemini-3.8-flash' });
+    expect(calls.map((c) => c.headers.get('x-goog-api-key'))).toEqual([KEY2]);
+    // Dinlenme bitince ilk anahtar yeniden denenir.
+    calls = [];
+    t += 2 * 60_000;
+    await free.analyze({ ...input, model: 'gemini-3.8-flash' });
+    await free.analyze({ ...input, model: 'gemini-3.8-flash' });
+    expect(calls.some((c) => c.headers.get('x-goog-api-key') === KEY)).toBe(true);
+  });
+
+  it('istekler anahtarlar arasinda sirayla dagitilir; ayni anahtar iki kez verilirse tek sayilir', async () => {
+    resetGeminiCooldown();
+    mockFetch(() => ok(JSON.stringify(ANALYSIS)));
+    const free = geminiFreeAi({ apiKeys: [KEY, KEY2, ` ${KEY} `], apiKey: KEY2, models: ['gemini-3.8-flash'], freeTier: true });
+    for (let i = 0; i < 4; i++) await free.analyze({ ...input, model: 'gemini-3.8-flash' });
+    expect(calls.map((c) => c.headers.get('x-goog-api-key'))).toEqual([KEY, KEY2, KEY, KEY2]);
+  });
+
+  it('anahtar yoksa sunucu baslamaz', () => {
+    expect(() => geminiFreeAi({ apiKeys: [' ', ''], freeTier: true })).toThrow();
+  });
+});

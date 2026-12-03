@@ -183,24 +183,30 @@ export function geminiFallbackOrder(available: string[], first: string, max = 4)
 const COOL_DOWN_MS = 10 * 60_000;
 const busyUntil = new Map<string, number>();
 
-/** Istegi sirayla modellerde dener; yogunluk ve kota disindaki hatalar hemen iletilir. */
+/**
+ * Istegi sirayla modellerde dener; yogunluk ve kota disindaki hatalar hemen iletilir.
+ * scope: kota proje basina oldugu icin birden cok anahtarla calisan sunucu her
+ * anahtar icin ayri bir dinlenme listesi tutar.
+ */
 export async function withGeminiFallback<T>(
   models: string[],
   run: (model: string) => Promise<T>,
   now: () => number = Date.now,
+  scope = '',
 ): Promise<{ result: T; model: string }> {
-  const resting = (m: string) => (busyUntil.get(m) ?? 0) > now();
+  const keyOf = (m: string) => scope + m;
+  const resting = (m: string) => (busyUntil.get(keyOf(m)) ?? 0) > now();
   const order = [...models.filter((m) => !resting(m)), ...models.filter(resting)];
   let last: unknown = new AiError(tx('Kullanılabilen bir Gemini modeli bulunamadı.'), 'other');
   for (const model of order) {
     try {
       const result = await run(model);
-      busyUntil.delete(model);
+      busyUntil.delete(keyOf(model));
       return { result, model };
     } catch (e) {
       last = e;
       if (!isModelUnavailable(e)) throw e;
-      busyUntil.set(model, now() + COOL_DOWN_MS);
+      busyUntil.set(keyOf(model), now() + COOL_DOWN_MS);
     }
   }
   throw last;

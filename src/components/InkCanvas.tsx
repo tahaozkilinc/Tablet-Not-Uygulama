@@ -4,9 +4,14 @@
  * - Tek parmak ya da kalem: yazar (ya da silgi secildiyse siler).
  * - Iki parmak: sayfayi kaydirir; parmaklari acip kapatinca yakinlastirir /
  *   uzaklastirir (1x - 4x, parmaklarin ortasina gore).
- * - "Yazi" araci: dokunulan yere klavyeyle yazilacak bir metin kutusu acar.
+ * - "Yazi" araci: dokunulan yere klavyeyle yazilacak bir metin kutusu acar
+ *   (yazi ust karttaki duzenleyicide yazilir, burada canli gorunur); acik
+ *   kutu surukleyerek tasinir.
  * - "Yalnizca kalemle yaz" acikken parmak her zaman kaydirir; bu, avucunuzu
  *   ekrana dayayarak yazarken istenmeyen cizgileri onler.
+ * - Kalemin yan tusu basiliyken (ayarlara gore) kalem siler ya da secim cizer:
+ *   daire icine alinan / alti cizilen yazi yapay zekayla arastirilir. Kalemin
+ *   silgi ucu her zaman siler.
  *
  * Cizim sirasindaki aktif cizgi UI is parcaciginda (Reanimated worklet) uretilir,
  * boylece kalem gecikmesi minimumda kalir. Kalem kalkinca darbe JS tarafina
@@ -15,6 +20,7 @@
 import {
   Canvas,
   createPicture,
+  DashPathEffect,
   Group,
   PaintStyle,
   Path,
@@ -24,14 +30,16 @@ import {
   StrokeCap,
   StrokeJoin,
 } from '@shopify/react-native-skia';
-import { type ComponentRef, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type LayoutChangeEvent, Platform, Pressable, Text as RNText, StyleSheet, TextInput, View, type ViewStyle } from 'react-native';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type LayoutChangeEvent, Platform, Pressable, Text as RNText, StyleSheet, View, type ViewStyle } from 'react-native';
 import { GestureDetector, PointerType, usePanGesture, usePinchGesture, useSimultaneousGestures } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { tx } from '@/i18n';
 import { hitTest, simplify, uid } from '@/lib/ink';
+import { subscribePen } from '@/lib/penButton';
+import type { PenButtonAction } from '@/lib/settings';
 import { pathForStroke } from '@/lib/render';
 import { type NoteText, PAGE_WIDTH, type Stroke } from '@/lib/types';
 
@@ -47,12 +55,8 @@ export const LINE_GAP = 64;
 export const TEXT_SIZES = { small: 22, medium: 28, large: 36 } as const;
 /** Kucuk yazi yarim satir aralikla, digerleri defter satiriyla hizalanir. */
 const lineHeightFor = (size: number) => (size <= 24 ? LINE_GAP / 2 : LINE_GAP);
-/** Duzenlenen kutunun genisligi: yazilanin uzunluguna gore (sayfanin sagina tasmaz). */
-const editWidth = (item: NoteText) => {
-  const size = item.size ?? TEXT_SIZE;
-  const longest = Math.max(4, ...item.text.split('\n').map((l) => l.length + 1));
-  return Math.min(textBoxWidth(item.x), Math.max(160, longest * size * 0.56 + 28));
-};
+/** Kutunun yaslandigi satir yuksekligi (tasirken satira oturtmak icin). */
+export const textLineHeight = lineHeightFor;
 const MAX_ZOOM = 4;
 
 /** Metin kutusunun genisligi: bulundugu yerden sayfanin sagina kadar. */
@@ -85,8 +89,16 @@ export interface InkCanvasProps {
   editingTextId?: string | null;
   /** "Yazi" aracinda dokunulan nokta (sayfa birimi) ve varsa ustune dokunulan metin. */
   onTextTap?: (x: number, y: number, hitId: string | null) => void;
-  onTextChange?: (id: string, text: string) => void;
+  /** Acik kutu surukleyerek tasindi (sayfa biriminde kayma). */
+  onTextMove?: (id: string, dx: number, dy: number) => void;
+  /** Kalemin yan tusu basili tutulunca ne olur (Ayarlar > Yazma). */
+  penButton?: PenButtonAction;
+  /** Yan tusla cizilen secim bitti (sayfa biriminde noktalar). */
+  onLasso?: (points: number[]) => void;
 }
+
+/** Bir darbe sirasinda gecerli arac: kalem, silgi ya da secim (kalem tusuyla). */
+type StrokeTool = 'pen' | 'eraser' | 'lasso';
 
 const ERASER_RADIUS = 14;
 const clampW = (v: number, max: number) => {
@@ -124,7 +136,9 @@ export function InkCanvas({
   texts,
   editingTextId,
   onTextTap,
-  onTextChange,
+  onTextMove,
+  penButton = 'none',
+  onLasso,
 }: InkCanvasProps) {
   const t = useTheme();
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -151,6 +165,15 @@ export function InkCanvas({
   const toolSV = useSharedValue<InkTool>(tool);
   const pencilOnlySV = useSharedValue(pencilOnly);
   const scrollableSV = useSharedValue(scrollable);
+  // Kalemin yan tusu / silgi ucu (yerel modulden ya da tarayicidan gelir) ve ayar.
+  const penBtnSV = useSharedValue(false);
+  const penEraserSV = useSharedValue(false);
+  const penActionSV = useSharedValue<PenButtonAction>(penButton);
+  const strokeTool = useSharedValue<StrokeTool>('pen');
+  // Kalem tusuyla cizilen secim cizgisi: kesik cizgi, kalem kalkinca yavasca kaybolur.
+  const lassoPath = useSharedValue(Skia.Path.Make());
+  const lassoOpacity = useSharedValue(0);
+  const lassoFill = useDerivedValue(() => lassoOpacity.value * 0.1);
 
   const livePath = useSharedValue(Skia.Path.Make());
   // Cizim motorunu onceden isitmak icin kenar boslugunda kagit renginde kucuk bir egri.
@@ -165,7 +188,13 @@ export function InkCanvas({
   const pendingPath = useSharedValue(Skia.Path.Make());
   const pendingBuilder = useSharedValue<SkPathBuilder | null>(null);
   const livePoints = useSharedValue<number[]>([]);
-  const mode = useSharedValue<0 | 1 | 2 | 3>(0); // 0 bos, 1 yaziyor, 2 kaydiriyor, 3 yazi kutusu dokunusu
+  const mode = useSharedValue<0 | 1 | 2 | 3 | 4>(0); // 0 bos, 1 yaziyor, 2 kaydiriyor, 3 yazi kutusu dokunusu, 4 kutuyu tasiyor
+  // Acik yazi kutusunun sayfadaki yeri (sayfa birimi) ve tasinirken kayma.
+  const editBox = useSharedValue({ on: 0, x: 0, y: 0, w: 0, h: 0 });
+  const dragDX = useSharedValue(0);
+  const dragDY = useSharedValue(0);
+  const dragX0 = useSharedValue(0);
+  const dragY0 = useSharedValue(0);
   const eraserX = useSharedValue(-1000);
   const eraserY = useSharedValue(-1000);
 
@@ -187,6 +216,17 @@ export function InkCanvas({
     pencilOnlySV.value = pencilOnly;
     scrollableSV.value = scrollable;
   }, [pencilOnly, scrollable, pencilOnlySV, scrollableSV]);
+  useEffect(() => {
+    penActionSV.value = penButton === 'research' && !onLasso ? 'none' : penButton;
+  }, [penButton, onLasso, penActionSV]);
+  useEffect(
+    () =>
+      subscribePen((st) => {
+        penBtnSV.value = st.button;
+        penEraserSV.value = st.eraser;
+      }),
+    [penBtnSV, penEraserSV],
+  );
 
   const commitStroke = useCallback(
     (points: number[]) => {
@@ -217,17 +257,22 @@ export function InkCanvas({
 
   const ping = useCallback(() => onActivity?.(), [onActivity]);
   const eraseEnd = useCallback(() => onEraseEnd?.(), [onEraseEnd]);
+  const lassoDone = useCallback((pts: number[]) => onLasso?.(pts), [onLasso]);
 
   // Olculen metin kutulari (sayfa birimi): dokunulan yerde metin var mi?
   const boxes = useRef(new Map<string, { x: number; y: number; w: number; h: number }>());
-  // Acik kutu odagi kaybetse de (ornegin ust cubuktan boyut secilince) duzenleme surer;
-  // kutu sayfada baska yere dokununca ya da arac degisince kapanir. Boyut degisince
-  // imlec kutuya geri doner.
-  const editInput = useRef<ComponentRef<typeof TextInput>>(null);
-  const editingSize = texts?.find((x) => x.id === editingTextId)?.size;
+  const editing = texts?.find((x) => x.id === editingTextId) ?? null;
   useEffect(() => {
-    if (editingTextId) editInput.current?.focus();
-  }, [editingTextId, editingSize]);
+    if (!editingTextId) editBox.value = { on: 0, x: 0, y: 0, w: 0, h: 0 };
+  }, [editingTextId, editBox]);
+  // Kutu yeni yerine yazilinca surukleme kaymasi sifirlanir.
+  useEffect(() => {
+    dragDX.value = 0;
+    dragDY.value = 0;
+  }, [editing?.x, editing?.y, dragDX, dragDY]);
+  const moveText = (dx: number, dy: number) => {
+    if (editingTextId) onTextMove?.(editingTextId, dx, dy);
+  };
   const textTap = (px: number, py: number, screenY: number) => {
     let hit: string | null = null;
     for (const item of texts ?? []) {
@@ -237,11 +282,11 @@ export function InkCanvas({
         break;
       }
     }
-    // Telefonda klavye ekranin altini kapatir: yeni kutu asagidaysa sayfa yukari kayar.
-    if (!hit && Platform.OS !== 'web' && size.h > 0 && screenY > size.h * 0.45) {
+    // Telefonda klavye ekranin altini kapatir: kutu asagidaysa sayfa yukari kayar.
+    if (Platform.OS !== 'web' && size.h > 0 && screenY > size.h * 0.32) {
       const S = scale * zoom.value;
       const maxY = Math.max(0, height * S - size.h);
-      scrollY.set(withTiming(Math.min(maxY, scrollY.value + (screenY - size.h * 0.3)), { duration: 200 }));
+      scrollY.set(withTiming(Math.min(maxY, scrollY.value + (screenY - size.h * 0.14)), { duration: 200 }));
     }
     onTextTap?.(px, py, hit);
   };
@@ -281,7 +326,8 @@ export function InkCanvas({
     const b = liveBuilder.value;
     if (!b) return;
     b.quadTo(lx, ly, (lx + px) / 2, (ly + py) / 2);
-    livePath.value = b.build();
+    if (strokeTool.value === 'lasso') lassoPath.value = b.build();
+    else livePath.value = b.build();
   };
 
   const pan = usePanGesture({
@@ -292,7 +338,25 @@ export function InkCanvas({
       const s = scaleSV.value * zoom.value;
       const px = (e.x + scrollX.value) / s;
       const py = (e.y + scrollY.value) / s;
-      if (toolSV.value === 'text' && e.numberOfPointers < 2) {
+      // Kalemin silgi ucu her zaman siler; yan tus basiliysa ayardaki is yapilir.
+      let alt: StrokeTool | null = null;
+      if (e.pointerType === PointerType.STYLUS && e.numberOfPointers < 2) {
+        if (penEraserSV.value) alt = 'eraser';
+        else if (penBtnSV.value && penActionSV.value !== 'none') alt = penActionSV.value === 'eraser' ? 'eraser' : 'lasso';
+      }
+      if (!alt && toolSV.value === 'text' && e.numberOfPointers < 2) {
+        const eb = editBox.value;
+        if (eb.on && px >= eb.x - 16 && px <= eb.x + eb.w + 16 && py >= eb.y - 16 && py <= eb.y + eb.h + 16) {
+          // Acik kutunun ustunden surukleme kutuyu tasir.
+          mode.set(4);
+          dragX0.set(px);
+          dragY0.set(py);
+          tapX.set(e.x);
+          tapY.set(e.y);
+          tapPx.set(px);
+          tapPy.set(py);
+          return;
+        }
         // Yazi araci: kisa dokunus metin kutusu acar, surukleme sayfayi kaydirir.
         mode.set(3);
         tapX.set(e.x);
@@ -302,12 +366,14 @@ export function InkCanvas({
         return;
       }
       const fingerScrolls = pencilOnlySV.value && e.pointerType === PointerType.TOUCH;
-      if (e.numberOfPointers >= 2 || fingerScrolls || toolSV.value === 'hand') {
+      if (!alt && (e.numberOfPointers >= 2 || fingerScrolls || toolSV.value === 'hand')) {
         mode.value = scrollableSV.value ? 2 : 0;
         return;
       }
       mode.value = 1;
-      if (toolSV.value === 'eraser') {
+      const st: StrokeTool = alt ?? (toolSV.value === 'eraser' ? 'eraser' : 'pen');
+      strokeTool.value = st;
+      if (st === 'eraser') {
         eraserX.value = px;
         eraserY.value = py;
         scheduleOnRN(eraseAt, px, py);
@@ -317,31 +383,42 @@ export function InkCanvas({
       b.moveTo(px, py);
       b.lineTo(px + 0.01, py + 0.01);
       liveBuilder.value = b;
-      livePath.value = b.build();
       livePoints.value = [px, py];
+      if (st === 'lasso') {
+        lassoOpacity.value = 1;
+        lassoPath.value = b.build();
+        return;
+      }
+      livePath.value = b.build();
       scheduleOnRN(ping);
     },
     onActivate: (e) => {
       'worklet';
       if (pinching.value) return;
-      if (mode.value === 1 && toolSV.value === 'pen' && e.numberOfPointers < 2) extendStroke(e.x, e.y);
+      if (mode.value === 1 && strokeTool.value !== 'eraser' && e.numberOfPointers < 2) extendStroke(e.x, e.y);
     },
     onUpdate: (e) => {
       'worklet';
       // Iki parmakla yakinlastirirken kaydirmayi yakinlastirma hareketi yapar.
       if (pinching.value) return;
       const s = scaleSV.value * zoom.value;
+      if (mode.value === 4) {
+        dragDX.set((e.x + scrollX.value) / s - dragX0.value);
+        dragDY.set((e.y + scrollY.value) / s - dragY0.value);
+        return;
+      }
       if (mode.value === 3) {
         const dx = e.x - tapX.value;
         const dy = e.y - tapY.value;
         if (dx * dx + dy * dy <= 100) return;
         mode.set(scrollableSV.value ? 2 : 0);
       }
-      if (e.numberOfPointers >= 2 && mode.value === 1 && toolSV.value === 'pen') {
+      if (e.numberOfPointers >= 2 && mode.value === 1 && strokeTool.value !== 'eraser') {
         // Ikinci parmak geldi: kisa bir baslangic cizgisini iptal et ve kaydirmaya gec.
         if (livePoints.value.length < 24 && scrollableSV.value) {
           liveBuilder.value = null;
           livePath.value = Skia.Path.Make();
+          lassoPath.value = Skia.Path.Make();
           livePoints.value = [];
           mode.value = 2;
         }
@@ -354,7 +431,7 @@ export function InkCanvas({
       if (mode.value !== 1) return;
       const px = (e.x + scrollX.value) / s;
       const py = (e.y + scrollY.value) / s;
-      if (toolSV.value === 'eraser') {
+      if (strokeTool.value === 'eraser') {
         const dx = px - eraserX.value;
         const dy = py - eraserY.value;
         if (dx * dx + dy * dy > 16) {
@@ -369,13 +446,40 @@ export function InkCanvas({
     onFinalize: (e) => {
       'worklet';
       // Kalemin kalktigi yer de cizgiye eklenir (son hareket olayi kacmis olabilir).
-      if (mode.value === 1 && toolSV.value === 'pen' && !e.canceled && !pinching.value) extendStroke(e.x, e.y);
+      if (mode.value === 1 && strokeTool.value !== 'eraser' && !e.canceled && !pinching.value) extendStroke(e.x, e.y);
       if (mode.value === 3) {
         mode.set(0);
         scheduleOnRN(textTap, tapPx.value, tapPy.value, tapY.value);
         return;
       }
-      if (mode.value === 1 && toolSV.value === 'pen' && livePoints.value.length >= 2) {
+      if (mode.value === 4) {
+        mode.set(0);
+        const dx = dragDX.value;
+        const dy = dragDY.value;
+        if (dx * dx + dy * dy < 36 || e.canceled) {
+          // Yerinde dokunus: kutu acik kalir (duzenleyici yeniden odaklanir).
+          dragDX.set(0);
+          dragDY.set(0);
+          if (!e.canceled) scheduleOnRN(textTap, tapPx.value, tapPy.value, tapY.value);
+        } else {
+          scheduleOnRN(moveText, dx, dy);
+        }
+        return;
+      }
+      if (mode.value === 1 && strokeTool.value === 'lasso') {
+        // Secim bitti: cizgi kapanir, bir an gorunur kalir ve kaybolur.
+        const pts = livePoints.value.slice();
+        const b = liveBuilder.value;
+        if (b) {
+          b.close();
+          lassoPath.value = b.build();
+        }
+        liveBuilder.value = null;
+        livePoints.value = [];
+        lassoOpacity.value = withSequence(withTiming(1, { duration: 0 }), withDelay(700, withTiming(0, { duration: 500 })));
+        if (!e.canceled && pts.length >= 2) scheduleOnRN(lassoDone, pts);
+      }
+      if (mode.value === 1 && strokeTool.value === 'pen' && livePoints.value.length >= 2) {
         const pts = livePoints.value.slice();
         const pb = pendingBuilder.value ?? Skia.PathBuilder.Make();
         pb.addPath(livePath.value);
@@ -388,7 +492,7 @@ export function InkCanvas({
         // kurulan otomatik okuma zamanlayicisi hemen iptal olur.
         scheduleOnRN(commitStroke, pts);
       }
-      if (mode.value === 1 && toolSV.value === 'eraser') scheduleOnRN(eraseEnd);
+      if (mode.value === 1 && strokeTool.value === 'eraser') scheduleOnRN(eraseEnd);
       eraserX.value = -1000;
       eraserY.value = -1000;
       mode.value = 0;
@@ -405,6 +509,7 @@ export function InkCanvas({
       if (mode.value === 1) {
         liveBuilder.set(null);
         livePath.set(Skia.Path.Make());
+        lassoPath.set(Skia.Path.Make());
         livePoints.set([]);
       }
       mode.set(2);
@@ -483,6 +588,7 @@ export function InkCanvas({
   const textLayerStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: -scrollX.value }, { translateY: -scrollY.value }, { scale: scaleSV.value * zoom.value }],
   }));
+  const dragStyle = useAnimatedStyle(() => ({ transform: [{ translateX: dragDX.value }, { translateY: dragDY.value }] }));
   const eraserCenter = useDerivedValue(() => ({ x: eraserX.value, y: eraserY.value }));
   const eraserPath = useDerivedValue(() => Skia.Path.Circle(eraserCenter.value.x, eraserCenter.value.y, ERASER_RADIUS));
   const scrollThumb = useDerivedValue(() => {
@@ -493,8 +599,17 @@ export function InkCanvas({
     return Skia.Path.RRect(Skia.RRectXY(Skia.XYWHRect(size.w - 6, y, 3, thumbH), 1.5, 1.5));
   });
 
+  // Tuvalin ustune bir sey acilip kapaninca (ornegin yazi duzenleyicisi) sayfa
+  // ekranda yerinde kalsin: ust kenarin kaymasi kadar kaydirilir.
+  const lastTop = useRef<number | null>(null);
   const onLayout = (e: LayoutChangeEvent) => {
-    const { width: w, height: h } = e.nativeEvent.layout;
+    const { width: w, height: h, y } = e.nativeEvent.layout;
+    if (lastTop.current !== null && y !== lastTop.current && w === size.w) {
+      const S = scale * zoom.value;
+      const maxY = Math.max(0, height * S - h);
+      scrollY.set(clampW(scrollY.value + (y - lastTop.current), maxY));
+    }
+    lastTop.current = y;
     setSize({ w, h });
   };
 
@@ -527,9 +642,13 @@ export function InkCanvas({
                   strokeCap="round"
                   strokeJoin="round"
                 />
-                {tool === 'eraser' && (
-                  <Path path={eraserPath} style="stroke" strokeWidth={1.5} color={PAPER.muted} />
-                )}
+                {/* Silgi halkasi: silgi araci, silgi ucu ya da kalem tusuyla silerken gorunur
+                    (silinmiyorken sayfanin disindadir). */}
+                <Path path={eraserPath} style="stroke" strokeWidth={1.5} color={PAPER.muted} />
+                <Path path={lassoPath} style="fill" color={t.accent} opacity={lassoFill} />
+                <Path path={lassoPath} style="stroke" strokeWidth={2.5} color={t.accent} opacity={lassoOpacity} strokeCap="round" strokeJoin="round">
+                  <DashPathEffect intervals={[10, 8]} />
+                </Path>
               </Group>
               <Path path={scrollThumb} color={PAPER.thumb} />
             </Canvas>
@@ -544,25 +663,20 @@ export function InkCanvas({
             const size = item.size ?? TEXT_SIZE;
             const font = { fontSize: size, lineHeight: lineHeightFor(size) };
             const box = { left: item.x, top: item.y };
+            const isEditing = item.id === editingTextId;
             const record = (e: LayoutChangeEvent) => {
               const l = e.nativeEvent.layout;
               boxes.current.set(item.id, { x: l.x, y: l.y, w: l.width, h: l.height });
+              if (isEditing) editBox.value = { on: 1, x: l.x, y: l.y, w: l.width, h: l.height };
             };
-            return item.id === editingTextId ? (
-              <TextInput
+            return isEditing ? (
+              <Animated.View
                 key={item.id}
-                value={item.text}
-                onChangeText={(v) => onTextChange?.(item.id, v)}
-                ref={editInput}
                 onLayout={record}
-                autoFocus
-                multiline
-                scrollEnabled={false}
-                placeholder={tx('Yazın…')}
-                placeholderTextColor={PAPER.muted}
-                accessibilityLabel={tx('Klavyeyle yazı')}
-                style={[styles.text, styles.editing, box, font, { width: editWidth(item), color: item.color, fontFamily: fonts.body, borderColor: t.accent }]}
-              />
+                pointerEvents="none"
+                style={[styles.editing, { left: item.x - 4, top: item.y - 4, maxWidth: textBoxWidth(item.x) + 8, minWidth: 120, borderColor: t.accent }, dragStyle]}>
+                <RNText style={[font, { color: item.text ? item.color : PAPER.muted, fontFamily: fonts.body }]}>{item.text || tx('Yazın…')}</RNText>
+              </Animated.View>
             ) : (
               <RNText key={item.id} onLayout={record} pointerEvents="none" style={[styles.text, box, font, { maxWidth: textBoxWidth(item.x), color: item.color, fontFamily: fonts.body }]}>
                 {item.text}
@@ -583,7 +697,7 @@ export function InkCanvas({
 const styles = StyleSheet.create({
   textLayer: { position: 'absolute', left: 0, top: 0, transformOrigin: 'top left' },
   text: { position: 'absolute', paddingHorizontal: 4, paddingVertical: 0 },
-  editing: { borderWidth: 1.5, borderRadius: 6, borderStyle: 'dashed', backgroundColor: 'rgba(255,255,255,0.85)', outlineStyle: 'none' } as object,
+  editing: { position: 'absolute', paddingHorizontal: 6, paddingVertical: 2, borderWidth: 2, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.9)' },
   zoomPill: {
     position: 'absolute',
     left: 12,

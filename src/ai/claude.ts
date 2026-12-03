@@ -24,7 +24,9 @@ export class AiError extends Error {
   readonly userFacing = true;
   constructor(
     message: string,
-    public readonly code: 'auth' | 'rate' | 'refusal' | 'network' | 'bad_output' | 'payment' | 'quota' | 'guest' | 'other',
+    public readonly code: 'auth' | 'rate' | 'refusal' | 'network' | 'bad_output' | 'payment' | 'quota' | 'guest' | 'busy' | 'other',
+    /** 'busy': sunucunun onerdigi yeniden deneme suresi (saniye). */
+    public readonly retryAfter?: number,
   ) {
     super(message);
   }

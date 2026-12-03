@@ -31,15 +31,17 @@ async function post<T>(baseUrl: string, token: string, path: string, body: unkno
   } catch {
     throw new AiError(tx('Sunucuya bağlanılamadı. Adresi ve internet bağlantısını kontrol edin.'), 'network');
   }
-  const json = (await res.json().catch(() => null)) as { error?: string; code?: string } | T | null;
+  const json = (await res.json().catch(() => null)) as { error?: string; code?: string; retryAfter?: number } | T | null;
   if (!res.ok) {
-    const e = json as { error?: string; code?: string } | null;
+    const e = json as { error?: string; code?: string; retryAfter?: number } | null;
     // 402: deneme bitti / abonelik yok -> uygulama abonelik ekranini gosterir.
     // Misafirin deneme hakki bitti ya da misafir denemesi yogun: uye olmaya yonlendirilir.
     const code: AiError['code'] =
       e?.code === 'guest_limit' || e?.code === 'guest_busy' || e?.code === 'guest'
         ? 'guest'
-        : res.status === 402
+        : e?.code === 'busy'
+          ? 'busy'
+          : res.status === 402
           ? 'payment'
           : res.status === 401
             ? 'auth'
@@ -47,7 +49,9 @@ async function post<T>(baseUrl: string, token: string, path: string, body: unkno
               ? 'rate'
               : 'other';
     // Sunucunun mesaji Turkcedir; uygulama Ingilizceyse sozlukten cevrilir.
-    throw new AiError(e?.error ? tx(e.error) : tx('Sunucu hatası ({0})', res.status), code);
+    // Yogunlukta sunucu ne zaman yeniden denenecegini soyler (uygulama kendisi dener).
+    const retryAfter = code === 'busy' && typeof e?.retryAfter === 'number' && Number.isFinite(e.retryAfter) ? Math.min(120, Math.max(3, e.retryAfter)) : undefined;
+    throw new AiError(e?.error ? tx(e.error) : tx('Sunucu hatası ({0})', res.status), code, retryAfter);
   }
   return json as T;
 }

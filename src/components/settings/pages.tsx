@@ -314,6 +314,33 @@ function WritingSettings() {
           last
         />
       </Section>
+      {/* Apple Pencil'da yan tus yok; iPhone / iPad'de gosterilmez. */}
+      {Platform.OS !== 'ios' ? (
+        <Section
+          title={tx('Kalem tuşu')}
+          footer={
+            s.penButton === 'research'
+              ? tx('Kalemin yan tuşunu basılı tutup bir yazıyı daire içine alın ya da altını çizin: Hatt o yazıyı yapay zekayla araştırır, cevabı notun yanına yazar.')
+              : s.penButton === 'eraser'
+                ? tx('Kalemin yan tuşunu basılı tutarken kalem siler; tuşu bırakınca yazmaya devam eder. Kalemin silgi ucu her zaman siler.')
+                : tx('Kalemin yan tuşu bir şey yapmaz. Kalemin silgi ucu her zaman siler.')
+          }>
+          <View style={{ padding: 12, gap: 8 }}>
+            <Text variant="subhead" color={t.secondary}>
+              {tx('Yan tuşu basılı tutunca')}
+            </Text>
+            <Segmented
+              value={s.penButton}
+              onChange={(penButton) => void updateSettings({ penButton })}
+              options={[
+                { value: 'eraser', label: tx('Silgi') },
+                { value: 'research', label: tx('AI ile araştır') },
+                { value: 'none', label: tx('Kapalı') },
+              ]}
+            />
+          </View>
+        </Section>
+      ) : null}
       <Section title={tx('Okuma')} footer={tx('Hatt siz yazmayı bıraktıktan bu kadar süre sonra el yazınızı okur ve temiz metne çevirir.')}>
         <View style={{ padding: 12, gap: 8 }}>
           <Text variant="subhead" color={t.secondary}>

@@ -84,8 +84,14 @@ adb shell input text "Toplanti%snotu"
 sleep 2
 alive klavye
 ui see 5 "Toplanti notu" || fail "klavyeyle yazilan metin gorunmedi"
+ui see 5 "=Bitti|=Done" || fail "yazi duzenleyicisi (Bitti) gorunmedi"
 shot 07-klavye
-# Kalem aracina donunce yazi kutusu kapanir ve klavye iner
+# "Bitti": duzenleyici kapanir, yazi sayfada kalir
+ui tap 5 "=Bitti|=Done" || fail "Bitti dugmesi"
+sleep 2
+ui absent 3 "=Bitti|=Done" || fail "duzenleyici kapanmadi"
+ui see 5 "Toplanti notu" || fail "yazi Bitti'den sonra kayboldu"
+alive "yazi kutusu kapandi"
 ui tap 5 "=Kalem|=Pen" || fail "kalem aracina donus"
 sleep 2
 

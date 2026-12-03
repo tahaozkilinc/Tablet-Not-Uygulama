@@ -621,3 +621,70 @@ describe('yardimcilar', () => {
 });
 
 afterAll(() => {});
+
+describe('yogunluk kapisi (10.000 es zamanli kullanici)', () => {
+  const G = '44444444-4444-4444-8444-444444444444';
+  const guestToken = () => token({ sub: G, is_anonymous: true, email: undefined });
+  const closed = { take: async () => false };
+
+  it('kapi doluysa okuma "yogun" (503) doner, ne zaman tekrar denenecegi soylenir, Gemini cagrilmaz', async () => {
+    await stop();
+    await start({}, { aiGate: closed });
+    const r = await req('/v1/analyze', { token: await token({ sub: B }), body: analyzeBody() });
+    expect(r.status).toBe(503);
+    const body = (await r.json()) as { code: string; retryAfter: number; error: string };
+    expect(body.code).toBe('busy');
+    expect(body.retryAfter).toBeGreaterThanOrEqual(10);
+    expect(body.retryAfter).toBeLessThanOrEqual(20);
+    expect(Number(r.headers.get('retry-after'))).toBe(body.retryAfter);
+    expect(body.error).toMatch(/otomatik/);
+    expect(calls.freeAnalyze).toHaveLength(0);
+  });
+
+  it('Pro aboneler (Claude) kapiya takilmaz', async () => {
+    await stop();
+    await start({}, { aiGate: closed });
+    expect((await req('/v1/analyze', { token: await token(), body: analyzeBody() })).status).toBe(200);
+    expect(calls.analyze).toHaveLength(1);
+  });
+
+  it('sorular kisa bir sure bekler; jeton bosalirsa cevaplanir', async () => {
+    let n = 0;
+    const seen: string[] = [];
+    await stop();
+    await start({ gateWaitsMs: [5, 5] }, { aiGate: { take: async (p) => (seen.push(p), ++n >= 3) } });
+    const r = await req('/v1/answer', { token: await token({ sub: B }), body: answerBody() });
+    expect(r.status).toBe(200);
+    expect(seen).toEqual(['answer', 'answer', 'answer']);
+    expect(calls.freeAnswer).toHaveLength(1);
+  });
+
+  it('bekledikten sonra da yer yoksa soru "yogun" doner', async () => {
+    await stop();
+    await start({ gateWaitsMs: [1, 1] }, { aiGate: closed });
+    const r = await req('/v1/answer', { token: await token({ sub: B }), body: answerBody() });
+    expect(r.status).toBe(503);
+    expect(((await r.json()) as { code: string }).code).toBe('busy');
+    expect(calls.freeAnswer).toHaveLength(0);
+  });
+
+  it('yogunlukta misafirin deneme hakki harcanmaz', async () => {
+    const seen: [string, number][] = [];
+    await stop();
+    await start({ gateWaitsMs: [1] }, { aiGate: closed, guestUsage: async (_u, kind, _l, _g, delta = 1) => (seen.push([kind, delta]), 'ok') }, { allowGuests: true });
+    const r = await req('/v1/analyze', { token: await guestToken(), body: analyzeBody() });
+    expect(r.status).toBe(503);
+    expect(((await r.json()) as { code: string }).code).toBe('busy');
+    expect(seen).toEqual([]);
+  });
+
+  it('kapi oncelikleri: Pro > soru > okuma > misafir', async () => {
+    const seen: string[] = [];
+    await stop();
+    await start({}, { aiGate: { take: async (p) => (seen.push(p), true) } }, { allowGuests: true });
+    await req('/v1/analyze', { token: await token({ sub: B }), body: analyzeBody() });
+    await req('/v1/answer', { token: await token({ sub: B }), body: answerBody() });
+    await req('/v1/analyze', { token: await guestToken(), body: analyzeBody() });
+    expect(seen).toEqual(['read', 'answer', 'guest']);
+  });
+});

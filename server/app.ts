@@ -21,6 +21,7 @@ import { modelLabel } from '../src/ai/models';
 import type { AnalysisResult, AnalyzeInput, AnswerInput, AnswerResult } from '../src/ai/schema';
 import { AuthError, type AuthUser, isUuid, safeEqual, type TokenVerifier } from './auth';
 import { computeEntitlement, type Entitlement, type ProfileBilling, type ProStatus, proStatusFrom, type RcSubscriber, userIdsFromEvent } from './billing';
+import type { AiGate, AiPriority } from './aiGate';
 import { FREE_TIER_BLOCKED, type FreeAi } from './freeAi';
 import { AnalyzeSchema, AnswerSchema, WebhookSchema } from './validate';
 
@@ -50,6 +51,11 @@ export interface ServerConfig {
   guestReads?: number;
   guestDailyTotal?: number;
   trustProxy: boolean;
+  /**
+   * Hiz kapisi doluyken soru ve Pro isteklerinin bekledigi sureler (ms); her
+   * bekleyisten sonra kapi yeniden denenir. Okumalar beklemez (uygulama yeniden dener).
+   */
+  gateWaitsMs?: number[];
 }
 
 export interface Deps {
@@ -64,6 +70,8 @@ export interface Deps {
   };
   /** Ucretsiz plan yapay zekasi (Gemini). Yoksa ucretsiz kullanicilar okuma yapamaz. */
   freeAi?: FreeAi;
+  /** Ucretsiz modele giden isteklerin ortak hiz kapisi (bkz. aiGate.ts). Yoksa kapi yok. */
+  aiGate?: AiGate;
   profiles?: {
     get(uid: string): Promise<ProfileBilling | null>;
     setPro(uid: string, s: ProStatus): Promise<void>;
@@ -86,6 +94,8 @@ class HttpError extends Error {
     public status: number,
     message: string,
     public code = 'error',
+    /** Uygulamanin kac saniye sonra yeniden denemesi gerektigi (yogunlukta). */
+    public retryAfter?: number,
   ) {
     super(message);
   }
@@ -232,6 +242,31 @@ export function createHandler(deps: Deps) {
     }
   }
 
+  /**
+   * Ucretsiz modele gitmeden once ortak hiz kapisindan gecer. Kapi doluysa
+   * sorular kisa bir sure bekler; okumalar beklemez. Gecemezse "yogun" (503)
+   * doner ve uygulama kullaniciya hata gostermeden birazdan yeniden dener.
+   */
+  async function admit(priority: AiPriority) {
+    const gate = deps.aiGate;
+    if (!gate) return;
+    if (await gate.take(priority)) return;
+    const waits = priority === 'pro' || priority === 'answer' ? (cfg.gateWaitsMs ?? [1500, 3000]) : [];
+    for (const w of waits) {
+      await new Promise((r) => setTimeout(r, Math.round(w * (0.75 + Math.random() * 0.5))));
+      if (await gate.take(priority)) return;
+    }
+    const reading = priority === 'read' || priority === 'guest';
+    // Yeniden deneme zamanlari dagitilir ki bekleyenler ayni anda gelmesin.
+    const retryAfter = Math.round((reading ? 15 : 10) * (0.8 + Math.random() * 0.4));
+    throw new HttpError(
+      503,
+      reading ? 'Şu an çok yoğun; notunuz birazdan otomatik okunacak.' : 'Şu an çok yoğun; sorunuz birazdan otomatik cevaplanacak.',
+      'busy',
+      retryAfter,
+    );
+  }
+
   function requireFreeAi(): FreeAi {
     if (!deps.freeAi) throw new HttpError(503, 'Ücretsiz model şu an kullanılamıyor. Biraz sonra tekrar deneyin.', 'free_off');
     return deps.freeAi;
@@ -350,6 +385,7 @@ export function createHandler(deps: Deps) {
       const parsed = (kind === 'analyze' ? AnalyzeSchema : AnswerSchema).safeParse(await readJson(req, kind === 'analyze' ? cfg.maxBodyBytes : 256 * 1024));
       if (!parsed.success) throw new HttpError(400, 'Eksik ya da geçersiz alanlar.', 'bad_request');
       const free = requireFreeAi();
+      await admit(kind === 'answer' ? 'answer' : 'guest');
       await takeGuestTurn(user, kind);
       try {
         const { model: wanted, ...input } = parsed.data;
@@ -403,7 +439,10 @@ export function createHandler(deps: Deps) {
       return { status: 200, uid: user.id };
     }
     const { plan } = await entitlementOf(user.id);
+    // Pro ve Claude varsa istek Gemini'ye gitmez; kapi yalnizca ucretsiz model icindir.
+    const viaFree = !(plan === 'pro' && deps.ai);
     if (path === '/v1/analyze') {
+      if (viaFree && deps.freeAi) await admit(plan === 'pro' ? 'pro' : 'read');
       await rate(user, 'analyze', plan);
       if (plan === 'free' || !deps.ai) checkFreeRegion(req);
       const parsed = AnalyzeSchema.safeParse(await readJson(req, cfg.maxBodyBytes));
@@ -421,6 +460,7 @@ export function createHandler(deps: Deps) {
       return { status: 200, uid: user.id };
     }
     // /v1/answer
+    if (viaFree && deps.freeAi) await admit(plan === 'pro' ? 'pro' : 'answer');
     await rate(user, 'answer', plan);
     if (plan === 'free' || !deps.ai) checkFreeRegion(req);
     const parsed = AnswerSchema.safeParse(await readJson(req, 256 * 1024));
@@ -459,7 +499,12 @@ export function createHandler(deps: Deps) {
       if (status === 500) log({ level: 'error', reqId, error: e instanceof Error ? e.name : 'unknown' });
       // Okunmamis govdeyi bosalt ki baglanti duzgun kapansin.
       req.resume();
-      send(res, err.status, { error: err.message, code: err.code }, cors);
+      send(
+        res,
+        err.status,
+        { error: err.message, code: err.code, ...(err.retryAfter ? { retryAfter: err.retryAfter } : {}) },
+        { ...cors, ...(err.retryAfter ? { 'Retry-After': String(err.retryAfter) } : {}) },
+      );
     } finally {
       log({
         t: new Date(started).toISOString(),

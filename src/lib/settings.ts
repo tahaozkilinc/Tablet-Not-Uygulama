@@ -87,6 +87,12 @@ export interface Settings {
   textSize: 'small' | 'medium' | 'large';
   /** Acikken parmak yalnizca kaydirir, sadece kalem yazar (avuc reddi). */
   pencilOnly: boolean;
+  /**
+   * Kalemin yan tusu basili tutulurken ne olur: silgi, yapay zekayla arastirma
+   * (daire icine alinan ya da alti cizilen yazi arastirilir) ya da hicbir sey.
+   * Kalemin silgi ucu her zaman siler.
+   */
+  penButton: PenButtonAction;
   onboarded: boolean;
   /** Uygulamanin dili: cihazin dili (auto), Turkce ya da Ingilizce. */
   language: LangPref;
@@ -94,6 +100,8 @@ export interface Settings {
   theme: ThemeId;
   colorMode: ColorMode;
 }
+
+export type PenButtonAction = 'eraser' | 'research' | 'none';
 
 export const DEFAULT_SETTINGS: Settings = {
   // Ucretsiz surum: Google Gemini (ucretsiz anahtar). Claude ve ChatGPT de secilebilir.
@@ -121,6 +129,7 @@ export const DEFAULT_SETTINGS: Settings = {
   penWidth: 2.6,
   textSize: 'medium',
   pencilOnly: false,
+  penButton: 'eraser',
   onboarded: false,
   language: 'auto',
   theme: 'hatt',

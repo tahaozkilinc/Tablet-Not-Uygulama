@@ -18,7 +18,8 @@ import { nowContext, toLocalIso } from '@/lib/dates';
 import { canAutoTitle, isActionable, isAnswerable, mergeGlossary, mergeInsights } from '@/lib/insights';
 import { flushNote, getNote, updateNote } from '@/lib/notes';
 import { addToSystem, cancelReminder, scheduleReminder } from '@/lib/reminders';
-import { renderCalibrationSheet, renderNoteImageParts } from '@/lib/render';
+import { renderCalibrationSheet, renderNoteImageParts, renderStrokesPng } from '@/lib/render';
+import { researchQuery, selectedTypedText } from '@/lib/lasso';
 import { featuresActive, promptGuestSignup, refreshGuestUsage } from '@/lib/account';
 import { notifyAnswer, offerNotifications } from '@/lib/answerNotify';
 import { accessToken } from '@/lib/auth';
@@ -26,8 +27,9 @@ import { accountsEnabled, config, serverEnabled } from '@/lib/config';
 import { getApiKey, getMcpToken, getSettings, type McpServer, type Settings, updateSettings } from '@/lib/settings';
 import { uid } from '@/lib/ink';
 import { diffWords } from '@/lib/textdiff';
-import type { Insight, Note, NoteText } from '@/lib/types';
+import type { Insight, Note, NoteText, Stroke } from '@/lib/types';
 
+import { retryWhenBusy } from './busy';
 import { AiError, analyzeWithClaude, answerWithClaude, makeClaudeClient, toAiError } from './claude';
 import {
   analyzeWithGemini,
@@ -160,11 +162,12 @@ export async function accountModels() {
 
 async function callAnalyze(input: Omit<AnalyzeInput, 'model'>): Promise<AnalysisResult & { readBy?: string }> {
   // Hangi modelin kullanilacagina sunucu karar verir (secim gosterilmez).
-  if (!ownAi()) return analyzeRemote(config.apiUrl, await accountToken(), { ...input, model: '' });
+  // Yogunlukta sunucu 'busy' der; istek birazdan kendiliginden yeniden gonderilir.
+  if (!ownAi()) return retryWhenBusy(async () => analyzeRemote(config.apiUrl, await accountToken(), { ...input, model: '' }));
   const s = getSettings();
   if (s.provider === 'server') {
     if (!s.serverUrl) throw new AiError(tx('Sunucu adresi girilmemiş (Ayarlar).'), 'auth');
-    return analyzeRemote(s.serverUrl, await getApiKey('server'), { ...input, model: s.claudeModel });
+    return retryWhenBusy(async () => analyzeRemote(s.serverUrl, await getApiKey('server'), { ...input, model: s.claudeModel }));
   }
   const key = await getApiKey(s.provider);
   if (!key) throw new AiError(tx('Yapay zeka bağlantısı yok. Ayarlar > Yapay zeka bölümünden anahtar girin.'), 'auth');
@@ -190,10 +193,10 @@ async function callAnswer(input: Omit<AnswerInput, 'model' | 'mcpServers'>): Pro
         token: m.hasToken ? await getMcpToken(m.id) : undefined,
       })),
   );
-  if (!ownAi()) return answerRemote(config.apiUrl, await accountToken(), { ...input, model: '', mcpServers });
+  if (!ownAi()) return retryWhenBusy(async () => answerRemote(config.apiUrl, await accountToken(), { ...input, model: '', mcpServers }));
   if (s.provider === 'server') {
     if (!s.serverUrl) throw new AiError(tx('Sunucu adresi girilmemiş (Ayarlar).'), 'auth');
-    return answerRemote(s.serverUrl, await getApiKey('server'), { ...input, model: s.claudeModel, mcpServers });
+    return retryWhenBusy(async () => answerRemote(s.serverUrl, await getApiKey('server'), { ...input, model: s.claudeModel, mcpServers }));
   }
   const key = await getApiKey(s.provider);
   if (!key) throw new AiError(tx('Yapay zeka bağlantısı yok. Ayarlar > Yapay zeka bölümünden anahtar girin.'), 'auth');
@@ -671,6 +674,56 @@ export async function answerInsight(noteId: string, insightId: string): Promise<
     }
   } finally {
     answering.delete(insightId);
+    await flushNote(noteId);
+  }
+}
+
+/**
+ * Kalem tusuyla secilen yaziyi arastirir: yalnizca secilen parca okunur, nota
+ * "arastirma" olarak eklenir ve cevaplanir. Notun kendi okumasi degismez.
+ */
+export async function researchSelection(noteId: string, strokes: Stroke[], texts: NoteText[]): Promise<void> {
+  const typed = selectedTypedText(texts);
+  const id = uid('i');
+  const placeholder = tx('Seçilen yazı okunuyor…');
+  const ins: Insight = {
+    id,
+    kind: 'research',
+    text: typed || placeholder,
+    original: typed,
+    due: null,
+    assignee: null,
+    status: 'answering',
+    createdAt: Date.now(),
+    manual: true,
+    edited: true,
+  };
+  updateNote(noteId, (n) => ({ insights: [...n.insights, ins] }));
+  try {
+    let read = '';
+    const png = strokes.length ? renderStrokesPng(strokes) : null;
+    if (png) {
+      const res = await callAnalyze({
+        pageImages: [png],
+        personal: await personalContext(),
+        now: nowContext(),
+        meeting: null,
+        previousText: null,
+        typedText: null,
+      });
+      read = res.text.replace(/^\s*[-•]\s+/gm, '');
+    }
+    const query = researchQuery(read, typed);
+    if (!query) throw new AiError(tx('Seçilen yazı okunamadı. Yazıyı daire içine alıp yeniden deneyin.'), 'bad_output');
+    patchInsight(noteId, id, { text: query, original: query, status: 'open' });
+    await flushNote(noteId);
+    await answerInsight(noteId, id);
+  } catch (err) {
+    patchInsight(noteId, id, { status: 'error', text: typed || tx('Seçilen yazı'), answer: friendlyMessage(err) });
+    if (err instanceof AiError && err.code === 'guest') {
+      void refreshGuestUsage();
+      void promptGuestSignup();
+    }
     await flushNote(noteId);
   }
 }

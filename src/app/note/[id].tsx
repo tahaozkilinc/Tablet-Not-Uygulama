@@ -5,12 +5,14 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import type { ComponentRef } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { isConfigured, readNote, useReadState } from '@/ai';
-import { InkCanvas, type InkTool, LINE_GAP, TEXT_SIZES } from '@/components/InkCanvas';
+import { isConfigured, readNote, researchSelection, useReadState } from '@/ai';
+import { InkCanvas, type InkTool, LINE_GAP, TEXT_SIZE, TEXT_SIZES, textLineHeight } from '@/components/InkCanvas';
 import { DRAWER_TAB, DRAWER_TAB_TOP, PanelDrawer } from '@/components/PanelDrawer';
 import { SmartPanel } from '@/components/SmartPanel';
+import { TextComposer, type TextSizeKey } from '@/components/TextComposer';
 import { fonts, PEN_COLORS, PEN_WIDTHS, useTheme } from '@/components/theme';
 import { Tip } from '@/components/Tip';
 import { Button, IconButton, Text } from '@/components/ui';
@@ -21,6 +23,7 @@ import { isAnswerable } from '@/lib/insights';
 import { confirm, notify } from '@/lib/confirm';
 import { copyNote, emailNote, sharePdf } from '@/lib/export';
 import { uid } from '@/lib/ink';
+import { selectionFromLasso } from '@/lib/lasso';
 import { deleteNote, flushNoteSafe, peekNote, updateNote, useNote } from '@/lib/notes';
 import { updateSettings, useSettings } from '@/lib/settings';
 import { type Insight, type NoteText, PAGE_WIDTH, type Stroke } from '@/lib/types';
@@ -157,9 +160,18 @@ export default function NoteScreen() {
 
   // ---------------------------------------------------------------- klavyeyle yazi
   const [editingText, setEditingText] = useState<string | null>(null);
+  const composerInput = useRef<ComponentRef<typeof TextInput>>(null);
   const onTextTap = (x: number, y: number, hit: string | null) => {
-    // Baska bir yere dokunuldu: acik kutu kapanir (bossa silinir).
-    if (editingText && editingText !== hit) onTextDone(editingText);
+    if (editingText && hit === editingText) {
+      // Acik kutuya dokunuldu: klavye kapandiysa yeniden acilir.
+      composerInput.current?.focus();
+      return;
+    }
+    // Acik kutunun disina dokunuldu: kutu kapanir (bossa silinir); yeni kutu ikinci dokunusta acilir.
+    if (editingText) {
+      onTextDone(editingText);
+      if (!hit) return;
+    }
     if (hit) {
       setEditingText(hit);
       return;
@@ -173,12 +185,59 @@ export default function NoteScreen() {
     updateNote(id, (n) => ({ texts: (n.texts ?? []).map((x) => (x.id === tid ? { ...x, text, t: Date.now() } : x)) }));
     onActivity();
   };
+  /** Acik kutu surukleyerek tasindi: yeni yeri satira oturur, sayfanin disina tasmaz. */
+  const onTextMove = (tid: string, dx: number, dy: number) => {
+    updateNote(id, (n) => ({
+      texts: (n.texts ?? []).map((x) => {
+        if (x.id !== tid) return x;
+        const lh = textLineHeight(x.size ?? TEXT_SIZE);
+        return {
+          ...x,
+          x: Math.min(Math.max(12, x.x + dx), PAGE_WIDTH - 220),
+          y: Math.max(LINE_GAP / 2, Math.round((x.y + dy) / lh) * lh),
+          t: Date.now(),
+        };
+      }),
+    }));
+    scheduleRead();
+  };
   const onTextDone = (tid: string) => {
     // Bos birakilan kutu silinir; yazilan metin okunmak uzere siraya girer.
     updateNote(id, (n) => ({ texts: (n.texts ?? []).filter((x) => x.id !== tid || x.text.trim()) }));
     setEditingText((cur) => (cur === tid ? null : cur));
     scheduleRead();
   };
+  // ---------------------------------------------------------------- kalem tusuyla arastirma
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showToast = useCallback((msg: string) => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setToast(msg);
+    toastTimer.current = setTimeout(() => setToast(null), 2600);
+  }, []);
+  useEffect(() => () => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+  }, []);
+  const onLasso = useCallback(
+    (points: number[]) => {
+      const n = peekNote(id);
+      if (!n) return;
+      const sel = selectionFromLasso(points, n.strokes, n.texts ?? []);
+      if (!sel.strokes.length && !sel.texts.length) {
+        showToast(tx('Araştırmak istediğiniz yazıyı daire içine alın ya da altını çizin'));
+        return;
+      }
+      if (!aiReady) {
+        router.push({ pathname: '/settings/[section]', params: { section: 'ai' } });
+        return;
+      }
+      if (!featuresActive()) return;
+      showToast(tx('Seçilen yazı araştırılıyor…'));
+      void flushNoteSafe(id).then(() => researchSelection(id, sel.strokes, sel.texts));
+    },
+    [id, aiReady, showToast],
+  );
+
   const chooseTool = (next: InkTool) => {
     if (next !== 'text' && editingText) {
       Keyboard.dismiss();
@@ -320,12 +379,15 @@ export default function NoteScreen() {
       accessibilityLabel={tx('Kalem rengi')}
       accessibilityState={{ selected: settings.penColor === c }}
       onPress={() => {
-        setTool('pen');
         setPaletteOpen(false);
         void updateSettings({ penColor: c });
+        // Yazi aracinda renk, acik yazi kutusuna da uygulanir; diger araclarda kaleme gecilir.
+        if (tool === 'text') {
+          if (editingText) updateNote(id, (n) => ({ texts: (n.texts ?? []).map((x) => (x.id === editingText ? { ...x, color: c, t: Date.now() } : x)) }));
+        } else chooseTool('pen');
       }}
       style={styles.hit}>
-      <View style={[styles.colorDot, { borderColor: settings.penColor === c && tool === 'pen' ? t.accent : 'transparent' }]}>
+      <View style={[styles.colorDot, { borderColor: settings.penColor === c && (tool === 'pen' || tool === 'text') ? t.accent : 'transparent' }]}>
         <View style={[styles.colorInner, { backgroundColor: c, borderColor: t.swatchRing }]} />
       </View>
     </Pressable>
@@ -345,44 +407,29 @@ export default function NoteScreen() {
       </View>
     </Pressable>
   ));
-  // Yazi araci secilince kalinlik yerine yazi boyutu: kucuk / orta / buyuk.
-  const sizeLabel = { small: tx('Küçük yazı'), medium: tx('Orta yazı'), large: tx('Büyük yazı') } as const;
-  const textSizeButtons = (['small', 'medium', 'large'] as const).map((k, i) => {
-    const active = (settings.textSize ?? 'medium') === k;
-    return (
-      <Pressable
-        key={k}
-        accessibilityLabel={sizeLabel[k]}
-        accessibilityState={{ selected: active }}
-        onPress={() => {
-          setPaletteOpen(false);
-          void updateSettings({ textSize: k });
-          // Acik kutu da hemen bu boyuta gecer.
-          if (editingText) updateNote(id, (n) => ({ texts: (n.texts ?? []).map((x) => (x.id === editingText ? { ...x, size: TEXT_SIZES[k], t: Date.now() } : x)) }));
-        }}
-        style={styles.hit}>
-        <View style={[styles.widthBtn, active && { backgroundColor: t.accentSoft }]}>
-          <Text style={{ fontFamily: fonts.medium, fontSize: 12 + i * 4, color: t.label }}>A</Text>
-        </View>
-      </Pressable>
-    );
-  });
+  // Yazi kutusu duzenleyicisi (tuvalin ustundeki kart): boyut, silme, bitti.
+  const editingItem = editingText ? (note?.texts ?? []).find((x) => x.id === editingText) ?? null : null;
+  const editingSizeKey: TextSizeKey =
+    (Object.keys(TEXT_SIZES) as TextSizeKey[]).find((k) => TEXT_SIZES[k] === editingItem?.size) ?? settings.textSize ?? 'medium';
+  const setTextSize = (k: TextSizeKey) => {
+    void updateSettings({ textSize: k });
+    if (editingText) updateNote(id, (n) => ({ texts: (n.texts ?? []).map((x) => (x.id === editingText ? { ...x, size: TEXT_SIZES[k], t: Date.now() } : x)) }));
+  };
   const removeText = () => {
     if (!editingText) return;
     const tid = editingText;
     setEditingText(null);
+    Keyboard.dismiss();
     updateNote(id, (n) => ({ texts: (n.texts ?? []).filter((x) => x.id !== tid) }));
     scheduleRead();
   };
-  const sizeGroup =
-    tool === 'text' ? (
-      <>
-        {textSizeButtons}
-        {editingText ? <IconButton name="trash" label={tx('Yazıyı sil')} color={t.danger} onPress={removeText} /> : null}
-      </>
-    ) : (
-      widthButtons
-    );
+  const finishText = () => {
+    if (!editingText) return;
+    Keyboard.dismiss();
+    onTextDone(editingText);
+  };
+  // Yazi aracinda kalinlik dugmeleri gizlenir (boyut duzenleyici kartta).
+  const sizeGroup = tool === 'text' ? null : widthButtons;
   const divider = (key?: string) => <View key={key} style={[styles.divider, { backgroundColor: t.separator }]} />;
 
   const toolbar = (
@@ -406,7 +453,7 @@ export default function NoteScreen() {
       ) : (
         <>
           {colorButtons}
-          {divider()}
+          {sizeGroup ? divider() : null}
           {sizeGroup}
         </>
       )}
@@ -567,7 +614,7 @@ export default function NoteScreen() {
           <Pressable style={[StyleSheet.absoluteFill, { zIndex: 9 }]} accessibilityLabel={tx('Paleti kapat')} onPress={() => setPaletteOpen(false)} />
           <View style={[styles.palette, { top: insets.top + BAR + ROW, backgroundColor: t.surface, borderColor: t.border, shadowColor: '#000' }]}>
             <View style={styles.paletteRow}>{colorButtons}</View>
-            <View style={[styles.paletteRow, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.separator }]}>{sizeGroup}</View>
+            {sizeGroup ? <View style={[styles.paletteRow, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.separator }]}>{sizeGroup}</View> : null}
           </View>
         </>
       )}
@@ -593,6 +640,20 @@ export default function NoteScreen() {
       )}
       <View style={styles.body}>
         <View style={{ flex: 1, backgroundColor: t.paper }}>
+          {editingItem ? (
+            <TextComposer
+              key={editingItem.id}
+              inputRef={composerInput}
+              value={editingItem.text}
+              size={editingSizeKey}
+              color={editingItem.color}
+              onChange={(v) => onTextChange(editingItem.id, v)}
+              onSize={setTextSize}
+              onDelete={removeText}
+              onDone={finishText}
+              rightInset={wide ? 0 : DRAWER_TAB}
+            />
+          ) : null}
           <InkCanvas
             strokes={note.strokes}
             height={note.height}
@@ -610,16 +671,25 @@ export default function NoteScreen() {
             texts={note.texts}
             editingTextId={editingText}
             onTextTap={onTextTap}
-            onTextChange={onTextChange}
+            onTextMove={onTextMove}
+            penButton={settings.penButton}
+            onLasso={onLasso}
           />
-          {tool === 'text' && !editingText ? (
+          {toast ? (
+            <View style={[styles.textHint, { backgroundColor: t.ink }]} pointerEvents="none" accessibilityLiveRegion="polite">
+              <Text variant="footnote" color={t.onInk}>
+                {toast}
+              </Text>
+            </View>
+          ) : null}
+          {tool === 'text' && !editingText && !toast ? (
             <View style={[styles.textHint, { backgroundColor: t.ink }]} pointerEvents="none">
               <Text variant="footnote" color={t.onInk}>
                 {tx('Yazmak istediğiniz yere dokunun')}
               </Text>
             </View>
           ) : null}
-          {!note.sample && (
+          {!note.sample && !editingItem && (
             <Tip
               id="editor-write"
               arrow="none"
@@ -627,10 +697,10 @@ export default function NoteScreen() {
               style={{ top: 18, left: 18 }}
             />
           )}
-          {!note.sample && panelOpen && wide && (
+          {!note.sample && !editingItem && panelOpen && wide && (
             <Tip id="editor-panel" after="editor-write" arrow="right" text={tx('Okunan metin, sorular, cevaplar ve görevler bu panelde görünür.')} style={{ top: 18, right: 18 }} />
           )}
-          {!note.sample && !wide && !panelOpen && (
+          {!note.sample && !editingItem && !wide && !panelOpen && (
             <Tip
               id="editor-panel"
               after="editor-write"

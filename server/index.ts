@@ -26,10 +26,14 @@
  *   GEMINI_FREE_TIER          1 (varsayilan): Google'in ucretsiz katmani; AEA/CH/UK kullanicilari reddedilir
  *   COUNTRY_HEADER            Ulke kodunu tasiyan baslik (ornegin cf-ipcountry); bolge kisiti icin
  *   FREE_ANALYZE_PER_DAY, FREE_ANSWER_PER_DAY   Ucretsiz plan gunluk sinirlari (varsayilan 120 / 40)
+ *   GEMINI_API_KEYS           Yedek anahtarlar (virgulle), ayri ve faturali projelerden
+ *   AI_RPM, AI_BURST          Google'a dakikadaki istek siniri ve patlama payi (bkz. aiGate.ts).
+ *                             Bu tek kopyali sunucuda kova bellekte tutulur.
  */
 import { createServer } from 'node:http';
 
 import { analyzeWithClaude, answerWithClaude, makeClaudeClient } from '../src/ai/claude';
+import { createAiGate, memoryBucket } from './aiGate';
 import { createHandler } from './app';
 import { createStaticTokenVerifier, createSupabaseVerifier } from './auth';
 import { liveDataSource } from './liveData';
@@ -79,13 +83,16 @@ const handler = createHandler({
     analyze: (input) => analyzeWithClaude(client, input),
     answer: (input) => answerWithClaude(client, input),
   },
-  freeAi: env.GEMINI_API_KEY
-    ? geminiFreeAi({
-        apiKey: env.GEMINI_API_KEY,
-        models: (env.GEMINI_MODELS ?? '').split(',').map((m) => m.trim()).filter(Boolean),
-        freeTier: env.GEMINI_FREE_TIER !== '0',
-      })
-    : undefined,
+  freeAi:
+    env.GEMINI_API_KEY || env.GEMINI_API_KEYS
+      ? geminiFreeAi({
+          apiKey: env.GEMINI_API_KEY,
+          apiKeys: (env.GEMINI_API_KEYS ?? '').split(','),
+          models: (env.GEMINI_MODELS ?? '').split(',').map((m) => m.trim()).filter(Boolean),
+          freeTier: env.GEMINI_FREE_TIER !== '0',
+        })
+      : undefined,
+  aiGate: Number(env.AI_RPM) > 0 ? createAiGate({ rpm: Number(env.AI_RPM), burst: Number(env.AI_BURST) || undefined, store: memoryBucket() }) : undefined,
   profiles: admin,
   liveData: liveDataSource(undefined, undefined, { tavilyKey: env.TAVILY_API_KEY || undefined }),
   admin,
