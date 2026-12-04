@@ -21,8 +21,19 @@ adb install -r app-release.apk || fail kurulum
 [ "$MODE" = izinli ] && adb shell appops set $PKG SCHEDULE_EXACT_ALARM allow
 adb shell appops get $PKG SCHEDULE_EXACT_ALARM || true
 adb logcat -c
+rot 0
+# Emulatorun ana ekraninda acik kalan bir menu (Home settings / Widgets) uygulamanin
+# onune gecebiliyor: once kapatilir; giris ekrani gelmezse uygulama yeniden one getirilir.
+adb shell input keyevent 4
+adb shell input keyevent 3
+sleep 2
 adb shell am start -W -n $PKG/.MainActivity
-ui see 120 "Misafir olarak dene|Try as a guest" || fail "giris ekrani"
+ui see 60 "Misafir olarak dene|Try as a guest" || {
+  echo "giris ekrani gelmedi; uygulama yeniden one getiriliyor"
+  adb shell input keyevent 4
+  adb shell am start -W -n $PKG/.MainActivity
+  ui see 90 "Misafir olarak dene|Try as a guest"
+} || fail "giris ekrani"
 ui tap 10 "Misafir olarak dene|Try as a guest" || fail misafir
 sleep 8
 ui tap 30 "Atla|Skip" || true
