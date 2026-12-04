@@ -1,9 +1,10 @@
 /**
  * Telefonda bildirimler: soru cevaplaninca haber verme ve bildirim izni.
  *
- * - Izin, gerektigi an (ilk soru sorulunca ya da ilk hatirlatici kurulurken)
- *   once kisa bir aciklamayla istenir; kullanici "Simdi degil" derse bir daha
- *   kendiliginden sorulmaz, Ayarlar > Takvim ve hatirlatmalar'dan acilir.
+ * - Izin ilk acilista (startupPermissions.ts) kisa bir aciklamayla istenir; o an
+ *   sorulamadiysa ilk soru sorulunca ya da ilk hatirlatici kurulurken. Kullanici
+ *   "Simdi degil" derse bir daha kendiliginden sorulmaz, Ayarlar > Takvim ve
+ *   hatirlatmalar'dan acilir.
  * - Cevap geldiginde, kullanici o notu ekranda gormuyorsa (uygulama arka
  *   plandaysa ya da baska bir ekrandaysa) bildirim gonderilir. Dokununca not acilir.
  */
@@ -60,6 +61,11 @@ export async function requestNotifications(): Promise<boolean> {
   }
   await setJson(OFFERED_KEY, true);
   return granted((await Notifications.requestPermissionsAsync()).granted);
+}
+
+/** Bildirim izni bir kez soruldu ve reddedildi: bir daha kendiliginden sorulmaz. */
+export async function markNotificationsOffered(): Promise<void> {
+  await setJson(OFFERED_KEY, true);
 }
 
 /**

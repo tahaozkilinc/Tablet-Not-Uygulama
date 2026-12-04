@@ -26,6 +26,7 @@ shot 01-giris
 ui tap 10 "Misafir olarak dene|Try as a guest" || fail misafir
 sleep 8
 ui tap 30 "Atla|Skip" || true
+perms ver
 check liste "Yeni not|New note"
 ui see 5 "Ücretsiz üye ol|Sign up for free" || fail "misafir: uyelik dugmesi yok"
 ui tap 5 "=Anladım|=Got it" || true

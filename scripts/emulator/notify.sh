@@ -37,6 +37,7 @@ ui see 60 "Misafir olarak dene|Try as a guest" || {
 ui tap 10 "Misafir olarak dene|Try as a guest" || fail misafir
 sleep 8
 ui tap 30 "Atla|Skip" || true
+perms gec
 check liste "Yeni not|New note"
 ui tap 5 "=Anladım|=Got it" || true
 ui tap 20 "Örnek: Haftalık|Sample: Weekly" || fail "ornek not"

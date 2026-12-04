@@ -24,6 +24,7 @@ import { type SearchHit, searchNotes } from '@/lib/searchCore';
 import { useIntroDone } from '@/lib/launch';
 import { createNote, deleteNote, loadAllNotes, useNoteList } from '@/lib/notes';
 import { useSettings } from '@/lib/settings';
+import { askStartupPermissions } from '@/lib/startupPermissions';
 import type { Note, NoteMeta } from '@/lib/types';
 import { tx } from '@/i18n';
 
@@ -63,6 +64,13 @@ export default function NotesScreen() {
       router.push('/welcome');
     }
   }, [onboarding, introDone]);
+  // Tanitimdan sonra bildirim ve takvim izni bir kez istenir (ekran oturduktan sonra).
+  const welcomeSeen = !!onboarding?.welcomeSeen;
+  useEffect(() => {
+    if (!introDone || !welcomeSeen) return;
+    const timer = setTimeout(() => void askStartupPermissions(), 1200);
+    return () => clearTimeout(timer);
+  }, [introDone, welcomeSeen]);
 
   useEffect(() => {
     void isConfigured().then(setAiReady);

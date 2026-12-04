@@ -803,4 +803,9 @@ export const EN: Record<string, string> = {
   "Yeni bir notla yeniden başlamak yeterli.": "A new note is all it takes to start again.",
   "Bazen ara vermek iyidir": "Taking a break is good sometimes",
   "Hazır olduğunda kaldığın yerden devam edebilirsin.": "When you're ready, you can pick up where you left off.",
+  "Bildirim ve takvim izni": "Notifications and calendar",
+  "Hatt size hatırlatma gönderebilsin ve toplantılarınızdan önce haber verebilsin diye bildirim ve takvim izni istiyor. İstediğiniz zaman Ayarlar'dan kapatabilirsiniz.": "Hatt asks for notification and calendar access so it can send you reminders and let you know before your meetings. You can turn these off in Settings at any time.",
+  "Hatt size hatırlatma ve sorularınızın cevabını bildirimle gönderebilsin diye izin istiyor. İstediğiniz zaman Ayarlar'dan kapatabilirsiniz.": "Hatt asks for permission so it can send you reminders and the answers to your questions as notifications. You can turn this off in Settings at any time.",
+  "Takvim izni": "Calendar access",
+  "Hatt yeni notunuza toplantının adını yazabilsin ve toplantılarınızdan önce haber verebilsin diye takvim izni istiyor. İstediğiniz zaman Ayarlar'dan kapatabilirsiniz.": "Hatt asks for calendar access so it can put the meeting name on your new note and let you know before your meetings. You can turn this off in Settings at any time.",
 };

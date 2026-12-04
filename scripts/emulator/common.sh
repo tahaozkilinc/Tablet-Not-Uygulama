@@ -15,6 +15,26 @@ dialogs() {
     sleep 1
   fi
 }
+# Ilk acilistaki bildirim ve takvim izni sorusu. $1 = ver: izin verilir, telefonun
+# kendi izin pencereleri (bildirim, takvim) de onaylanir; $1 = gec: "Simdi degil".
+perms() {
+  ui see 25 "Bildirim ve takvim izni|Bildirim izni|Takvim izni|Notifications and calendar|Notification permission|Calendar access" || { fail "acilista izin sorusu gorunmedi"; return 1; }
+  shot 00-izin-sorusu
+  if [ "$1" = gec ]; then
+    ui tap 5 "=Şimdi değil|=ŞİMDİ DEĞİL|=Not now|=NOT NOW" || fail "izin sorusu: simdi degil"
+    return 0
+  fi
+  ui tap 5 "=İzin ver|=İZİN VER|=Allow|=ALLOW" || { fail "izin sorusu: izin ver"; return 1; }
+  # Telefonun pencereleri: Android 13 ve sonrasinda bildirim, her surumde takvim.
+  for _ in 1 2 3; do
+    sleep 3
+    ui tap 5 "=Allow|=ALLOW|=İzin ver|=İZİN VER" > /dev/null || break
+    echo "telefonun izin penceresi onaylandi"
+  done
+  alive "izinler"
+  adb shell dumpsys package $PKG | grep -E "READ_CALENDAR|POST_NOTIFICATIONS" | head -4 || true
+  adb shell dumpsys package $PKG | grep -q "READ_CALENDAR: granted=true" || fail "takvim izni verilmedi"
+}
 check() { # $1: adim adi, $2: ekranda beklenen yazi
   dialogs
   alive "$1" && { ui see 30 "$2" || fail "$1: '$2' gorunmedi"; } && noerror "$1"

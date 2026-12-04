@@ -1,6 +1,6 @@
 /**
- * Telefon takvimi izni. Izin yalnizca kullanici Ayarlar > Takvim ve
- * hatirlatmalar'dan istediginde sorulur; uygulama kendiliginden sormaz.
+ * Telefon takvimi izni. Ilk acilista bir kez sorulur (startupPermissions.ts);
+ * sonra yalnizca kullanici Ayarlar > Takvim ve hatirlatmalar'dan istediginde.
  * Kullanici daha once "bir daha sorma" dediyse telefonun ayarlari acilir.
  */
 import * as Calendar from 'expo-calendar';

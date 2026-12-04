@@ -9,6 +9,7 @@ alive acilis
 ui tap 10 "Misafir olarak dene|Try as a guest" || fail misafir
 sleep 8
 ui tap 30 "Atla|Skip" || true
+perms gec
 check liste "Yeni not|New note"
 ui tap 20 "Örnek: Haftalık|Sample: Weekly" || fail "ornek not"
 sleep 10
