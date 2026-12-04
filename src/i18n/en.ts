@@ -816,4 +816,7 @@ export const EN: Record<string, string> = {
   "Notlarınız": "Your notes",
   "Açıkken notlarınız hesabınızda saklanır; aynı hesapla giriş yaptığınız telefon, tablet ve bilgisayarda görünür. Kapatırsanız yeni notlarınız yalnızca bu cihazda kalır.": "When on, your notes are stored in your account and appear on every phone, tablet and computer where you sign in with the same account. If you turn it off, new notes stay only on this device.",
   "Cihazlar arasında eşitle": "Sync across devices",
+  "Notlarınız hesabınızda saklı kalır; bu cihazdan kaldırılır ve yeniden giriş yaptığınızda geri gelir.": "Your notes stay in your account; they are removed from this device and come back when you sign in again.",
+  "Bazı notlar cihazda kaldı": "Some notes stayed on the device",
+  "{0} not internet olmadığı için hesabınıza gönderilemedi; kaybolmasın diye bu cihazda bırakıldı.": "{0} notes could not be sent to your account because you are offline; they were left on this device so they are not lost.",
 };

@@ -11,7 +11,7 @@ import { confirm } from './confirm';
 import { accountsEnabled, config, GUEST_QUESTIONS, serverEnabled } from './config';
 import { computeEntitlement, type Entitlement } from './entitlement';
 import { clearKv, getJson, removeKey, setJson } from './kv';
-import { suspendSync } from './noteSync';
+import { removeAccountNotes, suspendSync } from './noteSync';
 import { deleteNote, listNotes } from './notes';
 import { resetPurchases } from './purchases';
 import { getSettings, type ProviderId, SECRET_KEYS, type Settings, setApiKey, setMcpToken, updateSettings } from './settings';
@@ -234,6 +234,16 @@ async function syncProfileDetails(fullName: string): Promise<void> {
   if (!fullName && cur.name) await pushProfileDetails();
 }
 
+/** Uye cikis yaparken: hesaptaki profil bilgileri bu cihazdan kaldirilir (gonderilemediyse kalir). */
+async function forgetProfileDetails(): Promise<void> {
+  if (!memberSession()) return;
+  if (profileTimer) clearTimeout(profileTimer);
+  profileTimer = null;
+  if (await getJson<boolean>(PROFILE_PENDING, false)) await pushProfileDetails().catch(() => {});
+  if (await getJson<boolean>(PROFILE_PENDING, false)) return;
+  await updateSettings({ profile: { name: '', role: '', company: '', about: '' } });
+}
+
 let lastProfileRefresh = 0;
 /** Uygulama one gelince: baska cihazda degisen profil bilgileri (en fazla 5 dakikada bir). */
 export function refreshProfileDetails(): void {
@@ -337,11 +347,18 @@ export async function wipeLocalData(): Promise<void> {
  * sayfasindan gelir; hesap Supabase panelinden (Authentication > Users)
  * silinir. Anahtarlar ve sayaclar silme tetikleyicileriyle kendiliginden gider.
  */
-export async function logout(wipe: boolean): Promise<void> {
+export async function logout(wipe: boolean): Promise<{ keptNotes: number }> {
+  let keptNotes = 0;
   if (wipe) await wipeLocalData();
-  else await forgetAccountAi();
+  else {
+    // Hesapta saklanan notlar ve profil bilgileri bu cihazdan kaldirilir (gonderilemeyenler kalir).
+    keptNotes = await removeAccountNotes().catch(() => 0);
+    await forgetProfileDetails().catch(() => {});
+    await forgetAccountAi();
+  }
   await resetPurchases();
   await signOut();
   profile = null;
   emit();
+  return { keptNotes };
 }

@@ -18,7 +18,7 @@ import { confirm, notify } from '@/lib/confirm';
 import { formatDate, formatTime } from '@/lib/dates';
 import { friendlyMessage } from '@/lib/errors';
 import { openLegal } from '@/lib/legal';
-import { useSyncStatus } from '@/lib/noteSync';
+import { notesLeaveWithAccount, useSyncStatus } from '@/lib/noteSync';
 import { manageSubscriptionsUrl, purchasesAvailable, restore } from '@/lib/purchases';
 import { updateSettings, useSettings } from '@/lib/settings';
 
@@ -30,9 +30,17 @@ const PROVIDER: Record<string, string> = { google: 'Google', azure: 'Microsoft',
 
 /** Onay sorup cikis yapar (Ayarlar listesi, kenar menu ve hesap karti ayni yolu kullanir). */
 export async function askSignOut(): Promise<void> {
-  if (!(await confirm(tx('Çıkış yapılsın mı?'), tx('Notlarınız bu cihazda kalır.'), tx('Çıkış yap'), false))) return;
+  // Notlar hesapta saklaniyorsa cihazdan kaldirilir (baskasinin cihazinda kalmasin).
+  const leave = notesLeaveWithAccount();
+  const body = leave
+    ? tx('Notlarınız hesabınızda saklı kalır; bu cihazdan kaldırılır ve yeniden giriş yaptığınızda geri gelir.')
+    : tx('Notlarınız bu cihazda kalır.');
+  if (!(await confirm(tx('Çıkış yapılsın mı?'), body, tx('Çıkış yap'), false))) return;
   try {
-    await logout(false);
+    const { keptNotes } = await logout(false);
+    if (keptNotes > 0) {
+      notify(tx('Bazı notlar cihazda kaldı'), tx('{0} not internet olmadığı için hesabınıza gönderilemedi; kaybolmasın diye bu cihazda bırakıldı.', keptNotes));
+    }
   } catch (e) {
     notify(tx('İşlem tamamlanamadı'), friendlyMessage(e));
   }

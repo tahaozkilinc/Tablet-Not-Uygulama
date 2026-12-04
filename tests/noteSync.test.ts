@@ -18,7 +18,8 @@ vi.mock('react-native', () => ({
   Alert: { alert() {} },
   AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
 }));
-vi.mock('@/lib/auth', () => ({ supabase: null, getSession: () => null, subscribeSession: () => () => {} }));
+const session: { current: { user: { id: string; is_anonymous?: boolean } } | null } = { current: null };
+vi.mock('@/lib/auth', () => ({ supabase: null, getSession: () => session.current, subscribeSession: () => () => {} }));
 vi.mock('@/lib/config', () => ({ accountsEnabled: true }));
 vi.mock('@/lib/settings', () => ({ getSettings: () => ({ cloudSync: true }), subscribeSettings: () => () => {} }));
 
@@ -306,6 +307,49 @@ describe('notlar cihazlar arasinda', () => {
     const tablet = await device();
     await tablet.sync.syncOnce(server.for(A), A);
     expect(await tablet.notes.listNotes()).toHaveLength(130);
+  });
+});
+
+describe('cikis', () => {
+  it('hesapta saklanan notlar cihazdan kaldirilir; gonderilemeyen ve baska hesabin notu kalir', async () => {
+    const tablet = await device();
+    const sample = await tablet.notes.createNote();
+    await tablet.notes.putNote({ ...sample, sample: true });
+    const other = await write(tablet, 'B hesabinin notu');
+    await tablet.sync.syncOnce(server.for(B), B);
+    await tablet.sync.claimUnowned(B);
+    await write(tablet, 'Gonderildi 1');
+    await write(tablet, 'Gonderildi 2');
+    await tablet.sync.syncOnce(server.for(A), A);
+    const offline = await write(tablet, 'Internet yokken yazildi');
+
+    session.current = { user: { id: A } };
+    try {
+      expect(tablet.sync.notesLeaveWithAccount()).toBe(true);
+      expect(await tablet.sync.removeAccountNotes(0)).toBe(1);
+    } finally {
+      session.current = null;
+    }
+    const left = (await tablet.notes.listNotes()).map((m) => m.id).sort();
+    expect(left).toEqual([sample.id, other.id, offline.id].sort());
+
+    // Yeniden girince hepsi geri gelir; birakilan not da gonderilir.
+    await tablet.sync.syncOnce(server.for(A), A);
+    expect((await tablet.notes.listNotes()).filter((m) => !m.sample && m.id !== other.id)).toHaveLength(3);
+    expect([...server.rows.values()].filter((r) => r.user === A)).toHaveLength(3);
+  });
+
+  it('misafir ve giris yapmamis kullanicida cihazdan hicbir not kaldirilmaz', async () => {
+    const d = await device();
+    await write(d, 'Misafir notu');
+    session.current = { user: { id: 'guest', is_anonymous: true } };
+    try {
+      expect(d.sync.notesLeaveWithAccount()).toBe(false);
+      expect(await d.sync.removeAccountNotes(0)).toBe(0);
+    } finally {
+      session.current = null;
+    }
+    expect(await d.notes.listNotes()).toHaveLength(1);
   });
 });
 

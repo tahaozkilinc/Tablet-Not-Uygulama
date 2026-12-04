@@ -598,6 +598,42 @@ export async function suspendSync(): Promise<void> {
 }
 
 /**
+ * Uye cikis yaparken: son degisiklikler gonderilir, hesapta saklanan notlar bu cihazdan
+ * kaldirilir (baska birinin cihazinda notlar kalmasin; yeniden giriste geri gelir).
+ * Hesaba gonderilemeyen notlar kaybolmasin diye cihazda kalir; sayilari dondurulur.
+ */
+export async function removeAccountNotes(timeoutMs = 15_000): Promise<number> {
+  const userId = memberId();
+  if (!userId) return 0;
+  await Promise.race([requestSync(), new Promise<void>((r) => setTimeout(r, timeoutMs))]);
+  await suspendSync();
+  const st = await loadState();
+  let kept = 0;
+  for (const m of await listNotes()) {
+    if (m.sample) continue;
+    const owner = st.owner[m.id];
+    if (owner && owner !== userId) continue;
+    const version = peekNote(m.id)?.updatedAt ?? m.updatedAt;
+    if (owner === userId && st.synced[m.id] === version) {
+      await deleteNote(m.id, { localOnly: true });
+      forget(st, m.id);
+    } else {
+      st.owner[m.id] = userId;
+      kept += 1;
+    }
+  }
+  // Yeniden giriste notlarin hepsi yeniden indirilir.
+  delete st.cursor[userId];
+  await saveState();
+  return kept;
+}
+
+/** Bu cihazdaki uye cikista notlari hesapta saklandigi icin cihazdan kaldirilacak mi. */
+export function notesLeaveWithAccount(): boolean {
+  return memberId() !== null;
+}
+
+/**
  * Uygulama acilinca bir kez cagrilir. Giris yapan uyenin notlari hemen, sonra uygulama
  * one geldikce, notlar degistikce ve arada bir esitlenir.
  * onRemoteChange: baska cihazdan not geldiginde (ornegin hatirlatmalari tazelemek icin).

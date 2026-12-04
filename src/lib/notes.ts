@@ -96,10 +96,12 @@ export async function createNote(meeting: MeetingInfo | null = null): Promise<No
     meeting,
     textEdited: false,
   };
+  // Dizin dosya yazilmadan once yuklenir: dizin dosyalardan yeniden kuruluyorsa yeni not
+  // listede iki kez gorunmesin.
+  const idx = await loadIndex();
   cache.set(note.id, note);
   await writeNoteFile(note);
-  const idx = await loadIndex();
-  idx.unshift(toMeta(note));
+  if (!idx.some((m) => m.id === note.id)) idx.unshift(toMeta(note));
   await persistIndex();
   emit();
   return note;
