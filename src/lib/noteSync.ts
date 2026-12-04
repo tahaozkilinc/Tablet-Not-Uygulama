@@ -18,14 +18,12 @@
  * not sahibi (user_id) istemciden gonderilmez, oturumdan belirlenir.
  */
 import { AppState, type AppStateStatus } from 'react-native';
-import { useSyncExternalStore } from 'react';
 
 import { getSession, subscribeSession, supabase } from './auth';
 import { accountsEnabled } from './config';
 import { getJson, setJson } from './kv';
 import { decodeNote, encodeNote, type StoredNote } from './noteCodec';
 import { deleteNote, getNote, listNotes, onNoteDeleted, peekNote, putNote, subscribeNotes } from './notes';
-import { getSettings, subscribeSettings } from './settings';
 import { searchableText } from './searchCore';
 import type { Note, NoteText, Stroke } from './types';
 
@@ -482,40 +480,11 @@ export async function claimUnowned(userId: string): Promise<void> {
 
 // ---------------------------------------------------------------- uygulamadaki calisma
 
-export type SyncPhase = 'off' | 'idle' | 'syncing' | 'offline';
-export interface SyncStatus {
-  phase: SyncPhase;
-  lastSync: number | null;
-}
-
-let status: SyncStatus = { phase: 'off', lastSync: null };
-const statusListeners = new Set<() => void>();
-function setStatus(patch: Partial<SyncStatus>) {
-  status = { ...status, ...patch };
-  statusListeners.forEach((l) => l());
-}
-
-export function useSyncStatus(): SyncStatus {
-  return useSyncExternalStore(
-    (cb) => {
-      statusListeners.add(cb);
-      return () => statusListeners.delete(cb);
-    },
-    () => status,
-    () => status,
-  );
-}
-
-/** Oturumdaki uye (misafir ve giris yapmamis kullanici haric). */
-function sessionMember(): string | null {
+/** Esitleme yapilacak uye: oturumdaki uye (misafir ve giris yapmamis kullanici haric). Uyelerde esitleme hep aciktir. */
+function memberId(): string | null {
   if (!accountsEnabled) return null;
   const user = getSession()?.user;
   return user && !user.is_anonymous ? user.id : null;
-}
-
-/** Esitleme yapilacak uye; esitleme kapaliysa null. */
-function memberId(): string | null {
-  return getSettings().cloudSync ? sessionMember() : null;
 }
 
 let started = false;
@@ -533,19 +502,13 @@ async function runLoop(): Promise<void> {
     again = false;
     const userId = memberId();
     const remote = supabaseRemote();
-    if (!userId || !remote || suspended) {
-      setStatus({ phase: 'off' });
-      return;
-    }
-    setStatus({ phase: 'syncing' });
+    if (!userId || !remote || suspended) return;
     lastRun = Date.now();
     try {
       const changed = await syncOnce(remote, userId);
-      setStatus({ phase: 'idle', lastSync: Date.now() });
       if (changed) afterPull?.();
     } catch {
       // Internet yok ya da sunucuya ulasilamadi: bir sonraki turda yeniden denenir.
-      setStatus({ phase: 'offline' });
     }
   } while (again && !suspended);
 }
@@ -642,39 +605,27 @@ export function startNoteSync(onRemoteChange?: () => void): void {
   if (started || !accountsEnabled) return;
   started = true;
   afterPull = onRemoteChange ?? null;
-  // Oturumdaki uye (esitleme ayari kapali olsa da) ve esitlemenin yapildigi uye.
-  let member = sessionMember();
-  let activeUser = memberId();
-  const refresh = () => {
-    const next = memberId();
-    if (next === activeUser) return;
-    activeUser = next;
-    if (next) void requestSync();
-    else setStatus({ phase: 'off' });
-  };
+  let member = memberId();
 
-  // Esitleme kapaliyken silinen not da kaydedilir; acilinca diger cihazlardan da silinir.
   onNoteDeleted((id, lastUpdatedAt) => {
-    void recordDeletion(id, lastUpdatedAt, sessionMember())
+    void recordDeletion(id, lastUpdatedAt, memberId())
       .then(schedulePush)
       .catch(() => {});
   });
   subscribeNotes(schedulePush);
   subscribeSession(() => {
-    const next = sessionMember();
-    if (next !== member) {
-      // Cikan uyenin henuz gonderilmemis notlari onun sayilir; sonra giren baska bir
-      // hesaba gonderilmez.
-      if (member) void claimUnowned(member).catch(() => {});
-      member = next;
-      suspended = false;
-    }
-    refresh();
+    const next = memberId();
+    if (next === member) return;
+    // Cikan uyenin henuz gonderilmemis notlari onun sayilir; sonra giren baska bir
+    // hesaba gonderilmez.
+    if (member) void claimUnowned(member).catch(() => {});
+    member = next;
+    suspended = false;
+    if (next) void requestSync();
   });
-  subscribeSettings(refresh);
   AppState.addEventListener('change', (s: AppStateStatus) => {
     if (s === 'active') syncSoon();
   });
   startPolling();
-  if (activeUser) void requestSync();
+  if (member) void requestSync();
 }

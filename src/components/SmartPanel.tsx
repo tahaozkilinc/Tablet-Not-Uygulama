@@ -49,6 +49,7 @@ export function SmartPanel({
   note,
   readState,
   onRead,
+  onStop,
   hasNewInk,
   aiReady,
   newAnswers,
@@ -56,6 +57,8 @@ export function SmartPanel({
   note: Note;
   readState: ReadState;
   onRead: () => void;
+  /** Suren okumayi durdurur. */
+  onStop: () => void;
   hasNewInk: boolean;
   aiReady: boolean;
   /** Panel kapaliyken gelen cevaplar: kartlarinda "Yeni cevap" yazar. */
@@ -87,15 +90,19 @@ export function SmartPanel({
         <View style={{ flex: 1 }}>
           <StatusLine readState={readState} note={note} hasNewInk={hasNewInk} aiReady={aiReady} />
         </View>
-        <Button
-          title={a ? tx('Yeniden oku') : 'Oku'}
-          icon="sparkle"
-          small
-          kind="tinted"
-          onPress={onRead}
-          loading={readState.state === 'reading'}
-          disabled={note.strokes.length === 0 && !(note.texts ?? []).some((x) => x.text.trim())}
-        />
+        {/* Okunurken dugme "Durdur" olur: okuma baslatildigi gibi durdurulabilir. */}
+        {readState.state === 'reading' ? (
+          <Button title={tx('Durdur')} icon="x" small kind="tinted" onPress={onStop} />
+        ) : (
+          <Button
+            title={a ? tx('Yeniden oku') : tx('Oku')}
+            icon="sparkle"
+            small
+            kind="tinted"
+            onPress={onRead}
+            disabled={note.strokes.length === 0 && !(note.texts ?? []).some((x) => x.text.trim())}
+          />
+        )}
       </View>
       <Segmented
         style={{ marginHorizontal: 16, marginBottom: 8, gap: 14 }}

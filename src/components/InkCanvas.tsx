@@ -30,7 +30,7 @@ import {
   StrokeCap,
   StrokeJoin,
 } from '@shopify/react-native-skia';
-import { type ComponentRef, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentRef, Fragment, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type LayoutChangeEvent, Platform, Pressable, Text as RNText, StyleSheet, TextInput, View, type ViewStyle } from 'react-native';
 import { GestureDetector, PointerType, usePanGesture, usePinchGesture, useSimultaneousGestures } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
@@ -330,6 +330,8 @@ export function InkCanvas({
   const [editWidth, setEditWidth] = useState<number | null>(null);
   // Cok satirli kutu yazdikca uzar (web'de kendiliginden uzamaz).
   const [editHeight, setEditHeight] = useState<{ id: string; h: number } | null>(null);
+  // Kutu yazi kadar genis ve tek satir baslar, yazdikca once saga, sonra asagi buyur (gizli olcum metninden).
+  const [editFit, setEditFit] = useState<{ id: string; w: number; h: number } | null>(null);
   // Not: durum guncellemeleri bir sonraki karede yapilir (efektin icinde dogrudan degil).
   useEffect(() => {
     if (size.w === 0 || zoomedFor.current === (editing?.id ?? null)) return;
@@ -765,36 +767,61 @@ export function InkCanvas({
               boxes.current.set(item.id, { x: l.x, y: l.y, w: l.width, h: l.height });
               if (isEditing) editBox.value = { on: 1, x: l.x, y: l.y, w: l.width, h: l.height };
             };
+            // Kutunun en fazla genisligi (satir buradan kirilir) ve yazinin simdiki genisligi.
+            const cap = editWidth ?? wrapWidth(item);
+            const fit = editFit?.id === item.id ? editFit : null;
+            // Bir harflik pay: yeni harf, olcum gelmeden once de ayni satira sigar.
+            const width = fit === null ? Math.min(cap, size * 5) : Math.min(cap, Math.max(size * 3, fit.w + size));
+            // Yukseklik olcumden gelir (web'deki yazi alani kendiliginden iki satir acilir);
+            // telefonda yazi alaninin kendi bildirdigi yukseklik daha buyukse o kullanilir.
+            const native = editHeight?.id === item.id && Platform.OS !== 'web' ? editHeight.h : 0;
+            const height = Math.max(fit?.h ?? 0, native, font.lineHeight);
             return isEditing ? (
-              // Yazi dogrudan sayfadaki kutuda yazilir; kutu kenarindan surukleyerek tasinir.
-              <Animated.View
-                key={item.id}
-                onLayout={record}
-                pointerEvents="box-none"
-                style={[styles.editing, { left: item.x - 6, top: item.y - 6, borderColor: t.accent }, dragStyle]}>
-                <TextInput
-                  ref={textInputRef}
-                  value={item.text}
-                  onChangeText={(v) => onTextChange?.(item.id, v)}
-                  autoFocus
-                  multiline
-                  scrollEnabled={false}
-                  placeholder={tx('Yazın…')}
-                  placeholderTextColor={PAPER.muted}
-                  accessibilityLabel={tx('Klavyeyle yazı')}
-                  onContentSizeChange={(e) => setEditHeight({ id: item.id, h: e.nativeEvent.contentSize.height })}
-                  style={[
-                    font,
-                    styles.editInput,
-                    {
-                      width: editWidth ?? wrapWidth(item),
-                      height: editHeight?.id === item.id ? Math.max(editHeight.h, font.lineHeight) : undefined,
-                      color: item.color,
-                      fontFamily: fonts.body,
-                    },
-                  ]}
-                />
-              </Animated.View>
+              <Fragment key={item.id}>
+                {/* Gorunmeyen olcum metni: yazinin (bossa ipucunun) dogal genisligi. */}
+                <RNText
+                  aria-hidden
+                  accessible={false}
+                  importantForAccessibility="no-hide-descendants"
+                  pointerEvents="none"
+                  onLayout={(e) => {
+                    const w = Math.ceil(e.nativeEvent.layout.width);
+                    const h = Math.ceil(e.nativeEvent.layout.height);
+                    setEditFit((cur) => (cur?.id === item.id && cur.w === w && cur.h === h ? cur : { id: item.id, w, h }));
+                  }}
+                  style={[styles.text, styles.measure, box, font, { maxWidth: cap, fontFamily: fonts.body }]}>
+                  {/* Sondaki gorunmez bosluk: Enter'la acilan bos son satir da olculur. */}
+                  {(item.text || tx('Yazın…')) + '\u200b'}
+                </RNText>
+                {/* Yazi dogrudan sayfadaki kutuda yazilir; kutu kenarindan surukleyerek tasinir. */}
+                <Animated.View
+                  onLayout={record}
+                  pointerEvents="box-none"
+                  style={[styles.editing, { left: item.x - 6, top: item.y - 6, borderColor: t.accent }, dragStyle]}>
+                  <TextInput
+                    ref={textInputRef}
+                    value={item.text}
+                    onChangeText={(v) => onTextChange?.(item.id, v)}
+                    autoFocus
+                    multiline
+                    scrollEnabled={false}
+                    placeholder={tx('Yazın…')}
+                    placeholderTextColor={PAPER.muted}
+                    accessibilityLabel={tx('Klavyeyle yazı')}
+                    onContentSizeChange={(e) => setEditHeight({ id: item.id, h: e.nativeEvent.contentSize.height })}
+                    style={[
+                      font,
+                      styles.editInput,
+                      {
+                        width,
+                        height,
+                        color: item.color,
+                        fontFamily: fonts.body,
+                      },
+                    ]}
+                  />
+                </Animated.View>
+              </Fragment>
             ) : (
               <RNText key={item.id} onLayout={record} pointerEvents="none" style={[styles.text, box, font, { maxWidth: wrapWidth(item), color: item.color, fontFamily: fonts.body }]}>
                 {item.text}
@@ -816,6 +843,7 @@ const styles = StyleSheet.create({
   textLayer: { position: 'absolute', left: 0, top: 0, transformOrigin: 'top left' },
   text: { position: 'absolute', paddingHorizontal: 4, paddingVertical: 0 },
   editing: { position: 'absolute', padding: 4, borderWidth: 2, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.92)' },
+  measure: { opacity: 0 },
   editInput: { paddingHorizontal: 4, paddingTop: 0, paddingBottom: 0, margin: 0, minHeight: 0, textAlignVertical: 'top', includeFontPadding: false },
   zoomPill: {
     position: 'absolute',

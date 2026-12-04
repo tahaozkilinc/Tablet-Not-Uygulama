@@ -21,7 +21,6 @@ vi.mock('react-native', () => ({
 const session: { current: { user: { id: string; is_anonymous?: boolean } } | null } = { current: null };
 vi.mock('@/lib/auth', () => ({ supabase: null, getSession: () => session.current, subscribeSession: () => () => {} }));
 vi.mock('@/lib/config', () => ({ accountsEnabled: true }));
-vi.mock('@/lib/settings', () => ({ getSettings: () => ({ cloudSync: true }), subscribeSettings: () => () => {} }));
 
 const { SyncRejected, noteFromRow, mergeNotes } = await import('@/lib/noteSync');
 const { encodeNote, decodeNote } = await import('@/lib/noteCodec');

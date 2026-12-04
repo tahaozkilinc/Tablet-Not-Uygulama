@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { atDayTime, dayChipLabel, formatRelative, parseTurkishDue, sameDay, timeSlots, toLocalIso, upcomingDays } from '@/lib/dates';
+import { atDayTime, defaultCustomDue, formatRelative, futureAt, hourLabel, MINUTE_STEPS, monthWeeks, parseTurkishDue, sameDay, toLocalIso } from '@/lib/dates';
 
 // 29 Kasim 2026 Pazar 10:00 (yerel saat)
 const now = new Date(2026, 10, 29, 10, 0, 0);
@@ -35,23 +35,36 @@ describe('formatting', () => {
 });
 
 describe('hatirlatma zamani secici yardimcilari', () => {
-  it('gunler bugunden baslar ve ay degisimini dogru gecer', () => {
-    const list = upcomingDays(5, now);
-    expect(list.map(ymd)).toEqual(['2026-11-29 0:00', '2026-11-30 0:00', '2026-12-1 0:00', '2026-12-2 0:00', '2026-12-3 0:00']);
+  it('ay gorunumu: pazartesi baslar, yalnizca ayin gunu olan haftalar', () => {
+    // Aralik 2026: 1'i sali; 5 hafta.
+    const weeks = monthWeeks(2026, 11);
+    expect(weeks).toHaveLength(5);
+    expect(weeks.every((w) => w.length === 7)).toBe(true);
+    expect(ymd(weeks[0][0])).toBe('2026-11-30 0:00');
+    expect(ymd(weeks[0][1])).toBe('2026-12-1 0:00');
+    expect(ymd(weeks[4][3])).toBe('2026-12-31 0:00');
+    // Subat 2027: 1'i pazartesi, 28 gun: tam 4 hafta.
+    expect(monthWeeks(2027, 1)).toHaveLength(4);
   });
-  it('gun kutucuklari: Bugün, Yarın, sonra kisa gun adi; ayin ilk gunu ay adiyla', () => {
-    const [today, tomorrow, first, second] = upcomingDays(4, now);
-    expect(dayChipLabel(today, now)).toBe('Bugün');
-    expect(dayChipLabel(tomorrow, now)).toBe('Yarın');
-    expect(dayChipLabel(first, now)).toBe('Sal 1 Ara');
-    expect(dayChipLabel(second, now)).toBe('Çar 2');
+  it('dakikalar 5 dakikada bir, saat etiketi iki haneli', () => {
+    expect(MINUTE_STEPS).toEqual([0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55]);
+    expect(hourLabel(9)).toBe('09');
+    expect(hourLabel(17)).toBe('17');
   });
-  it('saatler 07:00 ile 22:00 arasinda yarim saatte bir', () => {
-    const slots = timeSlots();
-    expect(slots[0]).toEqual({ h: 7, m: 0 });
-    expect(slots[1]).toEqual({ h: 7, m: 30 });
-    expect(slots[slots.length - 1]).toEqual({ h: 22, m: 0 });
-    expect(slots).toHaveLength(31);
+  it('kendin sec baslangici: bir sonraki tam saat, aksamsa yarin 09:00', () => {
+    expect(ymd(defaultCustomDue(new Date(2026, 11, 4, 10, 20)))).toBe('2026-12-4 11:00');
+    expect(ymd(defaultCustomDue(new Date(2026, 11, 4, 20, 59)))).toBe('2026-12-4 21:00');
+    expect(ymd(defaultCustomDue(new Date(2026, 11, 4, 21, 5)))).toBe('2026-12-5 9:00');
+    expect(ymd(defaultCustomDue(new Date(2026, 11, 31, 23, 30)))).toBe('2027-1-1 9:00');
+  });
+  it('gecmis secim ileri kayar: bugun bir sonraki bos 5 dakika, gun bittiyse ertesi gun', () => {
+    const at = new Date(2026, 11, 4, 10, 2);
+    expect(ymd(futureAt(at, 15, 30, at))).toBe('2026-12-4 15:30');
+    expect(ymd(futureAt(at, 9, 0, at))).toBe('2026-12-4 10:05');
+    expect(ymd(futureAt(at, 10, 0, new Date(2026, 11, 4, 10, 5)))).toBe('2026-12-4 10:10');
+    const late = new Date(2026, 11, 4, 23, 57);
+    expect(ymd(futureAt(late, 23, 0, late))).toBe('2026-12-5 23:00');
+    expect(ymd(futureAt(new Date(2026, 11, 8), 14, 0, at))).toBe('2026-12-8 14:00');
   });
   it('gun ve saat birlesir, ayni gun karsilastirmasi saati yok sayar', () => {
     const d = atDayTime(new Date(2026, 11, 5), 14, 30);

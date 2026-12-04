@@ -8,7 +8,7 @@ import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, TextInp
 import type { ComponentRef } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { isConfigured, readNote, researchSelection, useReadState } from '@/ai';
+import { isConfigured, readNote, researchSelection, stopReading, useReadState } from '@/ai';
 import { InkCanvas, type InkTool, LINE_GAP, TEXT_SIZE, TEXT_SIZES, textLineHeight } from '@/components/InkCanvas';
 import { DRAWER_TAB, DRAWER_TAB_TOP, PanelDrawer } from '@/components/PanelDrawer';
 import { SmartPanel } from '@/components/SmartPanel';
@@ -79,6 +79,8 @@ export default function NoteScreen() {
   const [hist, setHist] = useState({ undo: 0, redo: 0 });
   const syncHist = () => setHist({ undo: undoStack.current.length, redo: redoStack.current.length });
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Kullanici okumayi durdurdu: yeni yazi gelene kadar (sayfadan cikarken de) okunmaz.
+  const readStopped = useRef(false);
 
   useEffect(() => {
     void isConfigured().then(setAiReady);
@@ -125,6 +127,7 @@ export default function NoteScreen() {
 
   const scheduleRead = useCallback(() => {
     if (idleTimer.current) clearTimeout(idleTimer.current);
+    readStopped.current = false;
     const secs = settings.autoAnalyzeSeconds;
     if (!secs || !aiReady || !featuresActive()) return;
     // Maliyet ve hiz icin: yalnizca bir iki cizgi eklendiyse (bir isaret, bir nokta)
@@ -321,7 +324,7 @@ export default function NoteScreen() {
     if (idleTimer.current) clearTimeout(idleTimer.current);
     await flushNoteSafe(id);
     // Okunmamis yazi kaldiysa arka planda oku.
-    if (hasNewInk && aiReady) void readNote(id);
+    if (hasNewInk && aiReady && !readStopped.current) void readNote(id);
     if (router.canGoBack()) router.back();
     else router.replace('/');
   };
@@ -495,6 +498,12 @@ export default function NoteScreen() {
     </View>
   );
 
+  const stopRead = () => {
+    if (idleTimer.current) clearTimeout(idleTimer.current);
+    readStopped.current = true;
+    stopReading(id);
+  };
+
   const panel = (
     <SmartPanel
       key={panelKey}
@@ -509,8 +518,10 @@ export default function NoteScreen() {
           return;
         }
         if (idleTimer.current) clearTimeout(idleTimer.current);
+        readStopped.current = false;
         void flushNoteSafe(id).then(() => readNote(id));
       }}
+      onStop={stopRead}
     />
   );
 
@@ -762,6 +773,13 @@ export default function NoteScreen() {
                   <Text variant="subhead" color={t.label}>
                     {answeringCount > 0 ? (answeringCount === 1 ? tx('Sorunuz cevaplanıyor…') : tx('{0} soru cevaplanıyor…', answeringCount)) : tx('Not okunuyor…')}
                   </Text>
+                  {answeringCount === 0 && readState.state === 'reading' ? (
+                    <Pressable onPress={stopRead} accessibilityRole="button" accessibilityLabel={tx('Okumayı durdur')} hitSlop={12}>
+                      <Text variant="subhead" color={t.accent} style={{ fontWeight: '700', textDecorationLine: 'underline' }}>
+                        {tx('Durdur')}
+                      </Text>
+                    </Pressable>
+                  ) : null}
                 </View>
               )}
             </View>

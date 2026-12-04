@@ -404,6 +404,19 @@ async function personalContext(): Promise<PersonalContext> {
 
 const inFlight = new Set<string>();
 const rerun = new Set<string>();
+// Kullanici okumayi durdurunca: notun okuma sirasi artar, bekleyen okuma hemen biter
+// ve gelen sonuc nota yazilmaz.
+const readGen = new Map<string, number>();
+const stopHooks = new Map<string, () => void>();
+class ReadStopped extends Error {}
+
+/** Suren okumayi durdurur (sonucu nota yazilmaz). Yeni yazi gelince okuma yine baslar. */
+export function stopReading(noteId: string): void {
+  readGen.set(noteId, (readGen.get(noteId) ?? 0) + 1);
+  rerun.delete(noteId);
+  stopHooks.get(noteId)?.();
+  if (readStates.get(noteId)?.state !== 'idle') setReadState(noteId, IDLE);
+}
 
 /**
  * Notu okur ve sonucu nota yazar. Ayni not icin zaten okuma yapiliyorsa,
@@ -437,6 +450,8 @@ async function readOnce(noteId: string) {
   const note = await getNote(noteId);
   const typed = (note?.texts ?? []).filter((x) => x.text.trim());
   if (!note || (note.strokes.length === 0 && typed.length === 0)) return;
+  const gen = readGen.get(noteId) ?? 0;
+  const stopped = () => (readGen.get(noteId) ?? 0) !== gen;
   setReadState(noteId, { state: 'reading' });
   try {
     const strokesUntil = Math.max(
@@ -449,21 +464,29 @@ async function readOnce(noteId: string) {
       setReadState(noteId, IDLE);
       return;
     }
-    const result = await callAnalyze({
-      typedText: typedTextFor(typed, parts),
-      pageImages,
-      personal: await personalContext(),
-      now: nowContext(),
-      meeting: note.meeting,
-      // Kullanici metni elle duzelttiyse onu baglam olarak ver.
-      previousText: note.analysis ? note.analysis.text : null,
-    });
+    const stop = new Promise<never>((_, reject) => stopHooks.set(noteId, () => reject(new ReadStopped())));
+    const result = await Promise.race([
+      callAnalyze({
+        typedText: typedTextFor(typed, parts),
+        pageImages,
+        personal: await personalContext(),
+        now: nowContext(),
+        meeting: note.meeting,
+        // Kullanici metni elle duzelttiyse onu baglam olarak ver.
+        previousText: note.analysis ? note.analysis.text : null,
+      }),
+      stop,
+    ]);
+    if (stopped()) return;
     await applyAnalysis(noteId, result, strokesUntil);
     setReadState(noteId, IDLE);
   } catch (err) {
+    if (err instanceof ReadStopped || stopped()) return;
     const message = friendlyMessage(err);
     setReadState(noteId, { state: 'error', message, code: err instanceof AiError ? err.code : undefined });
     if (err instanceof AiError && err.code === 'guest') void promptGuestSignup();
+  } finally {
+    stopHooks.delete(noteId);
   }
 }
 
