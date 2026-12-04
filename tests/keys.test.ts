@@ -1,11 +1,10 @@
 /** API anahtari kurulumu: yapistirma hatalari ve saglayici hatalarinin anlasilir mesajlari. */
 import Anthropic from '@anthropic-ai/sdk';
-import OpenAI from 'openai';
 import { describe, expect, it } from 'vitest';
 
 import { toAiError } from '@/ai/claude';
 import { cleanApiKey, explainProviderError, KeyFormatError } from '@/ai/keys';
-import { toOpenAiError } from '@/ai/openai';
+import { OpenAiConnectionError, OpenAiHttpError, toOpenAiError } from '@/ai/openai';
 
 const CLAUDE = 'sk-ant-api03-' + 'a'.repeat(80);
 const OPENAI = 'sk-proj-' + 'b'.repeat(60);
@@ -45,7 +44,7 @@ describe('saglayici hatalari anlasilir mesaja cevrilir', () => {
     expect(toAiError(err).message).toMatch(/console.anthropic.com/);
   });
   it('OpenAI kredisi bitince (429 insufficient_quota) yogunluk degil kredi sorunu der', () => {
-    const err = new OpenAI.RateLimitError(429, { message: 'You exceeded your current quota', code: 'insufficient_quota', type: 'insufficient_quota' }, undefined, new Headers());
+    const err = new OpenAiHttpError(429, 'You exceeded your current quota', 'insufficient_quota', 'insufficient_quota');
     const e = toOpenAiError(err);
     expect(e.code).toBe('quota');
     expect(e.message).toMatch(/ChatGPT Plus/);
@@ -53,5 +52,6 @@ describe('saglayici hatalari anlasilir mesaja cevrilir', () => {
   it('yogunluk ve baglanti hatalari', () => {
     expect(explainProviderError('claude', { status: 529, message: 'Overloaded' }).kind).toBe('busy');
     expect(toAiError(new Anthropic.APIConnectionError({ message: 'x' })).code).toBe('network');
+    expect(toOpenAiError(new OpenAiConnectionError('x')).code).toBe('network');
   });
 });

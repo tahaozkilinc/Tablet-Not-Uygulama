@@ -8,7 +8,7 @@
  * x-goog-api-key basliginda gider.
  *
  * - Okuma: sayfa gorseli + kisisel ornekler, JSON semasina zorlanmis cikti
- *   (gelen yanit ayrica zod ile dogrulanir).
+ *   (gelen yanit ayrica dogrulanir: schema.ts parseAnalysis).
  * - Cevaplama: Google aramasiyla temellendirilmis cevap ve kaynaklar.
  * - Model adlari sik degistigi icin sabit yazilmaz: anahtarin eristigi
  *   modeller listelenir, tercih sirasina gore secilir.
@@ -16,12 +16,10 @@
  * Not: Google'in ucretsiz katmaninda gonderilen icerik Google urunlerini
  * gelistirmek icin kullanilabilir; uygulama bunu kullaniciya acikca soyler.
  */
-import { z } from 'zod';
-
 import { AiError } from './claude';
 import { explainProviderError } from './keys';
 import { ANALYZE_SYSTEM, ANSWER_SYSTEM, analyzeUserText, answerUserText, legendText } from './prompts';
-import { AnalysisReadSchema, type AnalysisResult, AnalysisSchema, type AnalyzeInput, type AnswerInput, type AnswerResult } from './schema';
+import { ANALYSIS_JSON_SCHEMA, type AnalysisResult, type AnalyzeInput, type AnswerInput, type AnswerResult, parseAnalysis } from './schema';
 import { tx } from '../i18n';
 
 const BASE = 'https://generativelanguage.googleapis.com/v1beta';
@@ -227,13 +225,6 @@ export async function pingGemini(client: GeminiClient, model: string): Promise<v
   }
 }
 
-/** Gemini'nin JSON semasi icin zod semasini sadelestirir. */
-function geminiSchema(): unknown {
-  const s = z.toJSONSchema(AnalysisSchema) as Record<string, unknown>;
-  delete s.$schema;
-  return s;
-}
-
 function textOf(r: GenerateResponse): string {
   return (r.candidates?.[0]?.content?.parts ?? [])
     .filter((p) => !p.thought && typeof p.text === 'string')
@@ -259,7 +250,7 @@ export async function analyzeWithGemini(client: GeminiClient, input: AnalyzeInpu
     const response = await call<GenerateResponse>(client, modelPath(input.model), {
       contents: [{ role: 'user', parts }],
       systemInstruction: { parts: [{ text: ANALYZE_SYSTEM }] },
-      generationConfig: { responseMimeType: 'application/json', responseJsonSchema: geminiSchema(), temperature: 0.2 },
+      generationConfig: { responseMimeType: 'application/json', responseJsonSchema: ANALYSIS_JSON_SCHEMA, temperature: 0.2 },
     }, TIMEOUT.analyze);
     const text = textOf(response);
     if (!text) {
@@ -275,9 +266,9 @@ export async function analyzeWithGemini(client: GeminiClient, input: AnalyzeInpu
     } catch {
       throw new AiError(tx('Yapay zekadan geçerli bir yanıt alınamadı.'), 'bad_output');
     }
-    const parsed = AnalysisReadSchema.safeParse(json);
-    if (!parsed.success) throw new AiError(tx('Yapay zeka yanıtı beklenen biçimde değil. Tekrar deneyin.'), 'bad_output');
-    return parsed.data;
+    const parsed = parseAnalysis(json);
+    if (!parsed) throw new AiError(tx('Yapay zeka yanıtı beklenen biçimde değil. Tekrar deneyin.'), 'bad_output');
+    return parsed;
   } catch (err) {
     throw toGeminiError(err);
   }

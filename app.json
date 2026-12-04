@@ -29,7 +29,9 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "permissions": ["android.permission.SCHEDULE_EXACT_ALARM"],
+      "permissions": [
+        "android.permission.SCHEDULE_EXACT_ALARM"
+      ],
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.ACCESS_COARSE_LOCATION",
@@ -80,10 +82,12 @@
         {
           "android": {
             "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
             "extraProguardRules": "# WorkManager ve Room: veritabani sinifi (WorkDatabase_Impl) yansima ile olusturulur.\n# R8 bu sinifi silerse uygulama acilista coker; korunur.\n-keep class * extends androidx.room.RoomDatabase { <init>(); }\n-keep class androidx.work.** { *; }\n-keep class androidx.room.** { *; }\n# Kod karartilir (Play bunu ister). Cokme kayitlari okunur kalir: AAB icindeki eslesme\n# dosyasini (mapping) Play kendisi kullanir; satir numaralari korunur.\n-keepattributes SourceFile,LineNumberTable,*Annotation*,Signature,InnerClasses,EnclosingMethod\n-renamesourcefileattribute SourceFile"
           }
         }
-      ]
+      ],
+      "./plugins/withSmallerAndroid"
     ],
     "experiments": {
       "typedRoutes": true,

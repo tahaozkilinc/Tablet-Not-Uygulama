@@ -8,8 +8,8 @@
  * HATT_VERSION_CODE: Play'e giden her surumun artan Android surum kodu.
  *
  * Reklam kimligi (AdMob) verilmeyen magaza derlemesinde reklam gosterilmez; o
- * zaman reklam kimligi izinleri de uygulamadan cikarilir (Play'in veri
- * guvenligi formunda "reklam kimligi kullanilmiyor" denebilsin diye).
+ * zaman reklam kutuphanesi ve reklam kimligi izinleri de uygulamadan cikarilir
+ * (Play'in veri guvenligi formunda "reklam kimligi kullanilmiyor" denebilsin diye).
  */
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
@@ -19,7 +19,9 @@ const TEST_IOS = 'ca-app-pub-3940256099942544~1458002511';
 // GitHub Pages gibi bir alt klasorde yayinlanan web surumu icin (ornek: /Tablet-Not-Uygulama).
 const WEB_BASE_URL = process.env.HATT_WEB_BASE_URL || '';
 const VERSION_CODE = Number(process.env.HATT_VERSION_CODE) || undefined;
-const ADS_ON = !!process.env.ADMOB_ANDROID_APP_ID || process.env.EXPO_PUBLIC_ADS_PREVIEW === '1';
+// Reklam kimligi verilmeyen derlemede reklam kutuphanesi de pakete konmaz (bkz. buildFeatures.js).
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { ads: ADS_ON } = require('./buildFeatures') as { ads: boolean; purchases: boolean };
 const AD_ID_PERMISSIONS = [
   'com.google.android.gms.permission.AD_ID',
   'android.permission.ACCESS_ADSERVICES_AD_ID',
@@ -42,14 +44,18 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ...(config.plugins ?? []),
     // Play Store derlemesi yukleme anahtariyla imzalanir (bkz. plugins/withReleaseSigning.js).
     './plugins/withReleaseSigning',
-    [
-      'react-native-google-mobile-ads',
-      {
-        androidAppId: process.env.ADMOB_ANDROID_APP_ID || TEST_ANDROID,
-        iosAppId: process.env.ADMOB_IOS_APP_ID || TEST_IOS,
-        // Onay alinmadan olcum baslamaz.
-        delayAppMeasurementInit: true,
-      },
-    ],
+    ...(ADS_ON
+      ? [
+          [
+            'react-native-google-mobile-ads',
+            {
+              androidAppId: process.env.ADMOB_ANDROID_APP_ID || TEST_ANDROID,
+              iosAppId: process.env.ADMOB_IOS_APP_ID || TEST_IOS,
+              // Onay alinmadan olcum baslamaz.
+              delayAppMeasurementInit: true,
+            },
+          ] as [string, Record<string, unknown>],
+        ]
+      : []),
   ],
 });

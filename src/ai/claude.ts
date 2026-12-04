@@ -9,11 +9,11 @@
  *   girer (fallbacks: "default").
  */
 import Anthropic from '@anthropic-ai/sdk';
-import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
+import { betaJSONSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/beta/json-schema';
 
 import { explainProviderError } from './keys';
 import { ANALYZE_SYSTEM, ANSWER_SYSTEM, analyzeUserText, answerUserText, legendText } from './prompts';
-import { type AnalysisResult, AnalysisSchema, type AnalyzeInput, type AnswerInput, type AnswerResult } from './schema';
+import { ANALYSIS_JSON_SCHEMA, type AnalysisResult, type AnalyzeInput, type AnswerInput, type AnswerResult, parseAnalysis } from './schema';
 import { tx } from '../i18n';
 
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
@@ -80,7 +80,7 @@ export async function analyzeWithClaude(client: Anthropic, input: AnalyzeInput):
       betas: [FALLBACK_BETA],
       fallbacks: 'default',
       system: [{ type: 'text', text: ANALYZE_SYSTEM, cache_control: { type: 'ephemeral' } }],
-      output_config: { effort: 'medium', format: betaZodOutputFormat(AnalysisSchema) },
+      output_config: { effort: 'medium', format: betaJSONSchemaOutputFormat(ANALYSIS_JSON_SCHEMA) },
       messages: [{ role: 'user', content }],
     });
     if (response.stop_reason === 'refusal') {
@@ -89,7 +89,8 @@ export async function analyzeWithClaude(client: Anthropic, input: AnalyzeInput):
     if (response.stop_reason === 'max_tokens') {
       throw new AiError(tx('Not çok uzun; yanıt yarıda kesildi. Notu bölmeyi deneyin.'), 'bad_output');
     }
-    const parsed = response.parsed_output;
+    // JSON semaya uygun mu: alanlar ve turler ayrica dogrulanir.
+    const parsed = parseAnalysis(response.parsed_output);
     if (!parsed) throw new AiError(tx('Yapay zekadan geçerli bir yanıt alınamadı.'), 'bad_output');
     return parsed;
   } catch (err) {

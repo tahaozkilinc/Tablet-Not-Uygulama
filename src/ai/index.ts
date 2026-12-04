@@ -44,7 +44,7 @@ import {
   withGeminiFallback,
 } from './gemini';
 import { modelLabel } from './models';
-import { analyzeWithOpenAi, answerWithOpenAi, makeOpenAiClient, toOpenAiError } from './openai';
+import { analyzeWithOpenAi, answerWithOpenAi, makeOpenAiClient, pingOpenAi } from './openai';
 import { McpClient, McpError, type McpToolInfo } from './mcpClient';
 import { analyzeRemote, answerRemote, listModelsRemote } from './remote';
 import { buildArguments, buildResearchPrompt, effectiveResearchMode, extractAnswer, isAllowedMcpUrl, pickDefaultTool } from './research';
@@ -253,12 +253,8 @@ export async function testConnection(): Promise<string> {
     }
   }
   if (s.provider === 'openai') {
-    try {
-      await makeOpenAiClient(key).responses.create({ model: s.openaiModel, input: tx('Yalnızca "tamam" yaz.'), max_output_tokens: 64 });
-      return tx('Bağlantı başarılı. Hatt notlarınızı okumaya hazır.');
-    } catch (e) {
-      throw toOpenAiError(e);
-    }
+    await pingOpenAi(makeOpenAiClient(key), s.openaiModel);
+    return tx('Bağlantı başarılı. Hatt notlarınızı okumaya hazır.');
   }
   try {
     await makeClaudeClient(key).messages.create({
