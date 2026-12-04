@@ -30,8 +30,8 @@ import {
   StrokeCap,
   StrokeJoin,
 } from '@shopify/react-native-skia';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type LayoutChangeEvent, Platform, Pressable, Text as RNText, StyleSheet, View, type ViewStyle } from 'react-native';
+import { type ComponentRef, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type LayoutChangeEvent, Platform, Pressable, Text as RNText, StyleSheet, TextInput, View, type ViewStyle } from 'react-native';
 import { GestureDetector, PointerType, usePanGesture, usePinchGesture, useSimultaneousGestures } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -61,6 +61,8 @@ const MAX_ZOOM = 4;
 
 /** Metin kutusunun genisligi: bulundugu yerden sayfanin sagina kadar. */
 export const textBoxWidth = (x: number) => Math.max(220, PAGE_WIDTH - x - 30);
+/** Kutunun satir genisligi: saklanan genislik (sayfanin sagini gecmeden) ya da sayfanin sagina kadar. */
+const wrapWidth = (item: NoteText) => (item.w ? Math.min(item.w, textBoxWidth(item.x)) : textBoxWidth(item.x));
 
 export interface InkCanvasProps {
   strokes: Stroke[];
@@ -91,6 +93,16 @@ export interface InkCanvasProps {
   onTextTap?: (x: number, y: number, hitId: string | null) => void;
   /** Acik kutu surukleyerek tasindi (sayfa biriminde kayma). */
   onTextMove?: (id: string, dx: number, dy: number) => void;
+  /** Acik kutuya yazildi (yazi dogrudan sayfadaki kutuda yazilir). */
+  onTextChange?: (id: string, text: string) => void;
+  /** Yeni kutunun satir genisligi belirlendi (telefonda yakinlasinca ekrana sigan genislik). */
+  onTextWidth?: (id: string, w: number) => void;
+  /** Acik kutunun yazi alani (klavyeyi yeniden acmak icin). */
+  textInputRef?: RefObject<ComponentRef<typeof TextInput> | null>;
+  /** Sagda tuvalin ustune binen alan (telefonda panelin kenar sekmesi); yazi kutusu bunun altinda kalmaz. */
+  rightInset?: number;
+  /** Telefonda sayfa yazmaya uygun buyuklukte acilir (yeni not); iki parmakla kucultulebilir. */
+  writeZoom?: boolean;
   /** Kalemin yan tusu basili tutulunca ne olur (Ayarlar > Yazma). */
   penButton?: PenButtonAction;
   /** Yan tusla cizilen secim bitti (sayfa biriminde noktalar). */
@@ -101,6 +113,12 @@ export interface InkCanvasProps {
 type StrokeTool = 'pen' | 'eraser' | 'lasso';
 
 const ERASER_RADIUS = 14;
+/** Yazi kutusu acilinca yazinin ekranda en az bu buyuklukte (pt) gorunmesi icin sayfa yakinlasir. */
+const READABLE_TEXT = 17;
+/** Acik kutuyu tasimak icin kenarindan tutulabilen bant (ekranda en az bu kadar, pt). */
+const DRAG_BAND = 26;
+/** Telefonda parmakla rahat yazilacak satir araligi (pt). */
+const PHONE_LINE = 36;
 const clampW = (v: number, max: number) => {
   'worklet';
   return Math.min(Math.max(0, max), Math.max(0, v));
@@ -137,6 +155,11 @@ export function InkCanvas({
   editingTextId,
   onTextTap,
   onTextMove,
+  onTextChange,
+  onTextWidth,
+  textInputRef,
+  rightInset = 0,
+  writeZoom = false,
   penButton = 'none',
   onLasso,
 }: InkCanvasProps) {
@@ -299,6 +322,77 @@ export function InkCanvas({
     setZoomLabel(1);
   };
 
+  // Telefonda sayfa kucuk olceklenir: yazi kutusu acilinca sayfa o bolgeye
+  // yakinlasir (yazi okunakli buyuklukte gorunur), kutu kapaninca eski haline doner.
+  const beforeEdit = useRef<{ z: number; x: number; y: number } | null>(null);
+  const zoomedFor = useRef<string | null>(null);
+  // Yakinlasinca kutu ekrana sigsin: yazarken satirlar gorunen genislikte kirilir.
+  const [editWidth, setEditWidth] = useState<number | null>(null);
+  // Cok satirli kutu yazdikca uzar (web'de kendiliginden uzamaz).
+  const [editHeight, setEditHeight] = useState<{ id: string; h: number } | null>(null);
+  // Not: durum guncellemeleri bir sonraki karede yapilir (efektin icinde dogrudan degil).
+  useEffect(() => {
+    if (size.w === 0 || zoomedFor.current === (editing?.id ?? null)) return;
+    const frame = requestAnimationFrame(() => {
+      zoomedFor.current = editing?.id ?? null;
+      const anim = { duration: 220 };
+      // Animasyon bitince kaydirma sayfanin sinirlarina oturur (arada baska bir kaydirma olduysa).
+      const settle = (finished?: boolean) => {
+        'worklet';
+        if (!finished) return;
+        const S = scaleSV.value * zoom.value;
+        scrollX.set(clampW(scrollX.value, PAGE_WIDTH * S - sizeW.value));
+        scrollY.set(clampW(scrollY.value, heightSV.value * S - sizeH.value));
+      };
+      if (!editing) {
+        const b = beforeEdit.current;
+        beforeEdit.current = null;
+        setEditWidth(null);
+        if (!b) return;
+        const S = scale * b.z;
+        zoom.set(withTiming(b.z, anim, settle));
+        scrollX.set(withTiming(clampW(b.x, PAGE_WIDTH * S - size.w), anim));
+        scrollY.set(withTiming(clampW(b.y, height * S - size.h), anim));
+        setZoomLabel(Math.round(b.z * 10) / 10);
+        return;
+      }
+      const want = Math.min(MAX_ZOOM, READABLE_TEXT / ((editing.size ?? TEXT_SIZE) * scale));
+      if (want <= zoom.value * 1.05) {
+        setEditWidth(null);
+        return;
+      }
+      if (!beforeEdit.current) beforeEdit.current = { z: zoom.value, x: scrollX.value, y: scrollY.value };
+      const pre = beforeEdit.current;
+      const S = scale * want;
+      // Satirlar hem yakin goruntude hem de kutu kapaninca donulen goruntude ekrana sigar.
+      const fitNow = (size.w - 40 - rightInset) / S;
+      const fitAfter = (pre.x + size.w - rightInset - 16) / (scale * pre.z) - editing.x;
+      const w = editing.w ?? Math.max(160, Math.min(textBoxWidth(editing.x), fitNow, fitAfter));
+      setEditWidth(w);
+      if (!editing.w && !editing.text) onTextWidth?.(editing.id, w);
+      zoom.set(withTiming(want, anim, settle));
+      scrollX.set(withTiming(clampW(editing.x * S - 20, PAGE_WIDTH * S - size.w), anim));
+      scrollY.set(withTiming(clampW(editing.y * S - Math.min(80, size.h * 0.12), height * S - size.h), anim));
+      setZoomLabel(Math.round(want * 10) / 10);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [editing, size.w, size.h, scale, height, zoom, scrollX, scrollY, rightInset, scaleSV, sizeW, sizeH, heightSV, onTextWidth]);
+
+  // Telefonda sayfa ekrana sigdirilinca satirlar parmakla yazmak icin dar kalir:
+  // yeni not, satir araligi rahat yazilacak buyuklukte acilir (bir kez).
+  const writeZoomDone = useRef(false);
+  useEffect(() => {
+    if (!writeZoom || writeZoomDone.current || size.w === 0 || size.w >= 600) return;
+    const frame = requestAnimationFrame(() => {
+      writeZoomDone.current = true;
+      const z = Math.min(2, Math.max(1, PHONE_LINE / (LINE_GAP * scale)));
+      if (z < 1.05) return;
+      zoom.set(z);
+      setZoomLabel(Math.round(z * 10) / 10);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [writeZoom, size.w, scale, zoom]);
+
   /**
    * Kalemin yeni konumunu yazilan cizgiye ekler (ekran koordinati). Hareketin
    * basladigi an (onActivate), her guncelleme ve parmagin kalktigi an icin
@@ -346,7 +440,9 @@ export function InkCanvas({
       }
       if (!alt && toolSV.value === 'text' && e.numberOfPointers < 2) {
         const eb = editBox.value;
-        if (eb.on && px >= eb.x - 16 && px <= eb.x + eb.w + 16 && py >= eb.y - 16 && py <= eb.y + eb.h + 16) {
+        // Kutunun ici yazi alanidir (imlec yerlesir); kenarindaki bant tasimak icindir.
+        const m = Math.max(16, DRAG_BAND / s);
+        if (eb.on && px >= eb.x - m && px <= eb.x + eb.w + m && py >= eb.y - m && py <= eb.y + eb.h + m) {
           // Acik kutunun ustunden surukleme kutuyu tasir.
           mode.set(4);
           dragX0.set(px);
@@ -670,22 +766,44 @@ export function InkCanvas({
               if (isEditing) editBox.value = { on: 1, x: l.x, y: l.y, w: l.width, h: l.height };
             };
             return isEditing ? (
+              // Yazi dogrudan sayfadaki kutuda yazilir; kutu kenarindan surukleyerek tasinir.
               <Animated.View
                 key={item.id}
                 onLayout={record}
-                pointerEvents="none"
-                style={[styles.editing, { left: item.x - 4, top: item.y - 4, maxWidth: textBoxWidth(item.x) + 8, minWidth: 120, borderColor: t.accent }, dragStyle]}>
-                <RNText style={[font, { color: item.text ? item.color : PAPER.muted, fontFamily: fonts.body }]}>{item.text || tx('Yazın…')}</RNText>
+                pointerEvents="box-none"
+                style={[styles.editing, { left: item.x - 6, top: item.y - 6, borderColor: t.accent }, dragStyle]}>
+                <TextInput
+                  ref={textInputRef}
+                  value={item.text}
+                  onChangeText={(v) => onTextChange?.(item.id, v)}
+                  autoFocus
+                  multiline
+                  scrollEnabled={false}
+                  placeholder={tx('Yazın…')}
+                  placeholderTextColor={PAPER.muted}
+                  accessibilityLabel={tx('Klavyeyle yazı')}
+                  onContentSizeChange={(e) => setEditHeight({ id: item.id, h: e.nativeEvent.contentSize.height })}
+                  style={[
+                    font,
+                    styles.editInput,
+                    {
+                      width: editWidth ?? wrapWidth(item),
+                      height: editHeight?.id === item.id ? Math.max(editHeight.h, font.lineHeight) : undefined,
+                      color: item.color,
+                      fontFamily: fonts.body,
+                    },
+                  ]}
+                />
               </Animated.View>
             ) : (
-              <RNText key={item.id} onLayout={record} pointerEvents="none" style={[styles.text, box, font, { maxWidth: textBoxWidth(item.x), color: item.color, fontFamily: fonts.body }]}>
+              <RNText key={item.id} onLayout={record} pointerEvents="none" style={[styles.text, box, font, { maxWidth: wrapWidth(item), color: item.color, fontFamily: fonts.body }]}>
                 {item.text}
               </RNText>
             );
           })}
         </Animated.View>
       ) : null}
-      {zoomLabel > 1 ? (
+      {zoomLabel > 1 && !editingTextId ? (
         <Pressable onPress={resetZoom} accessibilityRole="button" accessibilityLabel={tx('Yakınlaştırmayı sıfırla')} style={[styles.zoomPill, { backgroundColor: t.surface, borderColor: t.border }]}>
           <RNText style={{ fontFamily: fonts.medium, fontSize: 13, color: t.label }}>{`${Math.round(zoomLabel * 100)}%  ·  ${tx('Sıfırla')}`}</RNText>
         </Pressable>
@@ -697,7 +815,8 @@ export function InkCanvas({
 const styles = StyleSheet.create({
   textLayer: { position: 'absolute', left: 0, top: 0, transformOrigin: 'top left' },
   text: { position: 'absolute', paddingHorizontal: 4, paddingVertical: 0 },
-  editing: { position: 'absolute', paddingHorizontal: 6, paddingVertical: 2, borderWidth: 2, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.9)' },
+  editing: { position: 'absolute', padding: 4, borderWidth: 2, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.92)' },
+  editInput: { paddingHorizontal: 4, paddingTop: 0, paddingBottom: 0, margin: 0, minHeight: 0, textAlignVertical: 'top', includeFontPadding: false },
   zoomPill: {
     position: 'absolute',
     left: 12,

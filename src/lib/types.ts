@@ -28,6 +28,9 @@ export interface NoteText {
   color: string;
   /** Yazi boyutu (sayfa birimi). Eski kutularda yok: TEXT_SIZE. */
   size?: number;
+  /** Satirlarin kirildigi genislik (sayfa birimi). Telefonda yakinlasarak yazilan kutuda
+   *  yazildigi gibi kalsin diye saklanir; yoksa sayfanin sagina kadar. */
+  w?: number;
   /** Son degisiklik ani (ms): yeni yazilanlarin okunmasi icin. */
   t: number;
 }

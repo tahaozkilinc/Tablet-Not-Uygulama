@@ -12,7 +12,6 @@ import { isConfigured, readNote, researchSelection, useReadState } from '@/ai';
 import { InkCanvas, type InkTool, LINE_GAP, TEXT_SIZE, TEXT_SIZES, textLineHeight } from '@/components/InkCanvas';
 import { DRAWER_TAB, DRAWER_TAB_TOP, PanelDrawer } from '@/components/PanelDrawer';
 import { SmartPanel } from '@/components/SmartPanel';
-import { TextComposer, type TextSizeKey } from '@/components/TextComposer';
 import { fonts, PEN_COLORS, PEN_WIDTHS, useTheme } from '@/components/theme';
 import { Tip } from '@/components/Tip';
 import { Button, IconButton, Text } from '@/components/ui';
@@ -177,7 +176,8 @@ export default function NoteScreen() {
       return;
     }
     const item = newTextBox(x, y, settings.penColor, TEXT_SIZES[settings.textSize ?? 'medium']);
-    updateNote(id, (n) => ({ texts: [...(n.texts ?? []), item] }));
+    // Sayfanin altina yakin acilan kutu klavyenin altinda kalmasin: sayfa uzar, kutu yukari kaydirilabilir.
+    updateNote(id, (n) => ({ texts: [...(n.texts ?? []), item], height: item.y > n.height - 700 ? n.height + 900 : n.height }));
     setEditingText(item.id);
     onActivity();
   };
@@ -185,6 +185,10 @@ export default function NoteScreen() {
     updateNote(id, (n) => ({ texts: (n.texts ?? []).map((x) => (x.id === tid ? { ...x, text, t: Date.now() } : x)) }));
     onActivity();
   };
+  const onTextWidth = useCallback(
+    (tid: string, w: number) => updateNote(id, (n) => ({ texts: (n.texts ?? []).map((x) => (x.id === tid ? { ...x, w: Math.round(w) } : x)) })),
+    [id],
+  );
   /** Acik kutu surukleyerek tasindi: yeni yeri satira oturur, sayfanin disina tasmaz. */
   const onTextMove = (tid: string, dx: number, dy: number) => {
     updateNote(id, (n) => ({
@@ -407,7 +411,9 @@ export default function NoteScreen() {
       </View>
     </Pressable>
   ));
-  // Yazi kutusu duzenleyicisi (tuvalin ustundeki kart): boyut, silme, bitti.
+  // Yazi kutusu acikken arac cubugunda yalnizca yazi boyutu, silme ve "Bitti" gorunur;
+  // yazi dogrudan sayfadaki kutuda yazilir (ustte ayri bir kart ekrani daraltmaz).
+  type TextSizeKey = keyof typeof TEXT_SIZES;
   const editingItem = editingText ? (note?.texts ?? []).find((x) => x.id === editingText) ?? null : null;
   const editingSizeKey: TextSizeKey =
     (Object.keys(TEXT_SIZES) as TextSizeKey[]).find((k) => TEXT_SIZES[k] === editingItem?.size) ?? settings.textSize ?? 'medium';
@@ -428,9 +434,33 @@ export default function NoteScreen() {
     Keyboard.dismiss();
     onTextDone(editingText);
   };
-  // Yazi aracinda kalinlik dugmeleri gizlenir (boyut duzenleyici kartta).
-  const sizeGroup = tool === 'text' ? null : widthButtons;
   const divider = (key?: string) => <View key={key} style={[styles.divider, { backgroundColor: t.separator }]} />;
+  const sizeLabel = { small: tx('Küçük yazı'), medium: tx('Orta yazı'), large: tx('Büyük yazı') } as const;
+  const textBar = editingItem ? (
+    <View style={styles.tools}>
+      <View style={styles.tools} accessibilityRole="radiogroup">
+        {(['small', 'medium', 'large'] as const).map((k, i) => {
+          const active = editingSizeKey === k;
+          return (
+            <Pressable
+              key={k}
+              onPress={() => setTextSize(k)}
+              accessibilityRole="radio"
+              accessibilityLabel={sizeLabel[k]}
+              accessibilityState={{ selected: active }}
+              style={[styles.sizeBtn, { borderColor: active ? t.accent : t.border, backgroundColor: active ? t.accentSoft : 'transparent' }]}>
+              <Text style={{ fontFamily: fonts.medium, fontSize: 13 + i * 4, color: t.label }}>A</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      {divider()}
+      <IconButton name="trash" label={tx('Yazıyı sil')} color={t.danger} onPress={removeText} />
+      <Button title={tx('Bitti')} small onPress={finishText} style={{ marginLeft: 6, paddingHorizontal: 20 }} />
+    </View>
+  ) : null;
+  // Yazi aracinda kalinlik dugmeleri gizlenir.
+  const sizeGroup = tool === 'text' ? null : widthButtons;
 
   const toolbar = (
     <View style={styles.tools}>
@@ -575,7 +605,7 @@ export default function NoteScreen() {
           placeholder={tx('Başlık')}
           placeholderTextColor={t.tertiary}
         />
-        {wideBar && toolbar}
+        {wideBar && (textBar ?? toolbar)}
         <View style={styles.rightTools}>
           <IconButton name="more" label={tx('Paylaş ve diğer')} onPress={() => setShareOpen((s) => !s)} color={t.accent} />
           {/* Telefonda panel alttaki cubuktan acilir; ust cubukta dugmesi yoktur. */}
@@ -602,10 +632,10 @@ export default function NoteScreen() {
 
       {!wideBar &&
         (compactBar ? (
-          <View style={[styles.toolRow, styles.toolRowCompact, { backgroundColor: t.surface, borderBottomColor: t.separator }]}>{toolbar}</View>
+          <View style={[styles.toolRow, styles.toolRowCompact, { backgroundColor: t.surface, borderBottomColor: t.separator }]}>{textBar ?? toolbar}</View>
         ) : (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[styles.toolRow, { backgroundColor: t.surface, borderBottomColor: t.separator }]} contentContainerStyle={{ paddingHorizontal: 8 }}>
-            {toolbar}
+            {textBar ?? toolbar}
           </ScrollView>
         ))}
 
@@ -640,20 +670,6 @@ export default function NoteScreen() {
       )}
       <View style={styles.body}>
         <View style={{ flex: 1, backgroundColor: t.paper }}>
-          {editingItem ? (
-            <TextComposer
-              key={editingItem.id}
-              inputRef={composerInput}
-              value={editingItem.text}
-              size={editingSizeKey}
-              color={editingItem.color}
-              onChange={(v) => onTextChange(editingItem.id, v)}
-              onSize={setTextSize}
-              onDelete={removeText}
-              onDone={finishText}
-              rightInset={wide ? 0 : DRAWER_TAB}
-            />
-          ) : null}
           <InkCanvas
             strokes={note.strokes}
             height={note.height}
@@ -672,6 +688,11 @@ export default function NoteScreen() {
             editingTextId={editingText}
             onTextTap={onTextTap}
             onTextMove={onTextMove}
+            onTextChange={onTextChange}
+            onTextWidth={onTextWidth}
+            textInputRef={composerInput}
+            rightInset={wide ? 0 : DRAWER_TAB}
+            writeZoom={!note.strokes.length && !note.texts?.length}
             penButton={settings.penButton}
             onLasso={onLasso}
           />
@@ -794,6 +815,7 @@ const styles = StyleSheet.create({
   divider: { width: StyleSheet.hairlineWidth, height: 22, marginHorizontal: 6 },
   // Her dugmenin dokunma alani 44 px; gorunen halka ve kutu daha kucuk.
   hit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  sizeBtn: { width: 44, height: 44, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center', marginHorizontal: 2 },
   colorDot: { width: 30, height: 30, borderRadius: 15, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   // Ince kenar: koyu temada siyah kalem rengi de gorunsun.
   colorInner: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5 },

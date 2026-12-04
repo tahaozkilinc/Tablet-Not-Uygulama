@@ -84,8 +84,8 @@ ui tap 10 "=Klavyeyle yaz|=Type with keyboard" || fail "klavye araci"
 ui see 10 "Yazmak istediğiniz yere dokunun|Tap where you want to type" || fail "yazi araci secilmedi"
 sleep 1
 adb shell input tap $((W * 20 / 100)) $((H * 78 / 100))
-# Yazi karti acilip kutu odaklanmadan yazilirsa ilk harf kaybolur (yavas emulatorde
-# 2 sn yetmedi). Kullanici da klavye acilinca yazar: once kartin acilmasi beklenir.
+# Kutu acilip odaklanmadan yazilirsa ilk harf kaybolur (yavas emulatorde 2 sn
+# yetmedi). Kullanici da klavye acilinca yazar: once arac cubugundaki "Bitti" beklenir.
 ui see 10 "=Bitti|=Done" || fail "yazi duzenleyicisi (Bitti) gorunmedi"
 sleep 2
 adb shell input text "Toplanti%snotu"
