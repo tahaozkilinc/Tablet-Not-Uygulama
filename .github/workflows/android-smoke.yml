@@ -1,0 +1,258 @@
+# Play paketiyle ayni ayarlarla derlenen uygulamayi telefon ve tablet
+# emulatorlerinde, birden fazla Android surumunde acar ve kullanir.
+#   Telefon: acilis -> giris -> "Misafir olarak dene" -> ornek not.
+#   Bildirim: hatirlatici kurulur, uygulama arka plana alinir, bildirimin geldigi denetlenir.
+#   Tablet: 7 ve 10 inc, yatay ve dikey; parmak ve kalemle yazma, notu okutma,
+#   klavyeyle yazma, ayarlar, takvim; yazi boyutu ve ekran yogunlugu degisimi.
+# Her adimda cokme kaydi (logcat) aranir. Ayrica uygulamanin izinleri ve
+# disa acik bilesenleri guvenlik icin listelenir. Betikler: scripts/emulator/.
+# Elle calistirilir: Actions > Android - acilis denetimi > Run workflow.
+name: Android - acilis denetimi
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - claude/gallant-galileo-tfd58y
+    paths:
+      - '.github/workflows/android-smoke.yml'
+      - 'scripts/emulator/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-smoke
+  cancel-in-progress: true
+
+env:
+  EXPO_PUBLIC_SUPABASE_URL: https://rhbxhdxvluampupvbvwu.supabase.co
+  EXPO_PUBLIC_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJoYnhoZHh2bHVhbXB1cHZidnd1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwMzU2NDQsImV4cCI6MjExMTYxMTY0NH0.mbIUyWd0m-bfSjuNbLNc9uvZYNs0Ix70X1lDP1N6bv8
+  EXPO_PUBLIC_API_URL: https://rhbxhdxvluampupvbvwu.supabase.co/functions/v1/hatt-api
+  EXPO_PUBLIC_PRIVACY_URL: https://hattnote.com/legal/privacy.html
+  EXPO_PUBLIC_TERMS_URL: https://hattnote.com/legal/terms.html
+  EXPO_PUBLIC_SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL || 'ozkilinctaha@gmail.com' }}
+  ADMOB_ANDROID_APP_ID: ${{ vars.ADMOB_ANDROID_APP_ID }}
+  EXPO_PUBLIC_ADMOB_BANNER_ANDROID: ${{ vars.ADMOB_BANNER_ANDROID }}
+  EXPO_PUBLIC_REVENUECAT_ANDROID_KEY: ${{ vars.REVENUECAT_ANDROID_KEY }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Bagimliliklar
+        run: npm ci
+
+      - name: Android projesini olustur (Play ayarlariyla)
+        run: npx expo prebuild --platform android --no-install
+        env:
+          CI: 1
+          HATT_VERSION_CODE: '999'
+
+      - name: Emulator icin derle (x86_64)
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
+
+      - name: Guvenlik ozeti (izinler ve disa acik bilesenler)
+        run: |
+          M=android/app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml
+          [ -f "$M" ] || M=$(find android/app/build/intermediates -name AndroidManifest.xml -path '*merged_manifest*' | head -1)
+          python3 - "$M" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          A = '{http://schemas.android.com/apk/res/android}'
+          root = ET.parse(sys.argv[1]).getroot()
+          app = root.find('application')
+          print('===== GUVENLIK OZETI =====')
+          print('debuggable:', app.get(A + 'debuggable', 'false'))
+          print('allowBackup:', app.get(A + 'allowBackup', 'true'))
+          print('usesCleartextTraffic:', app.get(A + 'usesCleartextTraffic', 'false (varsayilan)'))
+          print('networkSecurityConfig:', app.get(A + 'networkSecurityConfig', 'yok'))
+          print('izinler:', sorted(p.get(A + 'name') for p in root.findall('uses-permission')))
+          for tag in ('activity', 'activity-alias', 'service', 'receiver', 'provider'):
+              for c in app.findall(tag):
+                  if c.get(A + 'exported') == 'true':
+                      perm = c.get(A + 'permission') or '-'
+                      filters = [a.get(A + 'name') for f in c.findall('intent-filter') for a in f.findall('action')]
+                      print(f'disa acik {tag}: {c.get(A + "name")} | izin: {perm} | {filters[:3]}')
+          print('===== OZET BITTI =====')
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hatt-x86_64-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+
+  emulator:
+    name: telefon (Android API ${{ matrix.api-level }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [30, 34, 35, 36]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: hatt-x86_64-apk
+
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Emulatorde ac ve kullan
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash scripts/emulator/phone.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: telefon-api-${{ matrix.api-level }}
+          path: |
+            logcat.txt
+            ekran-*.png
+
+  tablet:
+    name: tablet (${{ matrix.ad }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api-level: 30, profile: 'Nexus 7', ad: '7 inc, Android 11' }
+          - { api-level: 33, profile: 'Nexus 10', ad: '10 inc, Android 13' }
+          - { api-level: 34, profile: 'pixel_tablet', ad: 'Pixel Tablet, Android 14' }
+          - { api-level: 35, profile: 'pixel_c', ad: 'Pixel C, Android 15' }
+          - { api-level: 36, profile: 'medium_tablet', ad: '10 inc, Android 16' }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: hatt-x86_64-apk
+
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Cizgi olcumu icin Pillow
+        run: python3 -m pip install --quiet --break-system-packages pillow || sudo apt-get install -y -qq python3-pil
+
+      - name: Tablet emulatorunde ac ve kullan
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          arch: x86_64
+          target: google_apis
+          profile: ${{ matrix.profile }}
+          ram-size: 4096M
+          cores: 3
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash scripts/emulator/tablet.sh
+
+      - name: Ekran goruntuleri (kucultulmus, kayitta)
+        if: always()
+        run: |
+          command -v convert > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick > /dev/null; }
+          for f in ekran-*.png; do
+            [ -f "$f" ] || continue
+            convert "$f" -resize '1100x1100>' -quality 55 "${f%.png}.jpg"
+            echo "EKRAN_BASLA ${f%.png}"
+            base64 -w 4000 "${f%.png}.jpg"
+            echo "EKRAN_BITTI"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tablet-api-${{ matrix.api-level }}
+          path: |
+            logcat.txt
+            ekran-*.png
+
+  bildirim:
+    name: bildirim (Android ${{ matrix.api-level }}, tam saat ${{ matrix.mode }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api-level: 34, mode: izinsiz }
+          - { api-level: 36, mode: izinli }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: hatt-x86_64-apk
+
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Hatirlatici kur, bildirimin geldigini denetle
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_tablet
+          ram-size: 4096M
+          cores: 3
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash scripts/emulator/notify.sh ${{ matrix.mode }}
+
+      - name: Ekran goruntuleri (kucultulmus, kayitta)
+        if: always()
+        run: |
+          command -v convert > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick > /dev/null; }
+          for f in ekran-*.png; do
+            [ -f "$f" ] || continue
+            convert "$f" -resize '1100x1100>' -quality 55 "${f%.png}.jpg"
+            echo "EKRAN_BASLA ${f%.png}"
+            base64 -w 4000 "${f%.png}.jpg"
+            echo "EKRAN_BITTI"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bildirim-api-${{ matrix.api-level }}
+          path: |
+            logcat.txt
+            ekran-*.png

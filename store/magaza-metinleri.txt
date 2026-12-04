@@ -1,0 +1,82 @@
+HATT - GOOGLE PLAY MAGAZA METINLERI
+
+=== TURKCE (varsayilan dil) ===
+
+Uygulama adi:
+Hatt: El Yazısı Akıllı Notlar
+
+Kisa aciklama:
+El yazınızı okuyan akıllı not defteri: özet, kaynaklı cevap ve hatırlatıcı.
+
+Tam aciklama:
+Hatt, kalemle aldığınız notları yapay zekâ ile okuyan ve düzenleyen akıllı bir not defteridir. Toplantılarda, derslerde ve görüşmelerde kâğıda yazar gibi el yazınızla not alın; Hatt notunuzu metne çevirir, özetler, sorularınızı araştırır ve tarihli işlerinizi hatırlatıcıya dönüştürür.
+
+EL YAZISINI METNE ÇEVİRME
+Tablet kalemiyle ya da parmağınızla çizgili sayfaya yazın. Yazmayı bıraktığınızda Hatt el yazınızı okur ve düzenli, aranabilir metne dönüştürür. Dilerseniz klavyeyle de not ekleyebilirsiniz.
+
+YAPAY ZEKÂ DESTEKLİ ARAŞTIRMA
+Bir satırı soru işaretiyle bitirin ya da "araştır" yazın. Hatt sorunuzu araştırır ve cevabı kaynaklarıyla birlikte notunuzun yanında sunar. Cevap hazır olduğunda bildirim alırsınız.
+
+OTOMATİK ÖZET VE KARARLAR
+Toplantı notlarınızın kısa özetini çıkarır; alınan kararları ve önemli noktaları ayrı bir listede toplar.
+
+AKILLI HATIRLATICILAR
+"Yarın 15:00'te müşteriyi ara" gibi tarihli işler otomatik olarak hatırlatıcıya dönüşür ve zamanı geldiğinde bildirim alırsınız. Hatırlatıcıları düzenleyebilir, yenilerini ekleyebilirsiniz.
+
+TAKVİM ENTEGRASYONU
+Takvim görünümünde her günün notlarını ve görevlerini bir arada görün. Not aldığınız sırada takviminizde süren bir toplantı varsa not o toplantıyla eşleştirilir.
+
+KİŞİSEL EL YAZISI TANIMA
+Alfabeyi bir kez kendi el yazınızla yazın; Hatt yazı stilinizi öğrenerek notlarınızı daha doğru okur.
+
+SADE VE ODAKLI TASARIM
+Dikkat dağıtmayan yazma alanı, açık ve koyu tema, yakınlaştırma, renkli kalemler, silgi ve geri alma. Tablet ve telefon için tasarlandı; Türkçe ve İngilizce kullanılabilir.
+
+KİMLER İÇİN
+Toplantı notu alan yöneticiler ve ekipler, ders notu tutan öğrenciler, görüşme notu alan danışmanlar ve kalemle yazmayı seven herkes için.
+
+ÜCRETSİZ DENEYİN
+Hesap açmadan "Misafir olarak dene" seçeneğiyle Hatt'ı hemen deneyebilirsiniz. Üyelik için e-posta, Google veya Facebook hesabınızı kullanabilirsiniz.
+
+GİZLİLİK VE GÜVENLİK
+Notlarınız cihazınızda saklanır ve tüm bağlantılar şifrelidir. Okuma ve araştırma için not içeriği yapay zekâ hizmetine iletilir. Ücretsiz sürümde notlar yapay zekâ hizmetinin geliştirilmesi için kullanılabilir. Ayrıntılı bilgi: hattnote.com/legal/privacy.html
+
+Hatt yapay zekâ kullanır; yanıtlar hatalı olabilir. Önemli bilgileri kaynağından doğrulamanızı öneririz.
+
+
+=== INGILIZCE (istege bagli ceviri, en-US) ===
+
+App name:
+Hatt: Smart Handwritten Notes
+
+Short description:
+Write with a pen; Hatt reads it, researches your questions and sets reminders.
+
+Full description:
+Hatt is a notebook that reads what you write with a pen. In a meeting, a class or on a call, write as you would on paper; Hatt takes care of the rest.
+
+WRITE WITH A PEN, HATT READS IT
+Write on a lined page with your stylus or finger. When you stop, Hatt reads your handwriting and turns it into clean text. You can also type with the keyboard.
+
+ANSWERS WITH SOURCES
+End a line with a question mark or write "research". Hatt looks it up with AI and writes the answer, with its sources, in the side panel. You get a notification when the answer arrives.
+
+SUMMARY, DECISIONS AND REMINDERS
+Hatt writes a short summary of your note and lists the decisions. Dated tasks such as "Call Mehmet tomorrow 3 pm" become reminders on their own, and your phone alerts you on time. You can edit reminders and add new ones.
+
+CALENDAR
+See each day's notes and tasks together. If a meeting in your calendar is going on, the note is linked to it automatically.
+
+TEACH HATT YOUR HANDWRITING
+Write the alphabet once in your own hand so Hatt reads you more accurately.
+
+SIMPLE AND FOCUSED
+Ad-free writing page, light and dark themes, zoom, colored pens, eraser, undo. Turkish and English.
+
+TRY IT WITHOUT AN ACCOUNT
+Tap "Try as a guest" to ask a few questions without signing up. Members sign in with email, Google or Facebook.
+
+PRIVACY
+Your notes are stored on your device. To read and research, the note content is sent to an AI service. In the free version your notes may be used to improve the AI service; see the privacy policy: hattnote.com/legal/privacy.html
+
+Hatt uses AI; answers can be wrong, so check important information at its source.

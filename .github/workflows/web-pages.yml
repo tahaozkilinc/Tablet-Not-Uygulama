@@ -1,0 +1,114 @@
+# Web surumunu derler ve GitHub Pages'te yayinlar: https://hattnote.com
+#
+# Alan adi Wix'ten alindi; DNS kayitlari Wix'te (kok alan adi: GitHub Pages'in
+# dort A kaydi, www: tahaozkilinc.github.io CNAME). Eski github.io adresi
+# GitHub tarafindan hattnote.com'a yonlendirilir.
+#
+# Derlenen site "gh-pages" dalina konur. Ilk seferde depo ayarlarindan bir kez
+# acmak gerekir: Settings > Pages > Source: "Deploy from a branch",
+# Branch: gh-pages, klasor: / (root) > Save.
+#
+# Web surumunde giris vardir (e-posta; Supabase'de acilan Google / Apple /
+# Microsoft). Notlar ve kullanicinin yapay zeka anahtari ziyaretcinin kendi
+# tarayicisinda saklanir; sitede hicbir gizli anahtar bulunmaz.
+name: Web (GitHub Pages)
+
+on:
+  push:
+    branches:
+      - main
+      - claude/gallant-galileo-tfd58y
+    paths-ignore:
+      - 'docs/**'
+      - 'scripts/emulator/**'
+      - '.github/workflows/android-smoke.yml'
+      - '**.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: web-pages
+  cancel-in-progress: true
+
+# Hesap sistemi (Supabase): herkese acik degerler, uygulamaya gomulur. Gizli
+# anahtarlar burada degil; veriler satir guvenligi kurallariyla korunur.
+env:
+  EXPO_PUBLIC_SUPABASE_URL: https://rhbxhdxvluampupvbvwu.supabase.co
+  EXPO_PUBLIC_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJoYnhoZHh2bHVhbXB1cHZidnd1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwMzU2NDQsImV4cCI6MjExMTYxMTY0NH0.mbIUyWd0m-bfSjuNbLNc9uvZYNs0Ix70X1lDP1N6bv8
+  # Hatt sunucusu (Supabase Edge Function "hatt-api"). Ucretsiz plan burada,
+  # Hatt'in Gemini anahtariyla calisir; anahtar sunucudadir, uygulamada yoktur.
+  EXPO_PUBLIC_API_URL: https://rhbxhdxvluampupvbvwu.supabase.co/functions/v1/hatt-api
+  # Sitenin alan adi. Gizlilik ve kosullar sayfalari web'de sitenin kendisinden acilir.
+  SITE_DOMAIN: hattnote.com
+  # Destek e-postasi (herkese acik). Depo degiskeni SUPPORT_EMAIL verilirse o kullanilir.
+  EXPO_PUBLIC_SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL || 'ozkilinctaha@gmail.com' }}
+
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Bagimliliklar
+        run: npm ci
+
+      - name: Alan adi DNS durumu (yalnizca bilgi)
+        run: |
+          # Wix'teki kayitlarin GitHub Pages'e dogru yonlenip yonlenmedigini gosterir.
+          python3 - <<'PY'
+          import socket
+          for host in ("hattnote.com", "www.hattnote.com"):
+              try:
+                  name, aliases, ips = socket.gethostbyname_ex(host)
+                  print(f"{host}: ad={name} takma={aliases} ip={ips}")
+              except Exception as e:
+                  print(f"{host}: cozulemedi ({e})")
+          PY
+
+      - name: Web surumunu derle
+        run: npx expo export --platform web --output-dir dist
+        env:
+          CI: 1
+          # Site alan adinin kokunde yayinlanir (https://hattnote.com/).
+          HATT_WEB_BASE_URL: ''
+
+      - name: GitHub Pages icin hazirla
+        run: |
+          # Skia motoru public/ klasorunden gelir; yoksa elle kopyala.
+          test -f dist/canvaskit.wasm || cp public/canvaskit.wasm dist/
+          # Gizlilik politikasi ve kullanim kosullari (Google Play bu adresleri ister).
+          mkdir -p dist/legal && cp -r public/legal/. dist/legal/
+          # Hesap silme talebi formu Supabase'e yazar (herkese acik adres ve anahtar).
+          sed -i "s|__SUPABASE_URL__|${EXPO_PUBLIC_SUPABASE_URL}|g; s|__SUPABASE_ANON_KEY__|${EXPO_PUBLIC_SUPABASE_ANON_KEY}|g" dist/legal/delete-account.html
+          if grep -q "__SUPABASE_" dist/legal/*.html; then echo "Sozlesme sayfalari doldurulamadi"; exit 1; fi
+          # Dogrudan bir nota gidilince (ya da sayfa yenilenince) uygulama acilsin.
+          cp dist/index.html dist/404.html
+          # "_expo" klasoru Jekyll tarafindan atlanmasin.
+          touch dist/.nojekyll
+          # Kendi alan adi: GitHub Pages bu dosyayla siteyi hattnote.com'da yayinlar
+          # ve eski github.io adresini oraya yonlendirir (depo ayarlarindaki alan adiyla ayni).
+          echo "$SITE_DOMAIN" > dist/CNAME
+
+      - name: gh-pages dalina gonder
+        working-directory: dist
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init -q -b gh-pages
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Web surumu: ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+          if [ -f CNAME ]; then
+            echo "Yayin adresi: https://$(cat CNAME)/" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Yayin adresi: https://${GITHUB_REPOSITORY_OWNER}.github.io/${{ github.event.repository.name }}/" >> "$GITHUB_STEP_SUMMARY"
+          fi
