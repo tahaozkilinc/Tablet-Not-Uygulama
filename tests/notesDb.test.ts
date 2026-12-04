@@ -18,6 +18,8 @@ import { chunkNote, queryTerms } from '@/lib/searchCore';
 const read = (f: string) => readFileSync(fileURLToPath(new URL(`../supabase/migrations/${f}`, import.meta.url)), 'utf8');
 const INIT = read('20261129000000_hatt_init.sql');
 const NOTES = read('20261130000000_hatt_notes_search.sql');
+const GUEST = read('20261203000000_hatt_guest_limits.sql');
+const GUEST_ID = '33333333-3333-4333-8333-333333333333';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
@@ -28,6 +30,7 @@ async function as<T = Record<string, unknown>>(uid: string | null, sql: string, 
   await db.exec('reset role');
   if (uid !== 'postgres') {
     await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [uid ?? '']);
+    await db.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify({ sub: uid, is_anonymous: uid === GUEST_ID })]);
     await db.exec(`set role ${uid ? 'authenticated' : 'anon'}`);
   }
   try {
@@ -79,12 +82,17 @@ beforeAll(async () => {
     $$;
     grant usage on schema public to anon, authenticated;
     grant usage on schema auth to anon, authenticated;
+    create function auth.jwt() returns jsonb language sql stable as $$
+      select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb
+    $$;
     grant execute on function auth.uid() to anon, authenticated;
+    grant execute on function auth.jwt() to anon, authenticated;
   `);
   await db.exec(INIT);
   await db.exec(NOTES);
+  await db.exec(GUEST);
   await db.exec(`grant usage on schema extensions to anon, authenticated;`);
-  await db.query(`insert into auth.users (id, email) values ($1, 'a@example.com'), ($2, 'b@example.com')`, [A, B]);
+  await db.query(`insert into auth.users (id, email) values ($1, 'a@example.com'), ($2, 'b@example.com'), ($3, null)`, [A, B, GUEST_ID]);
 
   await putNote(A, 'n1', 'Bütçe toplantısı', 'Q1 bütçesi onaylandı.\nPazarlama harcamaları azaltılacak.', {
     embedAxis: 1,
@@ -168,6 +176,53 @@ describe('notlar: esitleme kurallari', () => {
     const { rows } = await as<{ title: string; body: unknown; search_text: string; deleted: boolean }>(A, `select title, body, search_text, deleted from public.notes where id = 'n9'`);
     expect(rows[0]).toEqual({ title: '', body: null, search_text: '', deleted: true });
     expect(await search(A, 'zeplin')).toEqual([]);
+  });
+});
+
+describe('notlar: uygulamanin esitleme sorgulari', () => {
+  const fields = `title = $2, body = $3::jsonb, search_text = $4, client_updated_at = $5, created_at = $5, deleted = false`;
+  it('var olan not kimlik degistirilmeden guncellenir; yoksa eklenir; ikinci ekleme cakisir', async () => {
+    const at = Date.now() + 10_000;
+    const u = await as<{ id: string }>(A, `update public.notes set ${fields} where id = $1 returning id`, ['n2', 'Satış planı v2', '{"v":2}', 'x', at]);
+    expect(u.rows).toEqual([{ id: 'n2' }]);
+    const none = await as(A, `update public.notes set ${fields} where id = $1 returning id`, ['yeni1', 'Yeni', '{"v":2}', 'x', at]);
+    expect(none.rows).toEqual([]);
+    await as(A, `insert into public.notes (id, title, body, search_text, client_updated_at, created_at, deleted) values ($1, $2, $3::jsonb, $4, $5, $5, false)`, ['yeni1', 'Yeni', '{"v":2}', 'x', at]);
+    await expect(
+      as(A, `insert into public.notes (id, title, body, search_text, client_updated_at, created_at, deleted) values ($1, $2, $3::jsonb, $4, $5, $5, false)`, ['yeni1', 'Yeni', '{"v":2}', 'x', at]),
+    ).rejects.toThrow(/duplicate key/);
+  });
+  it('misafir (anonim) hesap buluta not yazamaz ve okuyamaz', async () => {
+    await expect(as(GUEST_ID, `insert into public.notes (id, client_updated_at, created_at) values ('g1', 1, 1)`)).rejects.toThrow(/row-level security/);
+    expect((await as(GUEST_ID, `select id from public.notes`)).rows).toEqual([]);
+  });
+  it('kimligi de guncellemeye calisan toplu yazma (upsert) reddedilir; uygulama bu yuzden once gunceller', async () => {
+    await expect(
+      as(A, `insert into public.notes (id, title, client_updated_at, created_at) values ('n2', 'x', 9e12, 1) on conflict (user_id, id) do update set id = excluded.id, title = excluded.title`),
+    ).rejects.toThrow(/permission denied/);
+  });
+  it('degisiklik listesi zaman ve kimlige gore sayfa sayfa okunur, yalnizca kendi notlari', async () => {
+    const all = (await as<{ id: string; s: string }>(A, `select id, server_updated_at::text as s from public.notes order by server_updated_at, id`)).rows;
+    const page = async (from: { s: string; id: string } | null) =>
+      (
+        await as<{ id: string; s: string }>(
+          A,
+          from
+            ? `select id, server_updated_at::text as s from public.notes where server_updated_at > $1::timestamptz or (server_updated_at = $1::timestamptz and id > $2) order by server_updated_at, id limit 2`
+            : `select id, server_updated_at::text as s from public.notes order by server_updated_at, id limit 2`,
+          from ? [from.s, from.id] : [],
+        )
+      ).rows;
+    const seen: string[] = [];
+    let from: { s: string; id: string } | null = null;
+    for (;;) {
+      const rows = await page(from);
+      seen.push(...rows.map((r) => r.id));
+      if (rows.length < 2) break;
+      from = rows[rows.length - 1];
+    }
+    expect(seen).toEqual(all.map((r) => r.id));
+    expect((await as<{ c: number }>(B, `select count(*)::int as c from public.notes where id = 'yeni1'`)).rows[0].c).toBe(0);
   });
 });
 

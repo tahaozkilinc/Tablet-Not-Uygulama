@@ -1,6 +1,6 @@
 /** Notlar: tum notlar ayri ayri kartlar halinde. */
-import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -23,6 +23,7 @@ import { ensureSampleNote, useOnboarding } from '@/lib/onboarding';
 import { type SearchHit, searchNotes } from '@/lib/searchCore';
 import { useIntroDone } from '@/lib/launch';
 import { createNote, deleteNote, loadAllNotes, useNoteList } from '@/lib/notes';
+import { syncSoon } from '@/lib/noteSync';
 import { useSettings } from '@/lib/settings';
 import { askStartupPermissions } from '@/lib/startupPermissions';
 import type { Note, NoteMeta } from '@/lib/types';
@@ -57,6 +58,12 @@ export default function NotesScreen() {
   useEffect(() => {
     void ensureSampleNote();
   }, []);
+  // Listeye donulunce baska cihazda yazilan notlara bakilir (kisa surede bir kez).
+  useFocusEffect(
+    useCallback(() => {
+      syncSoon();
+    }, []),
+  );
   useEffect(() => {
     // Tam ekran tanitim, acilis animasyonu bittikten sonra acilir.
     if (introDone && onboarding && !onboarding.welcomeSeen && !welcomeShown.current) {

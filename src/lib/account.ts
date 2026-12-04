@@ -10,10 +10,11 @@ import { accessToken, getSession, setLoginIntent, signOut, supabase } from './au
 import { confirm } from './confirm';
 import { accountsEnabled, config, GUEST_QUESTIONS, serverEnabled } from './config';
 import { computeEntitlement, type Entitlement } from './entitlement';
-import { clearKv } from './kv';
+import { clearKv, getJson, removeKey, setJson } from './kv';
+import { suspendSync } from './noteSync';
 import { deleteNote, listNotes } from './notes';
 import { resetPurchases } from './purchases';
-import { getSettings, type ProviderId, SECRET_KEYS, setApiKey, setMcpToken, updateSettings } from './settings';
+import { getSettings, type ProviderId, SECRET_KEYS, type Settings, setApiKey, setMcpToken, updateSettings } from './settings';
 import { setSecret } from './secrets';
 import { tx } from '../i18n';
 
@@ -85,16 +86,22 @@ export async function loadProfile(): Promise<Profile | null> {
   }
   const meta = session.user.user_metadata ?? {};
   const guest = session.user.is_anonymous === true;
+  const fullName = (data?.full_name as string | null) ?? (meta.full_name as string | undefined) ?? (meta.name as string | undefined) ?? '';
   profile = {
     guest,
     guestLeft: guest ? await guestQuestionsLeft() : null,
     id: session.user.id,
     email: session.user.email ?? null,
-    fullName: (data?.full_name as string | null) ?? (meta.full_name as string | undefined) ?? (meta.name as string | undefined) ?? '',
+    fullName,
     provider: (session.user.app_metadata?.provider as string | undefined) ?? '',
     ent: computeEntitlement(data ? { trial_ends_at: data.trial_ends_at as string, pro_expires_at: data.pro_expires_at as string | null } : null),
   };
   emit();
+  // Unvan, sirket ve ad: hesaptaki bilgiler bu cihaza alinir (baska cihazda degistiyse).
+  if (!guest) {
+    lastProfileRefresh = Date.now();
+    void syncProfileDetails(fullName).catch(() => {});
+  }
   return profile;
 }
 
@@ -141,10 +148,98 @@ export async function updateName(name: string): Promise<void> {
   const clean = name.trim().slice(0, 100);
   const { error } = await supabase.from('profiles').update({ full_name: clean }).eq('id', session.user.id);
   if (error) throw new Error(tx('Ad kaydedilemedi.'));
+  await updateSettings({ profile: { ...getSettings().profile, name: clean } });
   if (profile) {
     profile = { ...profile, fullName: clean };
     emit();
   }
+}
+
+// ---------------------------------------------------------------- profil bilgileri
+//
+// Uye girisi varken profil bilgileri hesapla birlikte saklanir ve ayni hesapla girilen
+// her cihazda ayni gorunur: ad hesabin profilinde (profiles.full_name), unvan, sirket
+// ve "hakkinda" hesabin kullanici bilgilerinde (user_metadata.hatt_profile; yalnizca
+// hesap sahibi okur ve degistirir, yetki icin kullanilmaz). Misafirde ve giris
+// yapilmamisken yalnizca bu cihazda kalir.
+
+type ProfileDetails = Settings['profile'];
+/** Bu cihazda degisen, hesaba henuz gonderilemeyen profil bilgisi var mi. */
+const PROFILE_PENDING = 'profile:pending:v1';
+const clip = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
+
+function memberSession() {
+  const s = getSession();
+  return s && !s.user.is_anonymous ? s : null;
+}
+
+let profileTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Profil bilgisini bu cihaza kaydeder; uye girisi varsa kisa bir sure sonra hesaba da. */
+export function saveProfileDetails(patch: Partial<ProfileDetails>): void {
+  void updateSettings({ profile: { ...getSettings().profile, ...patch } });
+  if (!supabase || !memberSession()) return;
+  void setJson(PROFILE_PENDING, true).catch(() => {});
+  if (profileTimer) clearTimeout(profileTimer);
+  profileTimer = setTimeout(() => {
+    profileTimer = null;
+    void pushProfileDetails().catch(() => {});
+  }, 1500);
+}
+
+async function pushProfileDetails(): Promise<void> {
+  const session = memberSession();
+  if (!supabase || !session) return;
+  const p = getSettings().profile;
+  const name = clip(p.name, 100);
+  if (name && name !== (profile?.fullName ?? '')) {
+    const { error } = await supabase.from('profiles').update({ full_name: name }).eq('id', session.user.id);
+    if (error) throw new Error(error.message);
+    if (profile) {
+      profile = { ...profile, fullName: name };
+      emit();
+    }
+  }
+  const { error } = await supabase.auth.updateUser({
+    data: { hatt_profile: { role: clip(p.role, 100), company: clip(p.company, 100), about: clip(p.about, 500) } },
+  });
+  if (error) throw new Error(error.message);
+  await removeKey(PROFILE_PENDING);
+}
+
+/** Hesaptaki profil bilgilerini bu cihaza alir; bu cihazda gonderilmemis degisiklik varsa once onu gonderir. */
+async function syncProfileDetails(fullName: string): Promise<void> {
+  if (!supabase || !memberSession()) return;
+  if (await getJson<boolean>(PROFILE_PENDING, false)) return pushProfileDetails();
+  // Baska cihazda yapilan degisiklik icin guncel bilgi sunucudan alinir.
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data.user) return;
+  const raw = data.user.user_metadata?.hatt_profile as Record<string, unknown> | undefined;
+  const cur = getSettings().profile;
+  if (!raw || typeof raw !== 'object') {
+    // Hesapta henuz yok (ilk kez): bu cihazdaki bilgiler hesaba alinir.
+    if (fullName && fullName !== cur.name) await updateSettings({ profile: { ...cur, name: fullName } });
+    if (cur.role || cur.company || cur.about || (!fullName && cur.name)) await pushProfileDetails();
+    return;
+  }
+  const next: ProfileDetails = {
+    name: fullName || cur.name,
+    role: clip(raw.role, 100),
+    company: clip(raw.company, 100),
+    about: clip(raw.about, 500),
+  };
+  if (next.name !== cur.name || next.role !== cur.role || next.company !== cur.company || next.about !== cur.about) {
+    await updateSettings({ profile: next });
+  }
+  if (!fullName && cur.name) await pushProfileDetails();
+}
+
+let lastProfileRefresh = 0;
+/** Uygulama one gelince: baska cihazda degisen profil bilgileri (en fazla 5 dakikada bir). */
+export function refreshProfileDetails(): void {
+  if (!profile || profile.guest || Date.now() - lastProfileRefresh < 5 * 60_000) return;
+  lastProfileRefresh = Date.now();
+  void syncProfileDetails(profile.fullName).catch(() => {});
 }
 
 // ---------------------------------------------------------------- kullanicinin kendi anahtarlari
@@ -228,7 +323,9 @@ export async function refreshSubscription(): Promise<void> {
 
 /** Bu cihazdaki tum Hatt verilerini siler (notlar, ayarlar, anahtarlar, hatirlatmalar). */
 export async function wipeLocalData(): Promise<void> {
-  for (const m of await listNotes()) await deleteNote(m.id);
+  // Notlar yalnizca bu cihazdan silinir; hesaptaki notlar ve diger cihazlar etkilenmez.
+  await suspendSync();
+  for (const m of await listNotes()) await deleteNote(m.id, { localOnly: true });
   for (const m of getSettings().mcpServers) await setMcpToken(m.id, '');
   for (const k of Object.values(SECRET_KEYS)) await setSecret(k, '');
   if (Platform.OS !== 'web') await Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});

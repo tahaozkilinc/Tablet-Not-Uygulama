@@ -127,7 +127,9 @@ export function updateNote(id: string, patch: Partial<Note> | ((n: Note) => Part
   const cur = cache.get(id);
   if (!cur) return;
   const p = typeof patch === 'function' ? patch(cur) : patch;
-  const next: Note = { ...cur, ...p, updatedAt: Date.now() };
+  // Surum her degisiklikte ilerler; cihazin saati geri kalmis olsa da (esitlemede
+  // son degisiklik kazanir).
+  const next: Note = { ...cur, ...p, updatedAt: Math.max(Date.now(), cur.updatedAt + 1) };
   cache.set(id, next);
   emitNote(id);
   scheduleWrite(id);
@@ -178,17 +180,32 @@ export async function flushNote(id: string): Promise<void> {
   emit();
 }
 
-export async function deleteNote(id: string): Promise<void> {
+type DeleteListener = (id: string, lastUpdatedAt: number) => void;
+let deleteListener: DeleteListener | null = null;
+
+/** Kullanici bir notu sildiginde haber alinir (esitleme diger cihazlardan da siler). */
+export function onNoteDeleted(listener: DeleteListener | null): void {
+  deleteListener = listener;
+}
+
+/**
+ * Notu siler. localOnly: yalnizca bu cihazdan (baska cihazda silinmis not ya da
+ * cihazdaki verilerin silinmesi); hesaptaki not ve diger cihazlar etkilenmez.
+ */
+export async function deleteNote(id: string, opts: { localOnly?: boolean } = {}): Promise<void> {
   const prev = pendingWrites.get(id);
   if (prev) clearTimeout(prev);
   pendingWrites.delete(id);
+  const idx = await loadIndex();
+  const lastUpdatedAt = cache.get(id)?.updatedAt ?? idx.find((m) => m.id === id)?.updatedAt ?? 0;
   cache.delete(id);
   await deleteNoteFile(id);
-  const idx = await loadIndex();
   const i = idx.findIndex((m) => m.id === id);
   if (i >= 0) idx.splice(i, 1);
   await persistIndex();
   emit();
+  emitNote(id);
+  if (!opts.localOnly) deleteListener?.(id, lastUpdatedAt);
 }
 
 /** Tum notlari (darbeleriyle) yukler: gorev listesi ve arama icin. */

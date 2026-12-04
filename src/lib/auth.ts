@@ -76,6 +76,11 @@ if (supabase) {
   });
 }
 
+/** Oturum degisince (giris, cikis, hesap degisimi, belirtec yenilenmesi) haber verir. */
+export function subscribeSession(listener: () => void): () => void {
+  return subscribe(listener);
+}
+
 export function useSession(): { session: Session | null; ready: boolean } {
   return useSyncExternalStore(subscribe, () => snapshot, () => snapshot);
 }

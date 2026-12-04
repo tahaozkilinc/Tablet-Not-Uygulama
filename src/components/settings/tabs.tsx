@@ -6,7 +6,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
-import { useProfile } from '@/lib/account';
+import { saveProfileDetails, useProfile } from '@/lib/account';
 import { calibrationProgress, removeCorrection, useCalibration } from '@/lib/calibration';
 import { accountsEnabled } from '@/lib/config';
 import { updateSettings, useSettings } from '@/lib/settings';
@@ -58,20 +58,24 @@ export function ProfilePage() {
 
       <Section
         title={tx('Profil bilgileri')}
-        footer={tx('Bu bilgiler yalnızca el yazınızın doğru okunması ve sorularınızın doğru cevaplanması için kullanılır.')}>
-        <Field label={tx('Ad Soyad')} value={s.profile.name} onChangeText={(v) => void updateSettings({ profile: { ...s.profile, name: v } })} autoCapitalize="words" />
+        footer={
+          accountsEnabled && account && !account.guest
+            ? `${tx('Bu bilgiler yalnızca el yazınızın doğru okunması ve sorularınızın doğru cevaplanması için kullanılır.')} ${tx('Hesabınızla giriş yaptığınız bütün cihazlarda aynıdır.')}`
+            : tx('Bu bilgiler yalnızca el yazınızın doğru okunması ve sorularınızın doğru cevaplanması için kullanılır.')
+        }>
+        <Field label={tx('Ad Soyad')} value={s.profile.name} onChangeText={(name) => saveProfileDetails({ name })} autoCapitalize="words" />
         <Field
           label={tx('Unvan')}
           placeholder={tx('Örnek: Finans Müdürü')}
           value={s.profile.role}
-          onChangeText={(role) => void updateSettings({ profile: { ...s.profile, role } })}
+          onChangeText={(role) => saveProfileDetails({ role })}
           autoCapitalize="words"
         />
         <Field
           label={tx('Şirket / Kurum')}
           placeholder={tx('Örnek: Hatt Teknoloji A.Ş.')}
           value={s.profile.company ?? ''}
-          onChangeText={(company) => void updateSettings({ profile: { ...s.profile, company } })}
+          onChangeText={(company) => saveProfileDetails({ company })}
           autoCapitalize="words"
           last
         />

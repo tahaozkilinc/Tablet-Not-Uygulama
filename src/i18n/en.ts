@@ -808,4 +808,12 @@ export const EN: Record<string, string> = {
   "Hatt size hatırlatma ve sorularınızın cevabını bildirimle gönderebilsin diye izin istiyor. İstediğiniz zaman Ayarlar'dan kapatabilirsiniz.": "Hatt asks for permission so it can send you reminders and the answers to your questions as notifications. You can turn this off in Settings at any time.",
   "Takvim izni": "Calendar access",
   "Hatt yeni notunuza toplantının adını yazabilsin ve toplantılarınızdan önce haber verebilsin diye takvim izni istiyor. İstediğiniz zaman Ayarlar'dan kapatabilirsiniz.": "Hatt asks for calendar access so it can put the meeting name on your new note and let you know before your meetings. You can turn this off in Settings at any time.",
+  "Hesabınızla giriş yaptığınız bütün cihazlarda aynıdır.": "It is the same on every device where you sign in with your account.",
+  "Kapalı. Yeni notlarınız yalnızca bu cihazda kalır.": "Off. New notes stay only on this device.",
+  "Eşitleniyor...": "Syncing...",
+  "İnternete bağlanınca eşitlenecek.": "Will sync when you are online.",
+  "Son eşitleme: {0}": "Last synced: {0}",
+  "Notlarınız": "Your notes",
+  "Açıkken notlarınız hesabınızda saklanır; aynı hesapla giriş yaptığınız telefon, tablet ve bilgisayarda görünür. Kapatırsanız yeni notlarınız yalnızca bu cihazda kalır.": "When on, your notes are stored in your account and appear on every phone, tablet and computer where you sign in with the same account. If you turn it off, new notes stay only on this device.",
+  "Cihazlar arasında eşitle": "Sync across devices",
 };

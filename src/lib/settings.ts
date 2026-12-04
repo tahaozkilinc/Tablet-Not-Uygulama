@@ -65,6 +65,8 @@ export interface Settings {
   answerNotifications: boolean;
   /** Hatt'tan hatirlatmalar: gunun plani (sabah), toplantidan 1 saat once, uzun aradan sonra. */
   nudges: boolean;
+  /** Uye girisi varken notlar hesapta saklanir ve ayni hesapla girilen cihazlar arasinda esitlenir. */
+  cloudSync: boolean;
   /** Yeni not acarken takvimdeki guncel toplantiyi baslik olarak kullansin mi. */
   meetingAutofill: boolean;
   /** Hatirlaticinin teslim zamanindan kac dakika once calacagi. */
@@ -125,6 +127,7 @@ export const DEFAULT_SETTINGS: Settings = {
   answerNotifications: true,
   nudges: true,
   meetingAutofill: true,
+  cloudSync: true,
   reminderLeadMinutes: 0,
   profile: { name: '', role: '', company: '', about: '' },
   glossary: [],
@@ -173,6 +176,12 @@ export async function updateSettings(patch: Partial<Settings>): Promise<void> {
   if (patch.theme || patch.colorMode) applyThemePref(current.theme, current.colorMode);
   listeners.forEach((l) => l());
   await setJson(KEY, current);
+}
+
+/** Ayarlar degisince haber verir. */
+export function subscribeSettings(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }
 
 export function useSettings(): Settings {

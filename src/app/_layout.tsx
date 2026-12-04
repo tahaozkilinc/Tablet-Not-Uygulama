@@ -20,7 +20,7 @@ import { SetPasswordScreen } from '@/components/SetPasswordScreen';
 import { DialogHost } from '@/components/DialogHost';
 import { LaunchIntro } from '@/components/LaunchIntro';
 import { useIsDark, useTheme } from '@/components/theme';
-import { loadProfile } from '@/lib/account';
+import { loadProfile, refreshProfileDetails } from '@/lib/account';
 import { handleAuthLink, useRecovery, useSession } from '@/lib/auth';
 import { loadCalibration } from '@/lib/calibration';
 import { loadOnboarding } from '@/lib/onboarding';
@@ -29,6 +29,7 @@ import { markIntroDone } from '@/lib/launch';
 import { accountsEnabled } from '@/lib/config';
 import { initPurchases } from '@/lib/purchases';
 import { initNotifications, syncReminders } from '@/lib/reminders';
+import { startNoteSync } from '@/lib/noteSync';
 import { loadSettings } from '@/lib/settings';
 import { cleanTempFiles } from '@/lib/storageCleanup';
 import { loadSkia } from '@/lib/skiaReady';
@@ -131,6 +132,16 @@ export default function RootLayout() {
     if (Platform.OS === 'web' || !showApp) return;
     const timer = setTimeout(() => cleanTempFiles(), 8000);
     return () => clearTimeout(timer);
+  }, [showApp]);
+
+  // Notlar ve profil, ayni hesapla girilen telefon, tablet ve bilgisayar arasinda esitlenir.
+  // Baska cihazdan gelen hatirlaticilar bu cihazda da kurulur.
+  useEffect(() => {
+    if (!showApp) return;
+    startNoteSync(() => {
+      if (Platform.OS !== 'web') void syncReminders();
+      refreshProfileDetails();
+    });
   }, [showApp]);
 
   // Acilista hatirlatma alarmlari tazelenir (telefon yeniden basladiysa ya da

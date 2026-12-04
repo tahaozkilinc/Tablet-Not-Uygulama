@@ -15,10 +15,12 @@ import { tx } from '@/i18n';
 import { becomeMember, loadProfile, logout, refreshSubscription, updateName, useProfile } from '@/lib/account';
 import { config } from '@/lib/config';
 import { confirm, notify } from '@/lib/confirm';
-import { formatDate } from '@/lib/dates';
+import { formatDate, formatTime } from '@/lib/dates';
 import { friendlyMessage } from '@/lib/errors';
 import { openLegal } from '@/lib/legal';
+import { useSyncStatus } from '@/lib/noteSync';
 import { manageSubscriptionsUrl, purchasesAvailable, restore } from '@/lib/purchases';
+import { updateSettings, useSettings } from '@/lib/settings';
 
 import { font, radius, useTheme } from '../theme';
 import { Icon } from '../Icon';
@@ -155,6 +157,8 @@ export function AccountPage() {
         )}
       </Section>
 
+      <NotesSyncSection />
+
       <Section>
         <Row title={tx('Gizlilik politikası')} onPress={() => openLegal('privacy')} chevron />
         <Row title={tx('Kullanım koşulları')} onPress={() => openLegal('terms')} chevron last={!config.supportEmail} />
@@ -167,6 +171,34 @@ export function AccountPage() {
       </Section>
 
     </>
+  );
+}
+
+/** Notlarin cihazlar arasinda esitlenmesi: ac / kapat ve son durum. */
+function NotesSyncSection() {
+  const s = useSettings();
+  const sync = useSyncStatus();
+  const status = !s.cloudSync
+    ? tx('Kapalı. Yeni notlarınız yalnızca bu cihazda kalır.')
+    : sync.phase === 'syncing'
+    ? tx('Eşitleniyor...')
+    : sync.phase === 'offline'
+    ? tx('İnternete bağlanınca eşitlenecek.')
+    : sync.lastSync
+    ? tx('Son eşitleme: {0}', formatTime(new Date(sync.lastSync)))
+    : tx('Açık');
+  return (
+    <Section
+      title={tx('Notlarınız')}
+      footer={tx('Açıkken notlarınız hesabınızda saklanır; aynı hesapla giriş yaptığınız telefon, tablet ve bilgisayarda görünür. Kapatırsanız yeni notlarınız yalnızca bu cihazda kalır.')}>
+      <Row
+        title={tx('Cihazlar arasında eşitle')}
+        subtitle={status}
+        switchValue={s.cloudSync}
+        onSwitch={(cloudSync) => void updateSettings({ cloudSync })}
+        last
+      />
+    </Section>
   );
 }
 
