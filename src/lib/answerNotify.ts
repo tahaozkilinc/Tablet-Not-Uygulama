@@ -22,6 +22,18 @@ const ANSWER_CHANNEL = 'answers';
 const OFFERED_KEY = 'notifications.offered';
 let channelReady = false;
 let visibleNote: string | null = null;
+const grantedListeners = new Set<() => void>();
+
+/** Bildirim izni verildiginde cagrilir (hatirlaticilar o an kurulur). */
+export function onNotificationsGranted(listener: () => void): () => void {
+  grantedListeners.add(listener);
+  return () => grantedListeners.delete(listener);
+}
+
+function granted(ok: boolean): boolean {
+  if (ok) grantedListeners.forEach((l) => l());
+  return ok;
+}
 
 /** Not ekrani acilip kapanirken cagrilir: o not ekrandayken bildirim gonderilmez. */
 export function setVisibleNote(id: string | null): void {
@@ -47,7 +59,7 @@ export async function requestNotifications(): Promise<boolean> {
     return false;
   }
   await setJson(OFFERED_KEY, true);
-  return (await Notifications.requestPermissionsAsync()).granted;
+  return granted((await Notifications.requestPermissionsAsync()).granted);
 }
 
 /**
@@ -67,7 +79,7 @@ export async function offerNotifications(): Promise<boolean> {
     false,
   );
   if (!ok) return false;
-  return (await Notifications.requestPermissionsAsync()).granted;
+  return granted((await Notifications.requestPermissionsAsync()).granted);
 }
 
 async function ensureAnswerChannel() {

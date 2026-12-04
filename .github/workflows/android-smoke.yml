@@ -1,6 +1,7 @@
 # Play paketiyle ayni ayarlarla derlenen uygulamayi telefon ve tablet
 # emulatorlerinde, birden fazla Android surumunde acar ve kullanir.
 #   Telefon: acilis -> giris -> "Misafir olarak dene" -> ornek not.
+#   Bildirim: hatirlatici kurulur, uygulama arka plana alinir, bildirimin geldigi denetlenir.
 #   Tablet: 7 ve 10 inc, yatay ve dikey; parmak ve kalemle yazma, notu okutma,
 #   klavyeyle yazma, ayarlar, takvim; yazi boyutu ve ekran yogunlugu degisimi.
 # Her adimda cokme kaydi (logcat) aranir. Ayrica uygulamanin izinleri ve
@@ -195,6 +196,63 @@ jobs:
         if: always()
         with:
           name: tablet-api-${{ matrix.api-level }}
+          path: |
+            logcat.txt
+            ekran-*.png
+
+  bildirim:
+    name: bildirim (Android ${{ matrix.api-level }}, tam saat ${{ matrix.mode }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api-level: 34, mode: izinsiz }
+          - { api-level: 36, mode: izinli }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: hatt-x86_64-apk
+
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Hatirlatici kur, bildirimin geldigini denetle
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_tablet
+          ram-size: 4096M
+          cores: 3
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash scripts/emulator/notify.sh ${{ matrix.mode }}
+
+      - name: Ekran goruntuleri (kucultulmus, kayitta)
+        if: always()
+        run: |
+          command -v convert > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick > /dev/null; }
+          for f in ekran-*.png; do
+            [ -f "$f" ] || continue
+            convert "$f" -resize '1100x1100>' -quality 55 "${f%.png}.jpg"
+            echo "EKRAN_BASLA ${f%.png}"
+            base64 -w 4000 "${f%.png}.jpg"
+            echo "EKRAN_BITTI"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bildirim-api-${{ matrix.api-level }}
           path: |
             logcat.txt
             ekran-*.png

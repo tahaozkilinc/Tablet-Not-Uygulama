@@ -10,16 +10,29 @@ import * as Calendar from 'expo-calendar';
 import * as Notifications from 'expo-notifications';
 // Enum adli olarak alinir: eslint-plugin-import ad alanindan erisimi cozemiyor.
 import { AndroidImportance } from 'expo-notifications';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { reminderContent } from './agenda';
-import { offerNotifications } from './answerNotify';
+import { notificationPermission, offerNotifications, onNotificationsGranted } from './answerNotify';
+import { confirm } from './confirm';
 import { parseIso } from './dates';
+import { getJson, setJson } from './kv';
+import { flushNoteSafe, loadAllNotes, updateNote } from './notes';
+import { getSettings } from './settings';
 import type { Insight, Note } from './types';
 import { tx } from '../i18n';
 
 const CHANNEL_ID = 'reminders';
+const EXACT_OFFERED_KEY = 'notifications.exactOffered';
 let channelReady = false;
+
+/**
+ * Her hatirlaticinin bildirimi sabit bir kimlikle kurulur: ayni hatirlatici
+ * yeniden kurulunca eskisinin yerine gecer, cift bildirim olusmaz. Boylece
+ * uygulama her acildiginda hepsi guvenle yeniden kurulabilir (telefon yeniden
+ * baslayinca ya da pil tasarrufu uygulamayi durdurunca silinen alarmlar geri gelir).
+ */
+export const reminderNotificationId = (insightId: string) => `hatt-r-${insightId}`;
 
 export function initNotifications() {
   if (Platform.OS === 'web') return;
@@ -30,6 +43,13 @@ export function initNotifications() {
       shouldPlaySound: true,
       shouldSetBadge: false,
     }),
+  });
+  // Izin sonradan verilirse daha once kurulamamis hatirlatmalar hemen kurulur.
+  onNotificationsGranted(() => void syncReminders());
+  // Uygulama one gelince (en fazla 10 dakikada bir) alarmlar tazelenir: pil
+  // tasarrufu uygulamayi durdurup alarmlari sildiyse geri kurulur.
+  AppState.addEventListener('change', (state) => {
+    if (state === 'active' && Date.now() - lastSync > 10 * 60_000) void syncReminders();
   });
 }
 
@@ -48,22 +68,61 @@ export async function ensureNotificationPermission(): Promise<boolean> {
   return offerNotifications();
 }
 
+/**
+ * Android 12 ve sonrasinda bildirimin tam saatinde gelmesi "Alarmlar ve
+ * hatirlaticilar" iznine baglidir; Android 14'te yeni kurulan uygulamalarda bu
+ * izin kapali gelir. Izin yoksa Android hatirlatmayi bir saate kadar geciktirebilir.
+ */
+export async function exactAlarmsAllowed(): Promise<boolean> {
+  if (Platform.OS !== 'android') return true;
+  try {
+    return (await Notifications.getExactAlarmPermissionsAsync()).granted;
+  } catch {
+    return true;
+  }
+}
+
+/** "Alarmlar ve hatirlaticilar" ayar ekranini acar; kullanici donunce sonucu verir. */
+export async function requestExactAlarms(): Promise<boolean> {
+  if (Platform.OS !== 'android') return true;
+  try {
+    const granted = (await Notifications.requestExactAlarmPermissionsAsync()).granted;
+    if (granted) void syncReminders();
+    return granted;
+  } catch {
+    return false;
+  }
+}
+
+/** Ilk zamanli hatirlaticida bir kez, ne ise yaradigi anlatilarak sorulur; israr edilmez. */
+async function offerExactAlarms(): Promise<void> {
+  if (Platform.OS !== 'android' || AppState.currentState !== 'active') return;
+  if (await exactAlarmsAllowed()) return;
+  if (await getJson(EXACT_OFFERED_KEY, false)) return;
+  await setJson(EXACT_OFFERED_KEY, true);
+  const ok = await confirm(
+    tx('Hatırlatmalar tam saatinde gelsin mi?'),
+    tx('Telefonunuz bunun için "Alarmlar ve hatırlatıcılar" iznini istiyor. Açılan ekranda Hatt için izni açıp geri dönmeniz yeterli. İzin vermezseniz hatırlatmalar bir saate kadar gecikebilir.'),
+    tx('Ayarları aç'),
+    false,
+    tx('Şimdi değil'),
+  );
+  if (ok) await requestExactAlarms();
+}
+
 export function reminderTime(insight: Insight, leadMinutes: number): Date | null {
   const due = parseIso(insight.due);
   if (!due) return null;
   return new Date(due.getTime() - leadMinutes * 60_000);
 }
 
-/** Yerel bildirim kurar; kurulamazsa null. */
-export async function scheduleReminder(note: Note, insight: Insight, leadMinutes: number): Promise<string | null> {
-  if (Platform.OS === 'web') return null;
-  const at = reminderTime(insight, leadMinutes);
-  if (!at || at.getTime() < Date.now() + 30_000) return null;
-  if (!(await ensureNotificationPermission())) return null;
+/** Bildirimi kurar (izin sormadan). Ayni hatirlatici icin oncekinin yerine gecer. */
+async function arm(note: Note, insight: Insight, at: Date): Promise<string> {
   await ensureChannel();
   // Bildirim ne oldugunu (baslik) ve hangi toplantidan geldigini (govde) yazar.
   const { title, body } = reminderContent(note, insight);
   return Notifications.scheduleNotificationAsync({
+    identifier: reminderNotificationId(insight.id),
     content: {
       title,
       body,
@@ -75,6 +134,76 @@ export async function scheduleReminder(note: Note, insight: Insight, leadMinutes
       channelId: CHANNEL_ID,
     },
   });
+}
+
+/** Yerel bildirim kurar; kurulamazsa null. */
+export async function scheduleReminder(note: Note, insight: Insight, leadMinutes: number): Promise<string | null> {
+  if (Platform.OS === 'web') return null;
+  const at = reminderTime(insight, leadMinutes);
+  if (!at || at.getTime() < Date.now() + 30_000) return null;
+  if (!(await ensureNotificationPermission())) return null;
+  await offerExactAlarms();
+  try {
+    return await arm(note, insight, at);
+  } catch {
+    return null;
+  }
+}
+
+let syncing: Promise<void> | null = null;
+let lastSync = 0;
+
+/**
+ * Acik ve zamani gelmemis butun hatirlaticilarin bildirimini yeniden kurar,
+ * tamamlanmis ya da zamani gecmis olanlarinkini kaldirir. Izin sormaz; izin
+ * yoksa bir sey yapmaz. Uygulama acilinca, one gelince ve izin verilince calisir:
+ * izin sonradan acildiysa daha once kurulamamis hatirlatmalar da kurulur.
+ */
+export function syncReminders(): Promise<void> {
+  if (Platform.OS === 'web') return Promise.resolve();
+  syncing ??= doSync().finally(() => {
+    syncing = null;
+  });
+  return syncing;
+}
+
+async function doSync(): Promise<void> {
+  lastSync = Date.now();
+  try {
+    if ((await notificationPermission()) !== 'granted') return;
+    const lead = getSettings().reminderLeadMinutes;
+    const now = Date.now();
+    for (const note of await loadAllNotes()) {
+      let changed = false;
+      for (const ins of note.insights) {
+        if (ins.kind !== 'task' && ins.kind !== 'reminder') continue;
+        // Ornek nottaki hazir isler ornektir, bildirim kurulmaz; kullanicinin
+        // orada ekledigi ya da degistirdigi hatirlaticilar kurulur.
+        if (note.sample && !ins.manual && !ins.edited) continue;
+        const stable = reminderNotificationId(ins.id);
+        // Eski surumlerde rastgele kimlikle kurulmus bildirim: cift gelmesin diye kaldirilir.
+        if (ins.notificationId && ins.notificationId !== stable) await cancelReminder(ins.notificationId);
+        const at = reminderTime(ins, lead);
+        const wanted = ins.status !== 'done' && !!at && at.getTime() >= now + 30_000;
+        let id: string | undefined;
+        if (wanted) {
+          id = await arm(note, ins, at!).catch(() => undefined);
+        } else if (ins.notificationId) {
+          await cancelReminder(stable);
+        }
+        const next = wanted ? id : undefined;
+        if (next !== ins.notificationId) {
+          changed = true;
+          updateNote(note.id, (n) => ({
+            insights: n.insights.map((i) => (i.id === ins.id ? { ...i, notificationId: next } : i)),
+          }));
+        }
+      }
+      if (changed) await flushNoteSafe(note.id);
+    }
+  } catch {
+    // Bir sonraki acilista yeniden denenir.
+  }
 }
 
 export async function cancelReminder(notificationId: string | undefined) {

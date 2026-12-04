@@ -4,7 +4,7 @@
  * ekranda butun ayarlar ust uste durmaz.
  */
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { AppState, Linking, Platform, Pressable, View } from 'react-native';
 
 import { availableGeminiModels, researcherLabel, testConnection } from '@/ai';
 import type { GeminiModelInfo } from '@/ai/gemini';
@@ -16,6 +16,7 @@ import { type CalendarAccess, calendarAccess, requestCalendarAccess } from '@/li
 import { accountsEnabled, serverEnabled } from '@/lib/config';
 import { getApiKey, type ProviderId, type Settings, updateSettings, useSettings } from '@/lib/settings';
 import { friendlyMessage } from '@/lib/errors';
+import { exactAlarmsAllowed, requestExactAlarms, syncReminders } from '@/lib/reminders';
 
 import { AccountAiSection } from '../AccountAiSection';
 import { AccountPage } from './account';
@@ -368,19 +369,41 @@ function WritingSettings() {
 function NotificationSettings() {
   const s = useSettings();
   const [perm, setPerm] = useState<NotificationPermission | null>(null);
+  const [exact, setExact] = useState(true);
   useEffect(() => {
-    void notificationPermission().then(setPerm);
+    const read = () => {
+      void notificationPermission().then(setPerm);
+      void exactAlarmsAllowed().then(setExact);
+    };
+    read();
+    // Kullanici telefonun ayarlarindan donunce guncel durum gosterilir.
+    const sub = AppState.addEventListener('change', (st) => st === 'active' && read());
+    return () => sub.remove();
   }, []);
   if (Platform.OS === 'web' || !perm || perm === 'unsupported') return null;
   const permText = perm === 'granted' ? tx('İzin verildi') : perm === 'blocked' ? tx('Kapalı (cihaz ayarlarından açın)') : tx('İzin ver');
   return (
-    <Section title={tx('Bildirimler')} footer={tx('Hatırlatmalar ve cevaplar bildirimle gelir. Not ekranda açıkken cevap için bildirim gönderilmez; sağdaki sekmede kırmızı rozet görünür.')}>
+    <Section
+      title={tx('Bildirimler')}
+      footer={tx('Hatırlatmalar ve cevaplar bildirimle gelir. Hatırlatmalar hiç gelmiyorsa telefonun pil ayarlarında Hatt için arka planda çalışmaya izin verin.')}>
       <Row
         title={tx('Bildirim izni')}
         value={permText}
         chevron={perm !== 'granted'}
         onPress={perm === 'granted' ? undefined : () => void requestNotifications().then(() => notificationPermission().then(setPerm))}
       />
+      {Platform.OS === 'android' && perm === 'granted' ? (
+        <Row
+          title={tx('Tam saatinde hatırlat')}
+          subtitle={exact ? undefined : tx('İzin verilmezse hatırlatmalar bir saate kadar gecikebilir')}
+          value={exact ? tx('İzin verildi') : tx('İzin ver')}
+          chevron={!exact}
+          onPress={exact ? undefined : () => void requestExactAlarms().then(setExact)}
+        />
+      ) : null}
+      {Platform.OS === 'android' ? (
+        <Row title={tx('Pil ve arka plan ayarları')} subtitle={tx('Telefonun Hatt ayarlarını açar')} chevron onPress={() => void Linking.openSettings().catch(() => {})} />
+      ) : null}
       <Row
         title={tx('Cevap gelince bildirim gönder')}
         switchValue={s.answerNotifications}
@@ -430,7 +453,7 @@ function ReminderSettings() {
           <Text variant="subhead" color={t.secondary}>
             {tx('Ne zaman hatırlatılsın')}
           </Text>
-          <Segmented value={String(s.reminderLeadMinutes)} onChange={(v) => void updateSettings({ reminderLeadMinutes: Number(v) })} options={reminderLeads()} />
+          <Segmented value={String(s.reminderLeadMinutes)} onChange={(v) => void updateSettings({ reminderLeadMinutes: Number(v) }).then(() => syncReminders())} options={reminderLeads()} />
         </View>
       </Section>
       <Section title={tx('Takvim')}>

@@ -28,7 +28,7 @@ import { initAds } from '@/lib/ads';
 import { markIntroDone } from '@/lib/launch';
 import { accountsEnabled } from '@/lib/config';
 import { initPurchases } from '@/lib/purchases';
-import { initNotifications } from '@/lib/reminders';
+import { initNotifications, syncReminders } from '@/lib/reminders';
 import { loadSettings } from '@/lib/settings';
 import { loadSkia } from '@/lib/skiaReady';
 import '@/lib/webSetup';
@@ -125,14 +125,25 @@ export default function RootLayout() {
     void initAds();
   }, [showApp, introDone]);
 
+  // Acilista hatirlatma alarmlari tazelenir (telefon yeniden basladiysa ya da
+  // pil tasarrufu uygulamayi durdurduysa silinmis olabilirler).
+  const signedIn = !accountsEnabled || !!session;
+  useEffect(() => {
+    if (Platform.OS === 'web' || !showApp || !signedIn) return;
+    const timer = setTimeout(() => void syncReminders(), 3000);
+    return () => clearTimeout(timer);
+  }, [showApp, signedIn]);
+
   // Hatirlatici ya da cevap bildirimine dokunulunca ilgili notu ac. Uygulama
   // kapaliyken bildirimle acildiysa da (son bildirim yaniti) ayni not acilir.
   useEffect(() => {
     if (Platform.OS === 'web' || !showApp) return;
     let lastHandled = '';
     const open = (resp: Notifications.NotificationResponse | null) => {
-      if (!resp || resp.notification.request.identifier === lastHandled) return;
-      lastHandled = resp.notification.request.identifier;
+      // Hatirlatici kimlikleri sabittir; ayni bildirimin ikinci kez islenmemesi icin tarih de katilir.
+      const key = `${resp?.notification.request.identifier}@${resp?.notification.date}`;
+      if (!resp || key === lastHandled) return;
+      lastHandled = key;
       const noteId = resp.notification.request.content.data?.noteId;
       if (typeof noteId === 'string') router.push({ pathname: '/note/[id]', params: { id: noteId } });
     };

@@ -33,6 +33,7 @@ import { useSettings } from '@/lib/settings';
 import type { Insight, Note } from '@/lib/types';
 
 import { AdSlot } from './AdSlot';
+import { ReminderNotice } from './ReminderNotice';
 import { Icon } from './Icon';
 import { WhenPicker } from './WhenPicker';
 import { font, useTheme } from './theme';
@@ -478,9 +479,12 @@ function TasksTab({ note, tasks }: { note: Note; tasks: Insight[] }) {
   const t = useTheme();
   const [showDone, setShowDone] = useState(false);
   const { open, done } = sortTasks(tasks);
+  const [now] = useState(() => Date.now());
+  const hasUpcoming = open.some((task) => (parseIso(task.due)?.getTime() ?? 0) > now);
   return (
     <>
       <AddReminder noteId={note.id} />
+      <ReminderNotice hasUpcoming={hasUpcoming} />
       {open.length > 0 ? (
         <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border, paddingVertical: 4, paddingHorizontal: 0, marginTop: 12 }]}>
           {open.map((task, i) => (
