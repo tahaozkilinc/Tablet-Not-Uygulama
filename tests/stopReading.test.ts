@@ -38,7 +38,8 @@ vi.mock('@/lib/calibration', () => ({
 vi.mock('@/lib/reminders', () => ({ addToSystem: async () => null, cancelReminder: async () => {}, scheduleReminder: async () => null }));
 vi.mock('@/lib/lasso', () => ({ researchQuery: () => '', selectedTypedText: () => '' }));
 vi.mock('@/lib/account', () => ({ featuresActive: () => false, promptGuestSignup: async () => {}, refreshGuestUsage: async () => {} }));
-vi.mock('@/lib/answerNotify', () => ({ notifyAnswer: async () => {}, offerNotifications: async () => {} }));
+vi.mock('@/lib/answerNotify', () => ({ notifyAnswer: async () => {}, offerNotifications: async () => {}, setAnswerWorkCheck: () => {} }));
+vi.mock('@/lib/kv', () => ({ getJson: async (_k: string, f: unknown) => f, setJson: async () => {} }));
 vi.mock('@/lib/auth', () => ({ accessToken: async () => 'token' }));
 vi.mock('@/lib/config', () => ({ accountsEnabled: true, serverEnabled: true, config: { apiUrl: 'https://example.invalid' } }));
 vi.mock('@/lib/settings', () => ({

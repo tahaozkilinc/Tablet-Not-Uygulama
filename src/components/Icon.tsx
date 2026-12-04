@@ -40,7 +40,8 @@ export type IconName =
   | 'alert'
   | 'external'
   | 'logout'
-  | 'type';
+  | 'type'
+  | 'wifiOff';
 
 interface Props {
   name: IconName;
@@ -218,6 +219,13 @@ export function Icon({ name, size = 22, color = '#1F1C17', strokeWidth = 1.8 }: 
             <Path d="M10.3 4.2L2.8 17.4A2 2 0 0 0 4.5 20.4h15a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z" {...p} />
             <Path d="M12 9.5v4.5" {...p} />
             <Circle cx={12} cy={17} r={1.1} fill={color} stroke="none" />
+          </>
+        );
+      case 'wifiOff':
+        return (
+          <>
+            <Path d="M2.5 8.8a14.5 14.5 0 0 1 19 0M5.8 12.3a9.6 9.6 0 0 1 12.4 0M9.2 15.8a4.8 4.8 0 0 1 5.6 0M3.5 3.5l17 17" {...p} />
+            <Circle cx={12} cy={19.3} r={1.1} fill={color} stroke="none" />
           </>
         );
       case 'type':

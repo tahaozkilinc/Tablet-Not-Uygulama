@@ -8,7 +8,7 @@ import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, TextInp
 import type { ComponentRef } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { isConfigured, readNote, researchSelection, stopReading, useReadState } from '@/ai';
+import { isConfigured, queueRead, readNote, researchSelection, stopReading, useReadState } from '@/ai';
 import { InkCanvas, type InkTool, LINE_GAP, TEXT_SIZE, TEXT_SIZES, textLineHeight } from '@/components/InkCanvas';
 import { DRAWER_TAB, DRAWER_TAB_TOP, PanelDrawer } from '@/components/PanelDrawer';
 import { SmartPanel } from '@/components/SmartPanel';
@@ -129,7 +129,11 @@ export default function NoteScreen() {
     if (idleTimer.current) clearTimeout(idleTimer.current);
     readStopped.current = false;
     const secs = settings.autoAnalyzeSeconds;
-    if (!secs || !aiReady || !featuresActive()) return;
+    if (!secs || !aiReady) return;
+    // Not okunana kadar "bekleyen" listesinde kalir: internet yoksa ya da uygulama
+    // okumadan kapanirsa baglanti gelince okunur.
+    queueRead(id);
+    if (!featuresActive()) return;
     // Maliyet ve hiz icin: yalnizca bir iki cizgi eklendiyse (bir isaret, bir nokta)
     // biraz daha bekle ve toplu oku; bir kelime ve fazlasi yazildiysa hemen oku.
     // El yazisinda (bitisik) kisa bir soru bile 5-6 cizgi olabilir.
@@ -526,9 +530,13 @@ export default function NoteScreen() {
   );
 
   // Telefondaki alt cubuk: durum (yukleniyor / cevap geldi) ve paneli acma yeri.
-  const status: 'answer' | 'error' | 'answering' | 'reading' | 'idle' = unseen.length
+  // Internet yok: hata degil; yazmaya devam edilir, baglanti gelince okunur.
+  const offline = readState.state === 'error' && readState.code === 'network';
+  const status: 'answer' | 'offline' | 'error' | 'answering' | 'reading' | 'idle' = unseen.length
     ? 'answer'
-    : readState.state === 'error'
+    : offline
+      ? 'offline'
+      : readState.state === 'error'
       ? 'error'
       : answeringCount
         ? 'answering'
@@ -543,7 +551,9 @@ export default function NoteScreen() {
       ? unseen.length === 1
         ? tx('Sorunuzun cevabı geldi')
         : tx('{0} sorunun cevabı geldi', unseen.length)
-      : status === 'error'
+      : status === 'offline'
+        ? tx('İnternet yok. Bağlantı gelince not okunacak.')
+        : status === 'error'
         ? tx('Okunamadı')
         : status === 'answering'
           ? tx('Sorunuz cevaplanıyor…')
@@ -565,6 +575,8 @@ export default function NoteScreen() {
         <Icon name="bell" size={22} color={t.danger} strokeWidth={2.1} />
       ) : status === 'error' ? (
         <Icon name="alert" size={22} color={t.danger} />
+      ) : status === 'offline' ? (
+        <Icon name="wifiOff" size={22} color={t.secondary} />
       ) : (
         <Icon name="list" size={22} color={t.accent} />
       )}
@@ -595,7 +607,9 @@ export default function NoteScreen() {
             ? unseen.length === 1
               ? tx('Cevap geldi')
               : tx('{0} cevap geldi', unseen.length)
-            : status === 'error'
+            : status === 'offline'
+              ? tx('İnternet yok')
+              : status === 'error'
               ? tx('Okunamadı')
               : status === 'answering'
                 ? tx('Cevaplanıyor…')
@@ -757,6 +771,13 @@ export default function NoteScreen() {
                     {tx('Göster')}
                   </Text>
                 </Pressable>
+              ) : offline ? (
+                <View style={[styles.pill, { backgroundColor: t.surface, borderColor: t.border, borderWidth: StyleSheet.hairlineWidth }]} accessibilityLiveRegion="polite">
+                  <Icon name="wifiOff" size={18} color={t.secondary} />
+                  <Text variant="subhead" color={t.label}>
+                    {tx('İnternet yok. Bağlantı gelince not okunacak.')}
+                  </Text>
+                </View>
               ) : readState.state === 'error' ? (
                 <Pressable onPress={togglePanel} accessibilityRole="button" accessibilityLiveRegion="polite" style={[styles.pill, { backgroundColor: t.danger }]}>
                   <Icon name="alert" size={18} color="#FFFFFF" />

@@ -20,8 +20,8 @@ import { flushNote, getNote, updateNote } from '@/lib/notes';
 import { addToSystem, cancelReminder, scheduleReminder } from '@/lib/reminders';
 import { renderCalibrationSheet, renderNoteImageParts, renderStrokesPng } from '@/lib/render';
 import { researchQuery, selectedTypedText } from '@/lib/lasso';
-import { featuresActive, promptGuestSignup, refreshGuestUsage } from '@/lib/account';
-import { notifyAnswer, offerNotifications } from '@/lib/answerNotify';
+import { featuresActive, loadProfile, promptGuestSignup, refreshGuestUsage } from '@/lib/account';
+import { notifyAnswer, offerNotifications, setAnswerWorkCheck } from '@/lib/answerNotify';
 import { accessToken } from '@/lib/auth';
 import { accountsEnabled, config, serverEnabled } from '@/lib/config';
 import { getApiKey, getMcpToken, getSettings, type McpServer, type Settings, updateSettings } from '@/lib/settings';
@@ -30,6 +30,7 @@ import { diffWords } from '@/lib/textdiff';
 import type { Insight, Note, NoteText, Stroke } from '@/lib/types';
 
 import { retryWhenBusy } from './busy';
+import { clearAnswerPending, clearReadPending, markAnswerPending, markReadPending, pendingWork } from './pending';
 import { AiError, analyzeWithClaude, answerWithClaude, makeClaudeClient, toAiError } from './claude';
 import {
   analyzeWithGemini,
@@ -414,9 +415,27 @@ class ReadStopped extends Error {}
 export function stopReading(noteId: string): void {
   readGen.set(noteId, (readGen.get(noteId) ?? 0) + 1);
   rerun.delete(noteId);
+  void clearReadPending(noteId);
   stopHooks.get(noteId)?.();
   if (readStates.get(noteId)?.state !== 'idle') setReadState(noteId, IDLE);
 }
+
+/** Notta henuz okunmamis yazi (kalem ya da klavye) var mi? */
+export function hasUnreadInk(note: Note): boolean {
+  const since = note.analysis?.strokesUntil ?? 0;
+  return note.strokes.some((s) => s.t > since) || (note.texts ?? []).some((x) => x.t > since && !!x.text.trim());
+}
+
+/**
+ * Yazi geldi, not okunacak: okuma yapilana kadar not "bekleyen" listesinde kalir.
+ * Internet yoksa ya da uygulama okumadan kapanirsa not baglanti gelince okunur.
+ */
+export function queueRead(noteId: string): void {
+  void markReadPending(noteId);
+}
+
+/** Internet yok ya da sunucu yogun: is birazdan (baglanti gelince) yeniden denenir. */
+const waitsForNetwork = (err: unknown) => err instanceof AiError && (err.code === 'network' || err.code === 'busy');
 
 /**
  * Notu okur ve sonucu nota yazar. Ayni not icin zaten okuma yapiliyorsa,
@@ -449,7 +468,10 @@ function typedTextFor(typed: NoteText[], parts: { top: number; bottom: number }[
 async function readOnce(noteId: string) {
   const note = await getNote(noteId);
   const typed = (note?.texts ?? []).filter((x) => x.text.trim());
-  if (!note || (note.strokes.length === 0 && typed.length === 0)) return;
+  if (!note || (note.strokes.length === 0 && typed.length === 0)) {
+    await clearReadPending(noteId);
+    return;
+  }
   const gen = readGen.get(noteId) ?? 0;
   const stopped = () => (readGen.get(noteId) ?? 0) !== gen;
   setReadState(noteId, { state: 'reading' });
@@ -461,6 +483,7 @@ async function readOnce(noteId: string) {
     const parts = renderNoteImageParts(note.strokes);
     const pageImages = parts.map((p) => p.png);
     if (pageImages.length === 0 && typed.length === 0) {
+      await clearReadPending(noteId);
       setReadState(noteId, IDLE);
       return;
     }
@@ -479,10 +502,17 @@ async function readOnce(noteId: string) {
     ]);
     if (stopped()) return;
     await applyAnalysis(noteId, result, strokesUntil);
+    // Okuma surerken yeni yazi geldiyse not listede kalir (o da okunacak).
+    const after = await getNote(noteId);
+    if (!after || !hasUnreadInk(after)) await clearReadPending(noteId);
     setReadState(noteId, IDLE);
   } catch (err) {
     if (err instanceof ReadStopped || stopped()) return;
-    const message = friendlyMessage(err);
+    if (waitsForNetwork(err)) await markReadPending(noteId);
+    const message =
+      err instanceof AiError && err.code === 'network'
+        ? tx('İnternet bağlantısı yok. Yazmaya devam edin; bağlantı gelince not okunur.')
+        : friendlyMessage(err);
     setReadState(noteId, { state: 'error', message, code: err instanceof AiError ? err.code : undefined });
     if (err instanceof AiError && err.code === 'guest') void promptGuestSignup();
   } finally {
@@ -651,6 +681,9 @@ export async function setInsightDue(noteId: string, insightId: string, date: Dat
 }
 
 const answering = new Set<string>();
+// Cevap bildirimi: sorular cevaplanirken ya da bekleyen isler surerken beklenir,
+// hepsi bitince tek bildirim gider (bkz. answerNotify.ts).
+setAnswerWorkCheck(() => answering.size > 0 || resuming !== null);
 
 export async function answerInsight(noteId: string, insightId: string): Promise<void> {
   if (answering.has(insightId)) return;
@@ -683,11 +716,16 @@ export async function answerInsight(noteId: string, insightId: string): Promise<
       answeredBy: (res as AnswerResult & { answeredBy?: string }).answeredBy ?? researcherLabel(),
     });
     void refreshGuestUsage();
+    void clearAnswerPending(insightId);
     void notifyAnswer(noteId, insightId);
   } catch (err) {
+    if (waitsForNetwork(err)) await markAnswerPending(noteId, insightId);
     patchInsight(noteId, insightId, {
       status: 'error',
-      answer: friendlyMessage(err),
+      answer:
+        err instanceof AiError && err.code === 'network'
+          ? tx('İnternet bağlantısı yok. Bağlantı gelince bu soru cevaplanır.')
+          : friendlyMessage(err),
     });
     if (err instanceof AiError && err.code === 'guest') {
       void refreshGuestUsage();
@@ -696,6 +734,52 @@ export async function answerInsight(noteId: string, insightId: string): Promise<
   } finally {
     answering.delete(insightId);
     await flushNote(noteId);
+  }
+}
+
+// ---------------------------------------------------------------- bekleyen isler
+
+let resuming: Promise<void> | null = null;
+
+/**
+ * Internet yokken yapilamayan isleri sirayla yapar: once okunamayan notlar (sorular
+ * ve hatirlaticilar burada bulunur, sorular kendiliginden cevaplanir), sonra
+ * cevaplanamayan sorular. Baglanti yine koparsa durur; sonraki denemede devam eder.
+ * Baglanti gelince, uygulama one gelince ve acilista cagrilir.
+ */
+export function resumePendingWork(): Promise<void> {
+  resuming ??= runPending().finally(() => {
+    resuming = null;
+  });
+  return resuming;
+}
+
+async function runPending(): Promise<void> {
+  const { reads, answers } = await pendingWork();
+  if (!reads.length && !answers.length) return;
+  // Uygulama internetsiz acildiysa hesap bilgisi alinamamistir: simdi alinir.
+  if (!featuresActive()) await loadProfile().catch(() => null);
+  if (!featuresActive() || !(await isConfigured())) return;
+  for (const id of reads) {
+    const note = await getNote(id);
+    if (!note || !hasUnreadInk(note)) {
+      await clearReadPending(id);
+      continue;
+    }
+    await flushNote(id);
+    await readNote(id);
+    const st = readStates.get(id);
+    if (st?.state === 'error' && (st.code === 'network' || st.code === 'busy')) return;
+  }
+  for (const a of answers) {
+    const note = await getNote(a.noteId);
+    const ins = note?.insights.find((i) => i.id === a.insightId);
+    if (!ins || !isAnswerable(ins) || ins.status === 'answered') {
+      await clearAnswerPending(a.insightId);
+      continue;
+    }
+    await answerInsight(a.noteId, a.insightId);
+    if ((await pendingWork()).answers.some((x) => x.insightId === a.insightId)) return;
   }
 }
 

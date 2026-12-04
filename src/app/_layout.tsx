@@ -11,7 +11,7 @@ import { router, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { Fragment, useCallback, useEffect, useState } from 'react';
-import { Platform, Pressable, Text as RNText, View } from 'react-native';
+import { AppState, Platform, Pressable, Text as RNText, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -29,12 +29,14 @@ import { markIntroDone } from '@/lib/launch';
 import { accountsEnabled } from '@/lib/config';
 import { initPurchases } from '@/lib/purchases';
 import { initNotifications, syncReminders } from '@/lib/reminders';
-import { startNoteSync } from '@/lib/noteSync';
+import { startNoteSync, syncSoon } from '@/lib/noteSync';
+import { onOnline, startOnlineWatch } from '@/lib/online';
 import { loadSettings } from '@/lib/settings';
 import { cleanTempFiles } from '@/lib/storageCleanup';
 import { loadSkia } from '@/lib/skiaReady';
 import '@/lib/webSetup';
 import { tx, useLang } from '@/i18n';
+import { resumePendingWork } from '@/ai';
 
 // Acilista calisan bu adimlarin hicbiri uygulamayi dusurmemeli (bazi telefonlarda
 // yerel moduller farkli davranabilir); hata olursa sessizce gecilir.
@@ -144,9 +146,31 @@ export default function RootLayout() {
     });
   }, [showApp]);
 
+  const signedIn = !accountsEnabled || !!session;
+  // Internetsiz yazilan notlar: baglanti gelince notlar hesaba gonderilir, okunamayan
+  // notlar okunur (sorular ve hatirlaticilar bulunur), bekleyen sorular cevaplanir.
+  // Uygulama one gelince ve acilista da bakilir (baglanti donusu kacirilmis olabilir).
+  useEffect(() => {
+    if (!showApp || !signedIn) return;
+    startOnlineWatch();
+    const resume = () => void resumePendingWork().catch(() => {});
+    const offOnline = onOnline(() => {
+      syncSoon(0);
+      resume();
+    });
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') resume();
+    });
+    const timer = setTimeout(resume, 4000);
+    return () => {
+      offOnline();
+      sub.remove();
+      clearTimeout(timer);
+    };
+  }, [showApp, signedIn]);
+
   // Acilista hatirlatma alarmlari tazelenir (telefon yeniden basladiysa ya da
   // pil tasarrufu uygulamayi durdurduysa silinmis olabilirler).
-  const signedIn = !accountsEnabled || !!session;
   useEffect(() => {
     if (Platform.OS === 'web' || !showApp || !signedIn) return;
     const timer = setTimeout(() => void syncReminders(), 3000);

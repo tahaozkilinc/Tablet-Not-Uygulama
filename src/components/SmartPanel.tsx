@@ -209,6 +209,14 @@ function StatusLine({ readState, note, hasNewInk, aiReady }: { readState: ReadSt
     );
   }
   if (readState.state === 'error') {
+    if (readState.code === 'network') {
+      // Internet yok: hata degil; baglanti gelince not kendiliginden okunur.
+      return (
+        <Text variant="footnote" color={t.secondary} numberOfLines={4}>
+          {readState.message}
+        </Text>
+      );
+    }
     if (readState.code === 'guest') {
       return (
         <Pressable onPress={() => void becomeMember()} accessibilityRole="button">
