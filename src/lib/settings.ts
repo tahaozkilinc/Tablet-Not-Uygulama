@@ -76,8 +76,16 @@ export interface Settings {
     /** Calistigi sirket ya da kurum. */
     company: string;
     about: string;
+    /**
+     * Kullanicinin kendi yazdigi ilgi alanlari (kelime kelime; istege bagli).
+     * Yapay zekaya baglam olarak gider, hesapla birlikte saklanir.
+     */
+    interests: string[];
   };
-  /** Sik kullanilan isim ve terimler: kisiler, kurumlar, kisaltmalar (okuma bunlara gore yapilir). */
+  /**
+   * Sik kullanilan isim ve terimler: kisiler, kurumlar, kisaltmalar (okuma bunlara gore yapilir).
+   * Notlardan kendiliginden toplanir; arayuzde gosterilmez.
+   */
   glossary: string[];
   /**
    * Notlardan ogrenilen ilgi alanlari (konu ve kac notta gectigi). Arayuzde gosterilmez;
@@ -126,7 +134,7 @@ export const DEFAULT_SETTINGS: Settings = {
   nudges: true,
   meetingAutofill: true,
   reminderLeadMinutes: 0,
-  profile: { name: '', role: '', company: '', about: '' },
+  profile: { name: '', role: '', company: '', about: '', interests: [] },
   glossary: [],
   interests: [],
   mcpServers: [],
@@ -143,6 +151,12 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 const KEY = 'settings:v1';
+
+/** Kayitli profil eski surumden gelse de eksiksiz ve dogru tipte olsun. */
+function cleanProfile(p: Partial<Settings['profile']> | undefined): Settings['profile'] {
+  const merged = { ...DEFAULT_SETTINGS.profile, ...(p ?? {}) };
+  return { ...merged, interests: Array.isArray(merged.interests) ? merged.interests.filter((x) => typeof x === 'string') : [] };
+}
 let current: Settings = DEFAULT_SETTINGS;
 let loaded = false;
 const listeners = new Set<() => void>();
@@ -153,7 +167,7 @@ export async function loadSettings(): Promise<Settings> {
   current = {
     ...DEFAULT_SETTINGS,
     ...stored,
-    profile: { ...DEFAULT_SETTINGS.profile, ...(stored.profile ?? {}) },
+    profile: cleanProfile(stored.profile),
     research: { ...DEFAULT_SETTINGS.research, ...(stored.research ?? {}) },
   };
   loaded = true;

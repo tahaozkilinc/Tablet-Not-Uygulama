@@ -1,7 +1,7 @@
 # Tablet denetimi: iki ekran yonunde liste ve yazma sayfasi, parmak ve kalemle
 # (stylus) yazma (her cizginin ekranda tam cikip cikmadigi piksel piksel olculur),
-# notu yapay zekaya okutma, bildirim izni, klavyeyle yazma; yazi boyutu ve ekran
-# yogunlugu degisince uygulamanin yeniden acilmasi.
+# notu yapay zekaya okutma, bildirim izni, klavyeyle yazma, profilde ilgi alani
+# yazma; yazi boyutu ve ekran yogunlugu degisince uygulamanin yeniden acilmasi.
 set -x
 . scripts/emulator/common.sh
 
@@ -118,6 +118,32 @@ shot 09-yeniden-acilan-not
 ui tap 10 "=Notlar|=Notes" || fail "listeye donus dugmesi"
 sleep 3
 check "listeye donus 2" "Yeni not|New note"
+
+# Profil > Ilgi alanlariniz: kelime yazilip bosluk birakilinca kendiliginden
+# kaydedilir (virgul ya da "Ekle" gerekmez); yarim kalan kelime Enter ile
+# kaydedilir. Notlardan toplanan isim ve terim listesi artik gosterilmez.
+ui tap 10 "=Ayarlar|=Settings" || fail "ayarlar dugmesi"
+sleep 3
+ui tap 10 "=Profil|=Profile" || fail "profil sayfasi"
+sleep 3
+ui absent 0 "Sık kullanılan isim|Frequently used names" || fail "terim listesi hala gorunuyor"
+ui scrolltap 15 "İlgi alanı yazın|Type an interest" || fail "ilgi alani kutusu"
+sleep 2
+adb shell input text "finans%svergi%sfut"
+sleep 2
+ui see 5 "finans ilgi alanını kaldır|Remove finans" || fail "bosluktan sonra kelime kaydedilmedi"
+ui see 5 "vergi ilgi alanını kaldır|Remove vergi" || fail "ikinci kelime kaydedilmedi"
+ui absent 0 "fut ilgi alanını kaldır|Remove fut" || fail "yazilmakta olan kelime erken kaydedildi"
+adb shell input keyevent 66
+sleep 2
+ui see 5 "fut ilgi alanını kaldır|Remove fut" || fail "Enter ile kelime kaydedilmedi"
+alive "ilgi alanlari"
+shot 09b-ilgi-alanlari
+# Genis ekranda ayarlar tek sayfa; dar ekranda (7 inc dikey) Profil ayri sayfa acar.
+ui tap 10 "=Geri|=Back" || fail "ayarlardan donus"
+sleep 3
+ui see 3 "Yeni not|New note" || { ui tap 5 "=Geri|=Back"; sleep 3; }
+check "ayarlardan donus" "Yeni not|New note"
 
 # Sistem ayarlari degisince Android uygulamayi yeniden kurar
 adb shell settings put system font_scale 1.3

@@ -89,7 +89,7 @@ export function ResearchSettings() {
         )}
         <Row
           title={tx('Not bağlamını da gönder')}
-          subtitle={tx('Not metni ve \'Sizi tanısın\' bilgileri; yapay zeka soruyu doğru anlasın')}
+          subtitle={tx('Not metni ve profil bilgileriniz; yapay zeka soruyu doğru anlasın')}
           switchValue={r.sendContext}
           onSwitch={(sendContext) => void setResearch({ sendContext })}
           last

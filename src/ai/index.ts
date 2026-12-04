@@ -51,21 +51,36 @@ import { analyzeRemote, answerRemote, listModelsRemote } from './remote';
 import { buildArguments, buildResearchPrompt, effectiveResearchMode, extractAnswer, isAllowedMcpUrl, pickDefaultTool } from './research';
 import type { AnalysisResult, AnalyzeInput, AnswerInput, AnswerResult, PersonalContext } from './schema';
 import { friendlyMessage } from '@/lib/errors';
-import { interestLine, mergeInterests } from '@/lib/interests';
+import { interestLine, mergeInterests, ownInterestLine } from '@/lib/interests';
 import { tx } from '../i18n';
 
 /**
- * Yapay zekaya giden profil: kullanicinin yazdigi bilgiler ve notlardan
- * ogrenilen ilgi alanlari ("hakkinda" metnine eklenir). Ikisi de arayuzde
- * gosterilmez; yalnizca baglam olarak gonderilir.
+ * Yapay zekaya giden profil: kullanicinin kendi yazdigi ilgi alanlari, eski
+ * surumlerden kalan "hakkinda" metni ve notlardan ogrenilen ilgi alanlari
+ * ("hakkinda" metninde birlesir). Ogrenilenler arayuzde gosterilmez; yalnizca
+ * baglam olarak gonderilir.
  */
-function promptProfile(s: Settings): PersonalContext['profile'] {
-  const about = [s.profile.about.trim(), interestLine(s.interests)].filter(Boolean).join('. ');
+export function promptProfile(s: Settings): PersonalContext['profile'] {
+  const about = [ownInterestLine(s.profile.interests), s.profile.about.trim(), interestLine(s.interests)].filter(Boolean).join('. ');
   // Unvan ve sirket yapay zekaya tek satir olarak gider (ornek: "Finans Muduru, Hatt A.S.").
   const role = [s.profile.role.trim(), (s.profile.company ?? '').trim()].filter(Boolean).join(', ');
   return { name: s.profile.name, role, about: about.slice(0, 1000) };
 }
 
+
+/**
+ * Okumada tercih edilen yazilislar: kullanicinin yazdigi ilgi alanlari ve
+ * notlardan kendiliginden toplanan isim ve terimler (ayni kelime bir kez).
+ */
+export function readingGlossary(s: Settings): string[] {
+  const seen = new Set<string>();
+  return [...(s.profile.interests ?? []), ...s.glossary].filter((w) => {
+    const key = w.toLocaleLowerCase('tr');
+    if (!w || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 
 export { AiError };
 
@@ -357,7 +372,7 @@ async function researchViaMcp(req: ResearchRequest): Promise<AnswerResult> {
     ...req,
     now: nowContext(),
     profile: promptProfile(s),
-    glossary: s.glossary,
+    glossary: readingGlossary(s),
     sendContext: s.research.sendContext,
   });
   const client = await clientFor(server);
@@ -395,7 +410,7 @@ async function personalContext(): Promise<PersonalContext> {
   const s = getSettings();
   return {
     profile: promptProfile(s),
-    glossary: s.glossary,
+    glossary: readingGlossary(s),
     corrections: correctionHints(getCalibration()),
     calibrationSheet: sheet,
   };

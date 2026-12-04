@@ -4,8 +4,8 @@
  * Android 14 ve sonrasinda (Samsung'da "S Pen ile metne") kalem bir yazi kutusunun
  * uzerinden ya da yakinindan gecince sistem el yazisi moduna girer: ekranin ustune
  * murekkep cizer ve yaziyi metne cevirmeye calisir. Hatt'ta bu, ayarlar sayfasini
- * kalemle kaydirirken (ornegin "Sik kullanilan isim ve terimler" kutusunun
- * uzerinden gecince) sayfanin kendi kendine yazi yaziyormus gibi gorunmesine, not
+ * kalemle kaydirirken (ornegin profil sayfasindaki yazi kutularinin uzerinden
+ * gecince) sayfanin kendi kendine yazi yaziyormus gibi gorunmesine, not
  * sayfasinda da klavye yazi kutularinin yanindaki kalem cizgilerinin nota
  * cizilmemesine yol acar. Hatt el yazisini kendisi okudugu icin bu ozellik
  * uygulamanin butun yazi kutularinda kapatilir; klavye her zamanki gibi calisir.

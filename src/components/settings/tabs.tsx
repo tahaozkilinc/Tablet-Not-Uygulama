@@ -1,5 +1,8 @@
 /**
- * Ayarlar > Profil: kim oldugunuz (ad, unvan, sirket), sik kullanilan terimler ve el yaziniz.
+ * Ayarlar > Profil: kim oldugunuz (ad, unvan, sirket), ilgi alanlariniz ve el yaziniz.
+ * Uye olurken yazilan ad burada yalnizca gosterilir (Hesap ve uyelik sayfasindan
+ * degistirilir). Notlardan kendiliginden toplanan isim, terim ve ilgi alanlari
+ * gosterilmez; yalnizca okuma ve cevaplar icin yapay zekaya baglam olarak gider.
  * Hesap ve uyelik kenar menude ayri bir sayfadir (account.tsx).
  */
 import { router } from 'expo-router';
@@ -9,11 +12,12 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { saveProfileDetails, useProfile } from '@/lib/account';
 import { calibrationProgress, removeCorrection, useCalibration } from '@/lib/calibration';
 import { accountsEnabled } from '@/lib/config';
-import { updateSettings, useSettings } from '@/lib/settings';
+import { addOwnInterests, MAX_OWN_INTERESTS, splitInterestDraft } from '@/lib/interests';
+import { useSettings } from '@/lib/settings';
 
 import { Icon } from '../Icon';
 import { font, radius, useTheme } from '../theme';
-import { Button, Field, IconButton, Row, Section, Text } from '../ui';
+import { Field, IconButton, Row, Section, Text } from '../ui';
 import { tx } from '@/i18n';
 
 export function ProfilePage() {
@@ -23,7 +27,13 @@ export function ProfilePage() {
   const calibration = useCalibration();
   const [showCorrections, setShowCorrections] = useState(false);
 
-  const name = s.profile.name || account?.fullName || '';
+  // Uye olurken yazilan ad: tekrar sorulmaz, yalnizca gosterilir.
+  const registeredName = accountsEnabled && account && !account.guest ? account.fullName.trim() : '';
+  // Ad yokken (misafir, adsiz giris) yazilir; yazarken hesaba gidip kutu kaybolmasin diye
+  // kutuya bir kez dokunulduysa bu sayfada acik kalir.
+  const [typingName, setTypingName] = useState(false);
+  const askName = !registeredName || typingName;
+  const name = registeredName || s.profile.name || '';
   const initials =
     name
       .split(/\s+/)
@@ -63,7 +73,17 @@ export function ProfilePage() {
             ? `${tx('Bu bilgiler yalnızca el yazınızın doğru okunması ve sorularınızın doğru cevaplanması için kullanılır.')} ${tx('Hesabınızla giriş yaptığınız bütün cihazlarda aynıdır.')}`
             : tx('Bu bilgiler yalnızca el yazınızın doğru okunması ve sorularınızın doğru cevaplanması için kullanılır.')
         }>
-        <Field label={tx('Ad Soyad')} value={s.profile.name} onChangeText={(name) => saveProfileDetails({ name })} autoCapitalize="words" />
+        {askName ? (
+          <Field
+            label={tx('Ad Soyad')}
+            value={s.profile.name}
+            onFocus={() => setTypingName(true)}
+            onChangeText={(name) => saveProfileDetails({ name })}
+            autoCapitalize="words"
+          />
+        ) : (
+          <Row title={tx('Ad Soyad')} value={registeredName} />
+        )}
         <Field
           label={tx('Unvan')}
           placeholder={tx('Örnek: Finans Müdürü')}
@@ -82,9 +102,9 @@ export function ProfilePage() {
       </Section>
 
       <Section
-        title={tx('Sık kullanılan isim ve terimler')}
-        footer={tx('Notlarınızda sık geçen kişi, kurum, ürün adlarını ve kısaltmaları ekleyin; Hatt el yazınızda bunları doğru okur. Notlarınızda geçen yeni isimler buraya kendiliğinden eklenir.')}>
-        <TermsEditor terms={s.glossary} onChange={(glossary) => void updateSettings({ glossary })} />
+        title={tx('İlgi alanlarınız')}
+        footer={tx('İsteğe bağlı. İlgi alanlarınızı yazmanız cevaplarınızı iyileştirir. Her kelimeden sonra boşluk bırakın; kelime kendiliğinden kaydedilir.')}>
+        <InterestsEditor words={s.profile.interests} onChange={(interests) => saveProfileDetails({ interests })} />
       </Section>
 
       <Section title={tx('El yazınız')} footer={tx('Kalibrasyon ve düzeltmeleriniz yalnızca bu cihazda saklanır ve sadece okuma isteğiyle birlikte yapay zekaya gönderilir.')}>
@@ -111,77 +131,62 @@ export function ProfilePage() {
   );
 }
 
-/** Ilk bakista gosterilen terim sayisi; fazlasi "Tumunu goster" ile acilir. */
-const TERMS_PREVIEW = 24;
-
 /**
- * Sik kullanilan isim ve terimler: her biri silinebilir bir kutucuk. Yeni terim
- * yazilip "Ekle" (ya da klavyede Enter) ile eklenir; virgulle birden fazlasi
- * tek seferde eklenebilir.
+ * Ilgi alanlari: kullanici yazar, her bosluktan sonra kelime kendiliginden
+ * kaydedilip silinebilir bir kutucuga donusur (virgul ya da "Ekle" gerekmez).
+ * Yarim kalan kelime kutudan cikinca ya da Enter'a basinca kaydedilir.
  */
-function TermsEditor({ terms, onChange }: { terms: string[]; onChange: (terms: string[]) => void }) {
+function InterestsEditor({ words, onChange }: { words: string[]; onChange: (words: string[]) => void }) {
   const t = useTheme();
   const [draft, setDraft] = useState('');
-  const [showAll, setShowAll] = useState(false);
-  const add = () => {
-    const seen = new Set(terms.map((x) => x.toLocaleLowerCase('tr')));
-    const fresh: string[] = [];
-    for (const raw of draft.split(',')) {
-      const term = raw.trim().slice(0, 60);
-      const key = term.toLocaleLowerCase('tr');
-      if (term && !seen.has(key)) {
-        seen.add(key);
-        fresh.push(term);
-      }
+  const full = words.length >= MAX_OWN_INTERESTS;
+  const type = (text: string) => {
+    const { words: done, rest } = splitInterestDraft(text);
+    if (done.length) {
+      const next = addOwnInterests(words, done);
+      if (next.length !== words.length) onChange(next);
     }
-    setDraft('');
-    if (fresh.length) onChange([...fresh, ...terms]);
+    setDraft(rest);
   };
-  const shown = showAll ? terms : terms.slice(0, TERMS_PREVIEW);
+  const commit = () => {
+    if (!draft.trim()) return setDraft('');
+    const next = addOwnInterests(words, [draft]);
+    if (next.length !== words.length) onChange(next);
+    setDraft('');
+  };
   return (
     <View style={{ padding: 12, gap: 12 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <TextInput
-          value={draft}
-          onChangeText={setDraft}
-          onSubmitEditing={add}
-          returnKeyType="done"
-          blurOnSubmit={false}
-          placeholder={tx('Örnek: KDV, Ayşe Yılmaz')}
-          placeholderTextColor={t.tertiary}
-          accessibilityLabel={tx('Yeni terim')}
-          style={[styles.termInput, { fontFamily: font, color: t.label, borderColor: t.border, backgroundColor: t.background }]}
-        />
-        <Button title={tx('Ekle')} small icon="plus" onPress={add} disabled={!draft.trim()} />
-      </View>
-      {terms.length ? (
+      <TextInput
+        value={draft}
+        onChangeText={type}
+        onSubmitEditing={commit}
+        onBlur={commit}
+        editable={!full}
+        returnKeyType="done"
+        submitBehavior="submit"
+        autoCapitalize="none"
+        placeholder={full ? tx('En fazla {0} ilgi alanı yazılabilir.', MAX_OWN_INTERESTS) : tx('Örnek: finans vergi futbol')}
+        placeholderTextColor={t.tertiary}
+        accessibilityLabel={tx('İlgi alanı yazın')}
+        style={[styles.termInput, { fontFamily: font, color: t.label, borderColor: t.border, backgroundColor: t.background }]}
+      />
+      {words.length > 0 && (
         <View style={styles.chips}>
-          {shown.map((term) => (
-            <View key={term} style={[styles.chip, { backgroundColor: t.fill }]}>
+          {words.map((word) => (
+            <View key={word} style={[styles.chip, { backgroundColor: t.fill }]}>
               <Text variant="footnote" style={{ fontWeight: '600' }} numberOfLines={1}>
-                {term}
+                {word}
               </Text>
               <Pressable
-                onPress={() => onChange(terms.filter((x) => x !== term))}
+                onPress={() => onChange(words.filter((x) => x !== word))}
                 hitSlop={8}
                 accessibilityRole="button"
-                accessibilityLabel={tx('{0} terimini kaldır', term)}>
+                accessibilityLabel={tx('{0} ilgi alanını kaldır', word)}>
                 <Icon name="x" size={14} color={t.secondary} />
               </Pressable>
             </View>
           ))}
-          {terms.length > TERMS_PREVIEW && (
-            <Pressable onPress={() => setShowAll((v) => !v)} style={[styles.chip, { backgroundColor: t.accentSoft }]} accessibilityRole="button">
-              <Text variant="footnote" color={t.accent} style={{ fontWeight: '600' }}>
-                {showAll ? tx('Daha az göster') : tx('Tümünü göster ({0})', terms.length)}
-              </Text>
-            </Pressable>
-          )}
         </View>
-      ) : (
-        <Text variant="footnote" color={t.secondary}>
-          {tx('Henüz terim eklenmedi.')}
-        </Text>
       )}
     </View>
   );
@@ -190,7 +195,7 @@ function TermsEditor({ terms, onChange }: { terms: string[]; onChange: (terms: s
 const styles = StyleSheet.create({
   card: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 14, padding: 16, borderRadius: radius.md, marginBottom: 24, borderWidth: StyleSheet.hairlineWidth },
   avatar: { width: 56, height: 56, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
-  termInput: { flex: 1, minWidth: 0, fontSize: 16, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.sm, paddingHorizontal: 12, paddingVertical: 8 },
+  termInput: { fontSize: 16, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.sm, paddingHorizontal: 12, paddingVertical: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%', paddingLeft: 12, paddingRight: 10, paddingVertical: 7, borderRadius: 999 },
 });

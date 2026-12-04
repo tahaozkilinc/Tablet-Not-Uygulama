@@ -52,7 +52,7 @@ vi.mock('@/lib/config', () => ({ accountsEnabled: true, serverEnabled: true, con
 vi.mock('@/lib/settings', () => ({
   getSettings: () => ({
     useOwnAi: false,
-    profile: { name: '', role: '', company: '', about: '' },
+    profile: { name: '', role: '', company: '', about: '', interests: [] },
     glossary: [],
     interests: [],
     autoAnswer: true,

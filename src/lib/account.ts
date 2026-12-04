@@ -10,6 +10,7 @@ import { accessToken, getSession, setLoginIntent, signOut, supabase } from './au
 import { confirm } from './confirm';
 import { accountsEnabled, config, GUEST_QUESTIONS, serverEnabled } from './config';
 import { computeEntitlement, type Entitlement } from './entitlement';
+import { addOwnInterests } from './interests';
 import { clearKv, getJson, removeKey, setJson } from './kv';
 import { removeAccountNotes, suspendSync } from './noteSync';
 import { deleteNote, listNotes } from './notes';
@@ -158,8 +159,8 @@ export async function updateName(name: string): Promise<void> {
 // ---------------------------------------------------------------- profil bilgileri
 //
 // Uye girisi varken profil bilgileri hesapla birlikte saklanir ve ayni hesapla girilen
-// her cihazda ayni gorunur: ad hesabin profilinde (profiles.full_name), unvan, sirket
-// ve "hakkinda" hesabin kullanici bilgilerinde (user_metadata.hatt_profile; yalnizca
+// her cihazda ayni gorunur: ad hesabin profilinde (profiles.full_name), unvan, sirket,
+// ilgi alanlari ve "hakkinda" hesabin kullanici bilgilerinde (user_metadata.hatt_profile; yalnizca
 // hesap sahibi okur ve degistirir, yetki icin kullanilmaz). Misafirde ve giris
 // yapilmamisken yalnizca bu cihazda kalir.
 
@@ -201,7 +202,9 @@ async function pushProfileDetails(): Promise<void> {
     }
   }
   const { error } = await supabase.auth.updateUser({
-    data: { hatt_profile: { role: clip(p.role, 100), company: clip(p.company, 100), about: clip(p.about, 500) } },
+    data: {
+      hatt_profile: { role: clip(p.role, 100), company: clip(p.company, 100), about: clip(p.about, 500), interests: addOwnInterests([], p.interests) },
+    },
   });
   if (error) throw new Error(error.message);
   await removeKey(PROFILE_PENDING);
@@ -219,7 +222,7 @@ async function syncProfileDetails(fullName: string): Promise<void> {
   if (!raw || typeof raw !== 'object') {
     // Hesapta henuz yok (ilk kez): bu cihazdaki bilgiler hesaba alinir.
     if (fullName && fullName !== cur.name) await updateSettings({ profile: { ...cur, name: fullName } });
-    if (cur.role || cur.company || cur.about || (!fullName && cur.name)) await pushProfileDetails();
+    if (cur.role || cur.company || cur.about || cur.interests.length || (!fullName && cur.name)) await pushProfileDetails();
     return;
   }
   const next: ProfileDetails = {
@@ -227,8 +230,16 @@ async function syncProfileDetails(fullName: string): Promise<void> {
     role: clip(raw.role, 100),
     company: clip(raw.company, 100),
     about: clip(raw.about, 500),
+    // Eski surumler ilgi alanlarini yazmaz; hesapta yoksa bu cihazdakiler kalir.
+    interests: Array.isArray(raw.interests) ? addOwnInterests([], raw.interests) : cur.interests,
   };
-  if (next.name !== cur.name || next.role !== cur.role || next.company !== cur.company || next.about !== cur.about) {
+  const changed =
+    next.name !== cur.name ||
+    next.role !== cur.role ||
+    next.company !== cur.company ||
+    next.about !== cur.about ||
+    next.interests.join('\n') !== cur.interests.join('\n');
+  if (changed) {
     await updateSettings({ profile: next });
   }
   if (!fullName && cur.name) await pushProfileDetails();
@@ -241,7 +252,7 @@ async function forgetProfileDetails(): Promise<void> {
   profileTimer = null;
   if (await getJson<boolean>(PROFILE_PENDING, false)) await pushProfileDetails().catch(() => {});
   if (await getJson<boolean>(PROFILE_PENDING, false)) return;
-  await updateSettings({ profile: { name: '', role: '', company: '', about: '' } });
+  await updateSettings({ profile: { name: '', role: '', company: '', about: '', interests: [] } });
 }
 
 let lastProfileRefresh = 0;
