@@ -18,7 +18,7 @@ import { confirm } from './confirm';
 import { parseIso } from './dates';
 import { getJson, setJson } from './kv';
 import { type Nudge, NUDGE_PREFIX, planNudges, type PlanEvent, HORIZON_DAYS } from './nudgePlan';
-import { flushNoteSafe, loadAllNotes, updateNote } from './notes';
+import { flushNoteSafe, loadNotesWithOpenItems, updateNote } from './notes';
 import { getSettings } from './settings';
 import type { Insight, Note } from './types';
 import { tx } from '../i18n';
@@ -181,7 +181,9 @@ async function doSync(): Promise<void> {
     if ((await notificationPermission()) !== 'granted') return;
     const lead = getSettings().reminderLeadMinutes;
     const now = Date.now();
-    const notes = await loadAllNotes();
+    // Yalnizca acik isi olan notlar yuklenir (butun notlar bellege alinmaz).
+    const notes = await loadNotesWithOpenItems();
+    const armed = new Set<string>();
     for (const note of notes) {
       let changed = false;
       for (const ins of note.insights) {
@@ -197,6 +199,7 @@ async function doSync(): Promise<void> {
         let id: string | undefined;
         if (wanted) {
           id = await arm(note, ins, at!).catch(() => undefined);
+          if (id) armed.add(id);
         } else if (ins.notificationId) {
           await cancelReminder(stable);
         }
@@ -209,6 +212,13 @@ async function doSync(): Promise<void> {
         }
       }
       if (changed) await flushNoteSafe(note.id);
+    }
+    // Yuklenmeyen notlarda kalmis (is bitmis, baska cihazda tamamlanmis ya da not silinmis)
+    // hatirlatma bildirimleri kaldirilir.
+    const scheduled = await Notifications.getAllScheduledNotificationsAsync().catch(() => []);
+    for (const req of scheduled) {
+      const reminder = req.identifier.startsWith('hatt-r-') || typeof req.content?.data?.insightId === 'string';
+      if (reminder && !armed.has(req.identifier)) await cancelReminder(req.identifier);
     }
     await syncNudges(notes);
   } catch {

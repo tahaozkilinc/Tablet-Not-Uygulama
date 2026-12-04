@@ -202,6 +202,22 @@ export async function loadAllNotes(): Promise<Note[]> {
   return out;
 }
 
+/**
+ * Acik ogesi (bitmemis is / hatirlatma ya da cevapsiz soru) olan notlar. Hatirlatmalar
+ * her acilista kurulurken butun notlari (cizgileriyle) bellege yuklememek icin.
+ * Eski surumden kalan, acik oge sayisi bilinmeyen notlar da yuklenir.
+ */
+export async function loadNotesWithOpenItems(): Promise<Note[]> {
+  const idx = await loadIndex();
+  const out: Note[] = [];
+  for (const m of idx) {
+    if (m.openItems === 0) continue;
+    const n = await getNote(m.id);
+    if (n) out.push(n);
+  }
+  return out;
+}
+
 export function subscribeNotes(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);

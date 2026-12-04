@@ -49,7 +49,7 @@ vi.mock('@/lib/confirm', () => ({ confirm: async () => false }));
 vi.mock('@/lib/kv', () => ({ getJson: async (_k: string, d: unknown) => d, setJson: async () => {} }));
 vi.mock('@/lib/settings', () => ({ getSettings: () => ({ reminderLeadMinutes: 15, nudges }) }));
 vi.mock('@/lib/notes', () => ({
-  loadAllNotes: async () => notes,
+  loadNotesWithOpenItems: async () => notes,
   flushNoteSafe: async () => {},
   updateNote: (id: string, fn: (n: Note) => Partial<Note>) => {
     const n = notes.find((x) => x.id === id)!;
@@ -125,6 +125,14 @@ describe('syncReminders', () => {
     expect(scheduled.map((s) => s.identifier)).toEqual([reminderNotificationId('elle')]);
   });
 
+  it('yuklenmeyen notlarda kalmis hatirlatma bildirimlerini kaldirir, kurulanlara dokunmaz', async () => {
+    existing = ['hatt-r-silinmis', reminderNotificationId('a'), 'hatt-n-away-7'];
+    notes = [note([ins({ id: 'a' })])];
+    await syncReminders();
+    expect(cancelled).toContain('hatt-r-silinmis');
+    expect(cancelled).not.toContain(reminderNotificationId('a'));
+  });
+
   it('soru ve kararlara bildirim kurmaz', async () => {
     notes = [note([ins({ id: 'q', kind: 'question' }), ins({ id: 'k', kind: 'decision' })])];
     await syncReminders();
@@ -140,7 +148,7 @@ describe("Hatt'tan hatirlatmalar (syncReminders icinde)", () => {
     notes = [];
     await syncReminders();
     expect(nudgeIds()).toEqual([]);
-    expect(cancelled).toEqual(['hatt-n-away-7']);
+    expect(cancelled).toContain('hatt-n-away-7');
   });
 
   it('aciksa uzun ara bildirimlerini ve plan olan gunun sabahini kurar', async () => {
