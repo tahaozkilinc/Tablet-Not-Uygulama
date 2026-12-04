@@ -756,6 +756,7 @@ export const EN: Record<string, string> = {
   "Profil bilgileri": "Profile details",
   "Bu bilgiler yalnızca el yazınızın doğru okunması ve sorularınızın doğru cevaplanması için kullanılır.": "This information is used only to read your handwriting accurately and answer your questions correctly.",
   "Ad Soyad": "Full name",
+  "Değiştir": "Change",
   "Unvan": "Job title",
   "Örnek: Finans Müdürü": "Example: Finance Manager",
   "Şirket / Kurum": "Company / Organization",

@@ -1,7 +1,7 @@
 /**
  * Ayarlar > Profil: kim oldugunuz (ad, unvan, sirket), ilgi alanlariniz ve el yaziniz.
- * Uye olurken yazilan ad burada yalnizca gosterilir (Hesap ve uyelik sayfasindan
- * degistirilir). Notlardan kendiliginden toplanan isim, terim ve ilgi alanlari
+ * Uye olurken yazilan ad burada hazir gosterilir, tekrar sorulmaz; yanlis
+ * yazildiysa "Degistir" ile duzeltilir. Notlardan kendiliginden toplanan isim, terim ve ilgi alanlari
  * gosterilmez; yalnizca okuma ve cevaplar icin yapay zekaya baglam olarak gider.
  * Hesap ve uyelik kenar menude ayri bir sayfadir (account.tsx).
  */
@@ -9,15 +9,17 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
-import { saveProfileDetails, useProfile } from '@/lib/account';
+import { saveProfileDetails, updateName, useProfile } from '@/lib/account';
 import { calibrationProgress, removeCorrection, useCalibration } from '@/lib/calibration';
 import { accountsEnabled } from '@/lib/config';
+import { notify } from '@/lib/confirm';
+import { friendlyMessage } from '@/lib/errors';
 import { addOwnInterests, MAX_OWN_INTERESTS, splitInterestDraft } from '@/lib/interests';
 import { useSettings } from '@/lib/settings';
 
 import { Icon } from '../Icon';
 import { font, radius, useTheme } from '../theme';
-import { Field, IconButton, Row, Section, Text } from '../ui';
+import { Button, Field, IconButton, Row, Section, Text } from '../ui';
 import { tx } from '@/i18n';
 
 export function ProfilePage() {
@@ -27,7 +29,7 @@ export function ProfilePage() {
   const calibration = useCalibration();
   const [showCorrections, setShowCorrections] = useState(false);
 
-  // Uye olurken yazilan ad: tekrar sorulmaz, yalnizca gosterilir.
+  // Uye olurken yazilan ad: tekrar sorulmaz, hazir gosterilir ("Degistir" ile duzeltilir).
   const registeredName = accountsEnabled && account && !account.guest ? account.fullName.trim() : '';
   // Ad yokken (misafir, adsiz giris) yazilir; yazarken hesaba gidip kutu kaybolmasin diye
   // kutuya bir kez dokunulduysa bu sayfada acik kalir.
@@ -82,7 +84,7 @@ export function ProfilePage() {
             autoCapitalize="words"
           />
         ) : (
-          <Row title={tx('Ad Soyad')} value={registeredName} />
+          <NameRow name={registeredName} />
         )}
         <Field
           label={tx('Unvan')}
@@ -128,6 +130,65 @@ export function ProfilePage() {
           ))}
       </Section>
     </>
+  );
+}
+
+/**
+ * Uye olurken yazilan ad: hazir gosterilir. Yanlis yazildiysa "Degistir" ile
+ * duzeltilir; "Kaydet" hesaptaki adi da degistirir (butun cihazlarda gorunur).
+ */
+function NameRow({ name }: { name: string }) {
+  const t = useTheme();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const clean = (draft ?? '').replace(/\s+/g, ' ').trim();
+  const save = async () => {
+    if (clean === name) return setDraft(null);
+    if (clean.length < 2) return;
+    setSaving(true);
+    try {
+      await updateName(clean);
+      setDraft(null);
+    } catch (e) {
+      notify(tx('İşlem tamamlanamadı'), friendlyMessage(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+  if (draft === null) {
+    return (
+      <Row
+        title={tx('Ad Soyad')}
+        value={name}
+        right={<Button title={tx('Değiştir')} kind="plain" small onPress={() => setDraft(name)} style={{ marginLeft: 4 }} />}
+      />
+    );
+  }
+  return (
+    <View style={[styles.nameEdit, { borderBottomColor: t.separator }]}>
+      <Text variant="footnote" color={t.secondary}>
+        {tx('Ad Soyad')}
+      </Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+        <TextInput
+          value={draft}
+          onChangeText={setDraft}
+          onSubmitEditing={() => void save()}
+          autoFocus
+          autoCapitalize="words"
+          autoCorrect={false}
+          maxLength={100}
+          returnKeyType="done"
+          editable={!saving}
+          accessibilityLabel={tx('Ad Soyad')}
+          style={[styles.nameInput, { fontFamily: font, color: t.label, borderColor: t.border, backgroundColor: t.background }]}
+        />
+        <View style={{ flexDirection: 'row', gap: 4 }}>
+          <Button title={tx('Vazgeç')} kind="plain" small onPress={() => setDraft(null)} disabled={saving} />
+          <Button title={tx('Kaydet')} small onPress={() => void save()} loading={saving} disabled={clean.length < 2} />
+        </View>
+      </View>
+    </View>
   );
 }
 
@@ -195,6 +256,8 @@ function InterestsEditor({ words, onChange }: { words: string[]; onChange: (word
 const styles = StyleSheet.create({
   card: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 14, padding: 16, borderRadius: radius.md, marginBottom: 24, borderWidth: StyleSheet.hairlineWidth },
   avatar: { width: 56, height: 56, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  nameEdit: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10, gap: 6, borderBottomWidth: StyleSheet.hairlineWidth },
+  nameInput: { flex: 1, minWidth: 180, fontSize: 16, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.sm, paddingHorizontal: 12, paddingVertical: 8 },
   termInput: { fontSize: 16, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.sm, paddingHorizontal: 12, paddingVertical: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%', paddingLeft: 12, paddingRight: 10, paddingVertical: 7, borderRadius: 999 },
