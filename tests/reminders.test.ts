@@ -10,13 +10,23 @@ import type { Insight, Note } from '@/lib/types';
 const scheduled: { identifier?: string; date: Date }[] = [];
 const cancelled: string[] = [];
 let permission = 'granted';
+let nudges = false;
+let existing: string[] = [];
+let calendarGranted = false;
+let calendarEvents: { id: string; title: string; startDate: string; allDay?: boolean; notes?: string }[] = [];
 let notes: Note[] = [];
 const patches: Record<string, Partial<Insight>> = {};
 
 vi.mock('react-native', () => ({ Platform: { OS: 'android' }, AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) } }));
-vi.mock('expo-calendar', () => ({}));
+vi.mock('expo-calendar', () => ({
+  EntityTypes: { EVENT: 'event' },
+  getCalendarPermissions: async () => ({ granted: calendarGranted }),
+  getCalendars: async () => [{ id: 'c' }],
+  listEvents: async () => calendarEvents,
+}));
 vi.mock('expo-notifications', () => ({
-  AndroidImportance: { HIGH: 4 },
+  AndroidImportance: { HIGH: 4, DEFAULT: 3 },
+  getAllScheduledNotificationsAsync: async () => existing.map((identifier) => ({ identifier })),
   SchedulableTriggerInputTypes: { DATE: 'date' },
   setNotificationChannelAsync: async () => null,
   setNotificationHandler: () => {},
@@ -37,7 +47,7 @@ vi.mock('@/lib/answerNotify', () => ({
 vi.mock('@/lib/agenda', () => ({ reminderContent: (_n: Note, i: Insight) => ({ title: i.text, body: '' }) }));
 vi.mock('@/lib/confirm', () => ({ confirm: async () => false }));
 vi.mock('@/lib/kv', () => ({ getJson: async (_k: string, d: unknown) => d, setJson: async () => {} }));
-vi.mock('@/lib/settings', () => ({ getSettings: () => ({ reminderLeadMinutes: 15 }) }));
+vi.mock('@/lib/settings', () => ({ getSettings: () => ({ reminderLeadMinutes: 15, nudges }) }));
 vi.mock('@/lib/notes', () => ({
   loadAllNotes: async () => notes,
   flushNoteSafe: async () => {},
@@ -63,6 +73,10 @@ beforeEach(() => {
   scheduled.length = 0;
   cancelled.length = 0;
   permission = 'granted';
+  nudges = false;
+  existing = [];
+  calendarGranted = false;
+  calendarEvents = [];
   for (const k of Object.keys(patches)) delete patches[k];
 });
 
@@ -115,5 +129,60 @@ describe('syncReminders', () => {
     notes = [note([ins({ id: 'q', kind: 'question' }), ins({ id: 'k', kind: 'decision' })])];
     await syncReminders();
     expect(scheduled).toEqual([]);
+  });
+});
+
+describe("Hatt'tan hatirlatmalar (syncReminders icinde)", () => {
+  const nudgeIds = () => scheduled.map((s) => s.identifier ?? '').filter((id) => id.startsWith('hatt-n-'));
+
+  it('kapaliysa hicbirini kurmaz, daha once kurulanlari kaldirir', async () => {
+    existing = ['hatt-n-away-7', reminderNotificationId('a')];
+    notes = [];
+    await syncReminders();
+    expect(nudgeIds()).toEqual([]);
+    expect(cancelled).toEqual(['hatt-n-away-7']);
+  });
+
+  it('aciksa uzun ara bildirimlerini ve plan olan gunun sabahini kurar', async () => {
+    nudges = true;
+    notes = [note([ins({ id: 'a', due: iso(30 * H) })])];
+    await syncReminders();
+    expect(nudgeIds()).toEqual(expect.arrayContaining(['hatt-n-away-7', 'hatt-n-away-14', 'hatt-n-away-30']));
+    expect(nudgeIds().some((id) => id.startsWith('hatt-n-plan-'))).toBe(true);
+  });
+
+  it('artik gecerli olmayan eski bildirimi kaldirir', async () => {
+    nudges = true;
+    existing = ['hatt-n-plan-20000101'];
+    notes = [];
+    await syncReminders();
+    expect(cancelled).toContain('hatt-n-plan-20000101');
+  });
+
+  it('takvim izni yoksa toplanti bildirimi kurmaz; izin varsa Hattin ekledigi ve tum gun suren etkinlikleri atlar', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 7, 10, 0));
+    try {
+      nudges = true;
+      notes = [note([ins({ id: 'a', status: 'done', calendarItemId: 'hatt-1' })])];
+      const at = (h: number) => new Date(2026, 11, 8, h, 0).toISOString();
+      calendarEvents = [
+        { id: 'dis', title: 'Musteri', startDate: at(12) },
+        { id: 'hatt-1', title: 'Hatt isi', startDate: at(13) },
+        { id: 'hatt-2', title: 'Eski', startDate: at(14), notes: 'x\nHatt uygulamasından eklendi.' },
+        { id: 'tum', title: 'Tatil', startDate: at(15), allDay: true },
+      ];
+      await syncReminders();
+      expect(nudgeIds().filter((id) => id.startsWith('hatt-n-ev-'))).toEqual([]);
+
+      scheduled.length = 0;
+      calendarGranted = true;
+      await syncReminders();
+      const evs = scheduled.filter((s) => s.identifier?.startsWith('hatt-n-ev-'));
+      expect(evs).toHaveLength(1);
+      expect(evs[0].date).toEqual(new Date(2026, 11, 8, 11, 0));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

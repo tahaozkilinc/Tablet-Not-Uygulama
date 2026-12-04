@@ -144,8 +144,12 @@ export default function RootLayout() {
       const key = `${resp?.notification.request.identifier}@${resp?.notification.date}`;
       if (!resp || key === lastHandled) return;
       lastHandled = key;
-      const noteId = resp.notification.request.content.data?.noteId;
+      const data = resp.notification.request.content.data;
+      const noteId = data?.noteId;
       if (typeof noteId === 'string') router.push({ pathname: '/note/[id]', params: { id: noteId } });
+      // Hatt'tan hatirlatmalar: yalnizca bilinen ekranlar acilir.
+      else if (data?.route === '/calendar') router.push('/calendar');
+      else if (data?.route === '/') router.navigate('/');
     };
     void Notifications.getLastNotificationResponseAsync()
       .then(open)

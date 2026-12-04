@@ -405,6 +405,12 @@ function NotificationSettings() {
         <Row title={tx('Pil ve arka plan ayarları')} subtitle={tx('Telefonun Hatt ayarlarını açar')} chevron onPress={() => void Linking.openSettings().catch(() => {})} />
       ) : null}
       <Row
+        title={tx("Hatt'tan hatırlatmalar")}
+        subtitle={tx('Günün planı, toplantıdan 1 saat önce ve uzun aradan sonra')}
+        switchValue={s.nudges}
+        onSwitch={(nudges) => void updateSettings({ nudges }).then(() => syncReminders())}
+      />
+      <Row
         title={tx('Cevap gelince bildirim gönder')}
         switchValue={s.answerNotifications}
         onSwitch={(answerNotifications) => void updateSettings({ answerNotifications })}

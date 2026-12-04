@@ -63,6 +63,8 @@ export interface Settings {
   systemReminders: boolean;
   /** Telefonda: soru cevaplaninca bildirim gonder (not ekranda acik degilse). */
   answerNotifications: boolean;
+  /** Hatt'tan hatirlatmalar: gunun plani (sabah), toplantidan 1 saat once, uzun aradan sonra. */
+  nudges: boolean;
   /** Yeni not acarken takvimdeki guncel toplantiyi baslik olarak kullansin mi. */
   meetingAutofill: boolean;
   /** Hatirlaticinin teslim zamanindan kac dakika once calacagi. */
@@ -121,6 +123,7 @@ export const DEFAULT_SETTINGS: Settings = {
   webSearch: true,
   systemReminders: false,
   answerNotifications: true,
+  nudges: true,
   meetingAutofill: true,
   reminderLeadMinutes: 0,
   profile: { name: '', role: '', company: '', about: '' },

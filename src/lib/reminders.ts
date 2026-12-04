@@ -17,12 +17,14 @@ import { notificationPermission, offerNotifications, onNotificationsGranted } fr
 import { confirm } from './confirm';
 import { parseIso } from './dates';
 import { getJson, setJson } from './kv';
+import { type Nudge, NUDGE_PREFIX, planNudges, type PlanEvent, HORIZON_DAYS } from './nudgePlan';
 import { flushNoteSafe, loadAllNotes, updateNote } from './notes';
 import { getSettings } from './settings';
 import type { Insight, Note } from './types';
 import { tx } from '../i18n';
 
 const CHANNEL_ID = 'reminders';
+const NUDGE_CHANNEL = 'nudges';
 const EXACT_OFFERED_KEY = 'notifications.exactOffered';
 let channelReady = false;
 
@@ -58,6 +60,12 @@ async function ensureChannel() {
   await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
     name: tx('Hatırlatıcılar'),
     importance: AndroidImportance.HIGH,
+  });
+  // Ayri kategori: kullanici telefonun ayarlarindan yalnizca bunlari kapatabilir.
+  await Notifications.setNotificationChannelAsync(NUDGE_CHANNEL, {
+    name: tx("Hatt'tan hatırlatmalar"),
+    description: tx('Günün planı, toplantıdan 1 saat önce ve uzun aradan sonra'),
+    importance: AndroidImportance.DEFAULT,
   });
   channelReady = true;
 }
@@ -173,7 +181,8 @@ async function doSync(): Promise<void> {
     if ((await notificationPermission()) !== 'granted') return;
     const lead = getSettings().reminderLeadMinutes;
     const now = Date.now();
-    for (const note of await loadAllNotes()) {
+    const notes = await loadAllNotes();
+    for (const note of notes) {
       let changed = false;
       for (const ins of note.insights) {
         if (ins.kind !== 'task' && ins.kind !== 'reminder') continue;
@@ -201,8 +210,59 @@ async function doSync(): Promise<void> {
       }
       if (changed) await flushNoteSafe(note.id);
     }
+    await syncNudges(notes);
   } catch {
     // Bir sonraki acilista yeniden denenir.
+  }
+}
+
+/** Sabah plani, toplantidan 1 saat once ve uzun ara bildirimlerini yeniden kurar. */
+async function syncNudges(notes: Note[]): Promise<void> {
+  let wanted: Nudge[] = [];
+  if (getSettings().nudges) {
+    const taskDays: Date[] = [];
+    const hattEvents = new Set<string>();
+    for (const note of notes) {
+      for (const ins of note.insights) {
+        if (ins.calendarItemId) hattEvents.add(ins.calendarItemId);
+        if ((ins.kind !== 'task' && ins.kind !== 'reminder') || ins.status === 'done') continue;
+        if (note.sample && !ins.manual && !ins.edited) continue;
+        const due = parseIso(ins.due);
+        if (due) taskDays.push(due);
+      }
+    }
+    wanted = planNudges(new Date(), taskDays, await calendarEvents(hattEvents));
+  }
+  const keep = new Set(wanted.map((n) => n.id));
+  const existing = await Notifications.getAllScheduledNotificationsAsync().catch(() => []);
+  for (const req of existing) {
+    if (req.identifier.startsWith(NUDGE_PREFIX) && !keep.has(req.identifier)) await cancelReminder(req.identifier);
+  }
+  if (!wanted.length) return;
+  await ensureChannel();
+  for (const n of wanted) {
+    await Notifications.scheduleNotificationAsync({
+      identifier: n.id,
+      content: { title: n.title, body: n.body, data: { route: n.route } },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: n.at, channelId: NUDGE_CHANNEL },
+    }).catch(() => undefined);
+  }
+}
+
+/** Telefon takvimindeki toplantilar (izin verildiyse; izin burada sorulmaz). Hatt'in ekledikleri haric. */
+async function calendarEvents(hattEvents: Set<string>): Promise<PlanEvent[]> {
+  try {
+    if (!(await Calendar.getCalendarPermissions()).granted) return [];
+    const cals = await Calendar.getCalendars(Calendar.EntityTypes.EVENT);
+    if (!cals.length) return [];
+    const now = new Date();
+    const events = await Calendar.listEvents(cals, now, new Date(now.getTime() + (HORIZON_DAYS + 1) * 86_400_000));
+    return events
+      .filter((e) => !e.allDay && !hattEvents.has(e.id) && !/Hatt uygulamasından eklendi|Added from Hatt/.test(e.notes ?? ''))
+      .map((e) => ({ id: e.id, title: e.title ?? '', start: new Date(e.startDate) }))
+      .filter((e) => !Number.isNaN(e.start.getTime()));
+  } catch {
+    return [];
   }
 }
 
