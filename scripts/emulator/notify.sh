@@ -3,8 +3,8 @@
 #   $1 = izinli : "Alarmlar ve hatirlaticilar" (tam saat) izni onceden verilir.
 #   $1 = izinsiz: izin verilmez; uygulamanin uyarisi ve sorusu gorunmeli, bildirim
 #                 yine de (gecikmeli alarmla) gelmeli.
-# Hatirlatma birkac dakika sonraya kurulabilsin diye cihaz saati, bir sonraki
-# yarim saat 90 saniye sonra olacak sekilde ayarlanir (secici yarim saatlik).
+# Hatirlatma birkac dakika sonraya kurulabilsin diye cihaz saati 12:28:30'a alinir;
+# "Kendin sec" ile saat 12 ve 30. dakika secilir (90 saniye sonrasi).
 set -x
 . scripts/emulator/common.sh
 MODE="${1:-izinli}"
@@ -68,11 +68,15 @@ sleep 1
 # Klavye aciksa kapatilir (Geri tusu klavye acikken yalnizca klavyeyi kapatir).
 adb shell dumpsys input_method | grep -q "mInputShown=true" && adb shell input keyevent 4
 sleep 1
-ui tap 10 "=Başka zaman|=Other time" || fail "baska zaman"
-ui tap 10 "=Bugün|=Today" || fail "bugun"
-ui see 5 "Bugün 12:30|Today 12:30 PM" || fail "Bugun 12:30 secilmedi"
+ui scrolltap 10 "=Kendin seç|=Pick a time" || fail "kendin sec"
+sleep 1
+# Secici acilinca bugun secilidir; saat ve dakika kutucuklari panelin altindadir.
+ui scrolltap 20 "=Saat 12|=Hour 12 PM" || fail "saat 12"
+sleep 1
+ui scrolltap 10 "=30 dakika|=30 minutes" || fail "dakika 30"
+sleep 1
 shot n2-secildi
-ui tap 10 "=Ekle|=Add" || fail "ekle"
+ui scrolltap 15 "=Ekle|=Add" || fail "ekle"
 sleep 2
 if [ "$MODE" = izinsiz ] && [ "$API" -ge 31 ]; then
   ui see 10 "Hatırlatmalar tam saatinde gelsin mi?|Get reminders right on time?" || fail "tam saat sorusu gorunmedi"
@@ -83,6 +87,7 @@ sleep 2
 alive "hatirlatici eklendi"
 noerror "hatirlatici eklendi"
 ui see 10 "Bildirim testi" || fail "hatirlatici listede yok"
+ui see 5 "Bugün 12:30|Today 12:30 PM" || fail "Bugun 12:30 secilmedi"
 shot n4-eklendi
 
 adb shell input keyevent 3

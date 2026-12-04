@@ -4,6 +4,7 @@ Kullanim:
   ui.py see    SANIYE "yazi1|yazi2"   ekranda gorunene kadar bekler
   ui.py tap    SANIYE "yazi1|yazi2"   bulunca ortasina dokunur
   ui.py absent SANIYE "yazi1|yazi2"   verilen sure sonunda ekranda YOKSA basarili
+  ui.py scrolltap SANIYE "yazi"       ekranda yoksa sayfayi yukari kaydirarak arar, bulunca dokunur
   ui.py size                          ekranin piksel boyutu: "GENISLIK YUKSEKLIK"
 Yazi, gorunen metinde ya da erisilebilirlik etiketinde (content-desc) aranir;
 "=" ile baslayan yazi birebir aranir (ornegin "=Allow", "Don't allow" ile karismasin);
@@ -112,12 +113,29 @@ if mode == 'absent':
     print('YOK (beklendigi gibi):', words[0])
     sys.exit(0)
 
+def screen():
+    out = subprocess.run(['adb', 'shell', 'wm', 'size'], capture_output=True, text=True).stdout
+    return tuple(map(int, re.findall(r'(\d+)x(\d+)', out)[-1]))
+
+
 end = time.time() + timeout
 first = True
 while first or time.time() < end:
     first = False
     xml = dump()
     pos = find(xml, words)
+    if mode == 'scrolltap':
+        w, h = screen()
+        # Ekranin altinda (klavye ya da kenar cubugu bolgesinde) kalan oge de yok sayilir.
+        if not pos or pos[1] > h * 0.85:
+            # Sagdaki panel (telefonda acik cekmece) yukari kaydirilir.
+            x = int(w * 0.8)
+            subprocess.run(['adb', 'shell', 'input', 'swipe', str(x), str(int(h * 0.7)), str(x), str(int(h * 0.4)), '400'])
+            time.sleep(1)
+            continue
+        subprocess.run(['adb', 'shell', 'input', 'tap', str(pos[0]), str(pos[1])])
+        print('BULUNDU:', words[0], pos)
+        sys.exit(0)
     if pos:
         if mode == 'tap':
             subprocess.run(['adb', 'shell', 'input', 'tap', str(pos[0]), str(pos[1])])

@@ -131,7 +131,7 @@ function CustomWhen({ value, now, onChange }: { value: Date; now: Date; onChange
       {rows(HOURS, 6).map((line) => (
         <View key={line[0]} style={styles.row}>
           {line.map((hour) => (
-            <Cell key={hour} label={hourLabel(hour)} active={hour === h} disabled={atDayTime(value, hour, 55).getTime() <= now.getTime()} onPress={() => pick(value, hour, m)} />
+            <Cell key={hour} label={hourLabel(hour)} a11y={tx('Saat {0}', hourLabel(hour))} active={hour === h} disabled={atDayTime(value, hour, 55).getTime() <= now.getTime()} onPress={() => pick(value, hour, m)} />
           ))}
         </View>
       ))}
@@ -142,7 +142,7 @@ function CustomWhen({ value, now, onChange }: { value: Date; now: Date; onChange
       {rows(MINUTE_STEPS, 6).map((line) => (
         <View key={line[0]} style={styles.row}>
           {line.map((minute) => (
-            <Cell key={minute} label={`:${pad(minute)}`} active={minute === m} disabled={atDayTime(value, h, minute).getTime() <= now.getTime()} onPress={() => pick(value, h, minute)} />
+            <Cell key={minute} label={`:${pad(minute)}`} a11y={tx('{0} dakika', minute)} active={minute === m} disabled={atDayTime(value, h, minute).getTime() <= now.getTime()} onPress={() => pick(value, h, minute)} />
           ))}
         </View>
       ))}
@@ -166,12 +166,13 @@ function NavButton({ icon, label, disabled = false, onPress }: { icon: 'chevronL
   );
 }
 
-function Cell({ label, active, disabled, onPress }: { label: string; active: boolean; disabled: boolean; onPress: () => void }) {
+function Cell({ label, a11y, active, disabled, onPress }: { label: string; a11y: string; active: boolean; disabled: boolean; onPress: () => void }) {
   const t = useTheme();
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
+      accessibilityLabel={a11y}
       accessibilityRole="radio"
       accessibilityState={{ checked: active, disabled }}
       aria-checked={active}

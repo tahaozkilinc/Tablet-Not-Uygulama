@@ -745,6 +745,8 @@ export const EN: Record<string, string> = {
   "Kendin seç": "Pick a time",
   "Saat": "Hour",
   "Dakika": "Minute",
+  "Saat {0}": "Hour {0}",
+  "{0} dakika": "{0} minutes",
   "Tarih yok": "No date",
   "Hatırlatmalar ve takvim": "Reminders and calendar",
   "Tam zamanında": "On time",
