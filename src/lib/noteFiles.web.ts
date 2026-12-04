@@ -13,6 +13,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { idbRun, openDb as openIdb } from './idb.web';
+import { decodeNote, encodeNote } from './noteCodec';
 import type { Note } from './types';
 import { tx } from '../i18n';
 
@@ -67,7 +68,7 @@ export async function readNoteFile(id: string): Promise<Note | null> {
   const raw = db ? await run<string | undefined>(db, 'readonly', (s) => s.get(id) as IDBRequest<string | undefined>) : await AsyncStorage.getItem(PREFIX + id);
   if (!raw) return null;
   try {
-    return JSON.parse(raw) as Note;
+    return decodeNote(JSON.parse(raw));
   } catch {
     return null;
   }
@@ -75,7 +76,8 @@ export async function readNoteFile(id: string): Promise<Note | null> {
 
 export async function writeNoteFile(note: Note): Promise<void> {
   const db = await openDb();
-  const raw = JSON.stringify(note);
+  // Kalem noktalari sikistirilmis bicimde yazilir (bkz. noteCodec.ts).
+  const raw = JSON.stringify(encodeNote(note));
   try {
     if (db) await run(db, 'readwrite', (s) => s.put(raw, note.id));
     else await AsyncStorage.setItem(PREFIX + note.id, raw);

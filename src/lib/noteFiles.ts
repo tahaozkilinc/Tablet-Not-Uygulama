@@ -1,10 +1,12 @@
 /**
  * Not dosyalari (iOS / Android): her not, uygulamanin Belgeler klasorunde
  * ayri bir JSON dosyasi olarak saklanir. Boylece notlar birbirinden bagimsizdir,
- * buyuk notlar digerlerini yavaslatmaz ve yedekleme kolaydir.
+ * buyuk notlar digerlerini yavaslatmaz ve yedekleme kolaydir. Kalem noktalari
+ * sikistirilmis bicimde yazilir (bkz. noteCodec.ts).
  */
 import { Directory, File, Paths } from 'expo-file-system';
 
+import { decodeNote, encodeNote } from './noteCodec';
 import type { Note } from './types';
 
 function notesDir(): Directory {
@@ -21,7 +23,7 @@ export async function readNoteFile(id: string): Promise<Note | null> {
   const f = noteFile(id);
   if (!f.exists) return null;
   try {
-    return JSON.parse(await f.text()) as Note;
+    return decodeNote(JSON.parse(await f.text()));
   } catch {
     return null;
   }
@@ -33,7 +35,7 @@ export async function writeNoteFile(note: Note): Promise<void> {
   const tmp = new File(notesDir(), `${note.id}.tmp`);
   if (tmp.exists) tmp.delete();
   tmp.create();
-  await tmp.write(JSON.stringify(note));
+  await tmp.write(JSON.stringify(encodeNote(note)));
   if (f.exists) f.delete();
   tmp.moveSync(f);
 }

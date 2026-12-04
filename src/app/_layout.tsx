@@ -30,6 +30,7 @@ import { accountsEnabled } from '@/lib/config';
 import { initPurchases } from '@/lib/purchases';
 import { initNotifications, syncReminders } from '@/lib/reminders';
 import { loadSettings } from '@/lib/settings';
+import { cleanTempFiles } from '@/lib/storageCleanup';
 import { loadSkia } from '@/lib/skiaReady';
 import '@/lib/webSetup';
 import { tx, useLang } from '@/i18n';
@@ -124,6 +125,13 @@ export default function RootLayout() {
     // Reklamlar (yalnizca ucretsiz plan): gerekirse onay penceresi, sonra baslatma.
     void initAds();
   }, [showApp, introDone]);
+
+  // Paylasilan PDF'lerin ve yarim kalmis kayitlarin gecici dosyalari silinir (telefonda yer kaplamasin).
+  useEffect(() => {
+    if (Platform.OS === 'web' || !showApp) return;
+    const timer = setTimeout(() => cleanTempFiles(), 8000);
+    return () => clearTimeout(timer);
+  }, [showApp]);
 
   // Acilista hatirlatma alarmlari tazelenir (telefon yeniden basladiysa ya da
   // pil tasarrufu uygulamayi durdurduysa silinmis olabilirler).
