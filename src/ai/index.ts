@@ -494,7 +494,7 @@ async function applyAnalysis(noteId: string, result: AnalysisResult, strokesUnti
   const note = await getNote(noteId);
   if (!note) return;
   const settings = getSettings();
-  const merged = mergeInsights(note.insights, result.items, Date.now(), note.dismissed ?? []);
+  const merged = mergeInsights(note.insights, result.items, Date.now(), note.dismissed ?? [], strokesUntil || Date.now());
 
   for (const r of merged.removed) await cancelReminder(r.notificationId);
 

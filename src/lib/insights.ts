@@ -5,6 +5,7 @@
  */
 import type { AnalysisResult } from '@/ai/schema';
 
+import { parseIso, relativeDue, toLocalIso } from './dates';
 import { uid } from './ink';
 import type { Insight, Note } from './types';
 import { tx } from '../i18n';
@@ -41,7 +42,28 @@ export function isDismissed(item: { text: string; original: string }, dismissed:
   return dismissed.some((d) => similarity(d, item.original) >= 0.8 || similarity(d, item.text) >= 0.8);
 }
 
-export function mergeInsights(existing: Insight[], items: AnalysisResult['items'], now = Date.now(), dismissed: readonly string[] = []): MergeResult {
+type Item = AnalysisResult['items'][number];
+
+/**
+ * Hatirlatma zamani: "haftaya bugun", "haftaya bu saatlerde", "2 gun sonra" gibi goreli
+ * ifadeler, maddenin yazildigi ana gore uygulamada cozulur (modelin tarihi yerine;
+ * sunucudaki talimat eski olsa da ayni kural gecerli olur). Rakamla yazilan saat her
+ * zaman kazanir; saat yoksa sabah 09:00, "bu saatlerde" denmisse yazildigi saat.
+ */
+export function resolveDue(item: Item, writtenAt: number): string | null {
+  if (item.kind !== 'task' && item.kind !== 'reminder') return item.due;
+  const anchor = new Date(writtenAt);
+  const model = parseIso(item.due);
+  const d = relativeDue(item.original, anchor, model) ?? (item.text !== item.original ? relativeDue(item.text, anchor, model) : null);
+  return d ? toLocalIso(d) : item.due;
+}
+
+/**
+ * writtenAt: bu okumadaki en yeni yazinin zamani (yeni maddelerin goreli tarihleri buna
+ * gore cozulur; onceden bulunan maddelerde ilk bulunduklari an kullanilir, boylece not
+ * yeniden okununca tarih kaymaz).
+ */
+export function mergeInsights(existing: Insight[], items: AnalysisResult['items'], now = Date.now(), dismissed: readonly string[] = [], writtenAt = now): MergeResult {
   const used = new Set<string>();
   const out: Insight[] = [];
   const added: Insight[] = [];
@@ -77,9 +99,9 @@ export function mergeInsights(existing: Insight[], items: AnalysisResult['items'
             original: item.original,
             assignee: item.assignee,
             // Kullanici tarihi kendisi degistirmediyse modelin tarihini al.
-            due: item.due ?? best.due,
+            due: resolveDue(item, best.createdAt || writtenAt) ?? best.due,
           };
-      if (merged.due !== best.due) rescheduled.push(merged);
+      if (parseIso(merged.due)?.getTime() !== parseIso(best.due)?.getTime()) rescheduled.push(merged);
       out.push(merged);
     } else {
       const fresh: Insight = {
@@ -87,7 +109,7 @@ export function mergeInsights(existing: Insight[], items: AnalysisResult['items'
         kind: item.kind,
         text: item.text,
         original: item.original,
-        due: item.due,
+        due: resolveDue(item, writtenAt),
         assignee: item.assignee,
         status: 'open',
         createdAt: now,

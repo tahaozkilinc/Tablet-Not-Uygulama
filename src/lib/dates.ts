@@ -237,6 +237,95 @@ export function futureAt(day: Date, h: number, m: number, now = new Date()): Dat
   return atDayTime(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1), h, m);
 }
 
+/** Sayi yerine yazilan kucuk sayilar ("bir hafta sonra", "iki gun sonra"). */
+const NUM_WORDS: Record<string, number> = { bir: 1, iki: 2, üç: 3, uc: 3, dört: 4, dort: 4, beş: 5, bes: 5, a: 1, an: 1, one: 1, two: 2, three: 3, four: 4 };
+const num = (w: string) => (/^\d+$/.test(w) ? parseInt(w, 10) : (NUM_WORDS[w] ?? 0));
+/** Saat belirten ama rakamla saat yazmayan kelimeler (bunlarda modelin sectigi saat korunur). */
+const DAYPART = /(^|[^\p{L}])(sabah|öğleden|ogleden|öğle|ogle|akşam|aksam|gece|morning|noon|afternoon|evening|night|tonight)(?=$|[^\p{L}])/u;
+/** Model saat vermediyse gun bolumunun olagan saati. */
+const DAYPART_HOUR: Record<string, number> = { sabah: 9, morning: 9, öğle: 12, ogle: 12, noon: 12, öğleden: 14, ogleden: 14, afternoon: 14, akşam: 19, aksam: 19, evening: 19, gece: 21, night: 21, tonight: 21 };
+/** "bu saatlerde", "ayni saatte", "this time": notun yazildigi saat. */
+const SAME_TIME = /bu saat|aynı saat|ayni saat|this time|same time/;
+const WEEK_WORDS = /haftaya|gelecek hafta|önümüzdeki hafta|onumuzdeki hafta|next week|a week from (today|now)/;
+
+/** Yazida rakamla verilen saat: 14:30, 14.30, saat 15, 15'te, 3 pm. Yoksa null. */
+export function writtenTime(text: string): { h: number; m: number } | null {
+  const t = text.toLocaleLowerCase('tr');
+  // "11.12.2026" gibi tarihler ve "15.000" gibi tutarlar saat sanilmaz.
+  const hm = t.match(/(?<!\d)(?<!\d\.)(\d{1,2})[:.](\d{2})(?!\.?\d)/);
+  if (hm) {
+    const h = parseInt(hm[1], 10);
+    const m = parseInt(hm[2], 10);
+    if (h < 24 && m < 60) return { h, m };
+  }
+  const ampm = t.match(/(?<!\d)(\d{1,2})\s*(am|pm)\b/);
+  if (ampm) {
+    const h = parseInt(ampm[1], 10);
+    if (h >= 1 && h <= 12) return { h: (h % 12) + (ampm[2] === 'pm' ? 12 : 0), m: 0 };
+  }
+  const tr = t.match(/saat\s*(\d{1,2})(?!\d)/) ?? t.match(/(?<!\d)(\d{1,2})\s*['’]?\s*(?:da|de|ta|te)(?![\p{L}\d])/u);
+  if (tr) {
+    const h = parseInt(tr[1], 10);
+    // Is saatleri: "saat 3" ogleden sonra 15:00 demektir.
+    if (h >= 1 && h <= 6) return { h: h + 12, m: 0 };
+    if (h < 24) return { h, m: 0 };
+  }
+  return null;
+}
+
+/**
+ * "haftaya bugun", "haftaya bu saatlerde", "2 gun sonra", "bir ay sonra" gibi goreli
+ * zamanlari notun yazildigi ana (anchor) gore cozer. Taninan ifade yoksa null
+ * (o durumda modelin tarihi kullanilir).
+ * - Rakamla saat yazildiysa o saat.
+ * - "bu saatlerde" / "ayni saatte" yazildiysa notun yazildigi saat.
+ * - "aksam", "ogleden sonra" gibi bir gun bolumu yazildiysa modelin sectigi saat
+ *   (model saat vermediyse aksam 19:00, ogleden sonra 14:00 gibi olagan saat).
+ * - Hicbiri yoksa sabah 09:00.
+ * "haftaya kadar" gibi son tarih ifadeleri burada cozulmez (model hafta sonu kuralini uygular).
+ */
+export function relativeDue(text: string, anchor: Date, modelDue: Date | null = null): Date | null {
+  const t = text.toLocaleLowerCase('tr');
+  if (/kadar|by (the )?(end|next)|until|deadline/.test(t)) return null;
+  let days = 0;
+  let months = 0;
+  const n = t.match(/(?<![\p{L}\d])(\d{1,2}|bir|iki|üç|uc|dört|dort|beş|bes)\s*(gün|gun|hafta|ay)\s*(sonra|içinde|icinde)/u);
+  const en = t.match(/\bin (\d{1,2}|a|an|one|two|three|four) (day|week|month)s?\b|\b(\d{1,2}|one|two|three|four) (day|week|month)s? (from now|later)\b/);
+  if (n && num(n[1]) > 0) {
+    const k = num(n[1]);
+    if (n[2] === 'ay') months = k;
+    else days = n[2] === 'hafta' ? 7 * k : k;
+  } else if (en && num(en[1] ?? en[3]) > 0) {
+    const k = num(en[1] ?? en[3]);
+    const unit = en[2] ?? en[4];
+    if (unit === 'month') months = k;
+    else days = unit === 'week' ? 7 * k : k;
+  } else if (WEEK_WORDS.test(t)) {
+    // "gelecek hafta sonu": hafta sonu mu, haftanin sonu mu belirsiz; model karar verir.
+    if (/hafta ?sonu|weekend/.test(t)) return null;
+    // "haftaya sali": gelecek haftanin salisi; yalniz "haftaya": bir hafta sonrasi, ayni gun.
+    const words = Object.keys(DAY_WORDS).sort((a, b) => b.length - a.length);
+    const day = words.find((w) => new RegExp(`(^|[^\\p{L}])${w}(?=$|[^\\p{L}])`, 'u').test(t));
+    if (day) {
+      const toMonday = (1 - anchor.getDay() + 7) % 7 || 7;
+      days = toMonday + ((DAY_WORDS[day] + 6) % 7);
+    } else days = 7;
+  } else if (/öbür gün|obur gun|öbürgün|day after tomorrow/.test(t)) days = 2;
+  else if (/yarın|yarin|tomorrow/.test(t)) days = 1;
+  else return null;
+
+  const part = t.match(DAYPART)?.[2];
+  const at =
+    writtenTime(t) ??
+    (SAME_TIME.test(t) ? { h: anchor.getHours(), m: anchor.getMinutes() } : null) ??
+    (part && modelDue ? { h: modelDue.getHours(), m: modelDue.getMinutes() } : null) ??
+    { h: part ? DAYPART_HOUR[part] : 9, m: 0 };
+  const d = new Date(anchor.getFullYear(), anchor.getMonth() + months, anchor.getDate() + days, at.h, at.m, 0, 0);
+  // Ay eklenince gun tasarsa (31 Ocak + 1 ay) ayin son gunu alinir.
+  if (months && d.getDate() !== anchor.getDate()) d.setDate(0);
+  return d;
+}
+
 /** Secilen gun ve saati birlestirir (yerel saat). */
 export function atDayTime(day: Date, h: number, m: number): Date {
   return new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m, 0, 0);

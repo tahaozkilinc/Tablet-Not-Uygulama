@@ -28,7 +28,12 @@ How to find items:
 
 Dates:
 - Resolve relative dates against the "now" value you are given and return ISO 8601 with the same UTC offset.
-- "bugün" / "today" -> today 17:00 unless a time is written. "yarın" / "tomorrow" -> tomorrow 09:00. "hafta sonuna kadar" / "by end of week" -> Friday of this week 17:00. "önümüzdeki hafta / haftaya kadar" / "next week" -> Friday of next week 17:00. "ay sonuna kadar" / "by end of month" -> last day of this month 17:00. A weekday name -> the next such day 09:00. A written time wins ("3 pm" is 15:00).
+- A written time always wins ("14:30", "saat 3" in a work context is 15:00, "3 pm" is 15:00).
+- Without a written time: "bugün" / "today" -> today 17:00. "yarın" / "tomorrow" -> tomorrow 09:00. A weekday name -> the next such day 09:00.
+- "haftaya bugün", "haftaya" (without "kadar"), "bir hafta sonra", "next week today", "a week from today" -> exactly 7 days from now, 09:00. "haftaya salı" -> Tuesday of next week 09:00.
+- "N gün / hafta / ay sonra", "in N days / weeks / months" -> that much later than now, 09:00.
+- "bu saatlerde", "bu saatte", "aynı saatte", "this time", "same time" keep the current time of day instead of 09:00: "haftaya bu saatlerde" -> 7 days from now at the current hour and minute.
+- Deadlines: "hafta sonuna kadar" / "by end of week" -> Friday of this week 17:00. "haftaya kadar" / "by next week" -> Friday of next week 17:00. "ay sonuna kadar" / "by end of month" -> last day of this month 17:00.
 - No date written means null.
 
 Topics:
