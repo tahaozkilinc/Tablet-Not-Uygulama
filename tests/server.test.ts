@@ -260,8 +260,8 @@ describe('kimlik dogrulama', () => {
   it('gecerli belirtecle hesap durumu doner', async () => {
     const r = await req('/v1/me', { token: await token() });
     expect(r.status).toBe(200);
-    expect(await r.json()).toMatchObject({ plan: 'pro', daysLeft: 10, ads: false });
-    expect(await (await req('/v1/me', { token: await token({ sub: B }) })).json()).toMatchObject({ plan: 'free', ads: true });
+    expect(await r.json()).toMatchObject({ plan: 'pro', daysLeft: 10 });
+    expect(await (await req('/v1/me', { token: await token({ sub: B }) })).json()).toMatchObject({ plan: 'free' });
   });
 });
 
@@ -301,7 +301,7 @@ describe('planlar: ucretsiz (Gemini) ve Pro (Claude)', () => {
     const t = await token({ sub: B });
     const r = await req('/v1/subscription/refresh', { token: t, method: 'POST', body: {} });
     expect(r.status).toBe(200);
-    expect(await r.json()).toMatchObject({ plan: 'pro', ads: false });
+    expect(await r.json()).toMatchObject({ plan: 'pro' });
     expect(calls.refreshed).toEqual([B]);
     expect(await (await req('/v1/analyze', { token: t, body: analyzeBody() })).json()).toMatchObject({ readBy: 'Claude Opus 5.5' });
   });
@@ -598,7 +598,7 @@ describe('yardimcilar', () => {
   });
   it('yetki hesaplama', () => {
     const now = Date.UTC(2026, 10, 29);
-    expect(computeEntitlement(null, now)).toMatchObject({ plan: 'free', ads: true });
+    expect(computeEntitlement(null, now)).toMatchObject({ plan: 'free' });
     expect(computeEntitlement({ trial_ends_at: new Date(now + 86_400_000).toISOString(), pro_expires_at: null }, now)).toMatchObject({ plan: 'free' });
     expect(computeEntitlement({ trial_ends_at: new Date(now - 1).toISOString(), pro_expires_at: new Date(now + 5 * 86_400_000).toISOString() }, now)).toMatchObject({ plan: 'pro', daysLeft: 5 });
   });

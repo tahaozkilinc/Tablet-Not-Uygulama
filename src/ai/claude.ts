@@ -11,6 +11,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { betaJSONSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/beta/json-schema';
 
+import { AiError } from './aiError';
 import { explainProviderError } from './keys';
 import { ANALYZE_SYSTEM, ANSWER_SYSTEM, analyzeUserText, answerUserText, legendText } from './prompts';
 import { ANALYSIS_JSON_SCHEMA, type AnalysisResult, type AnalyzeInput, type AnswerInput, type AnswerResult, parseAnalysis } from './schema';
@@ -19,18 +20,7 @@ import { tx } from '../i18n';
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 const MCP_BETA = 'mcp-client-2025-11-20';
 
-export class AiError extends Error {
-  /** Mesaj kullaniciya gosterilecek sekilde yazilmistir (bkz. lib/errors.ts). */
-  readonly userFacing = true;
-  constructor(
-    message: string,
-    public readonly code: 'auth' | 'rate' | 'refusal' | 'network' | 'bad_output' | 'payment' | 'quota' | 'guest' | 'busy' | 'other',
-    /** 'busy': sunucunun onerdigi yeniden deneme suresi (saniye). */
-    public readonly retryAfter?: number,
-  ) {
-    super(message);
-  }
-}
+export { AiError };
 
 export function makeClaudeClient(apiKey: string, baseURL?: string): Anthropic {
   return new Anthropic({

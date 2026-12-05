@@ -24,7 +24,6 @@ import { loadProfile, refreshProfileDetails } from '@/lib/account';
 import { handleAuthLink, useRecovery, useSession } from '@/lib/auth';
 import { loadCalibration } from '@/lib/calibration';
 import { loadOnboarding } from '@/lib/onboarding';
-import { initAds } from '@/lib/ads';
 import { markIntroDone } from '@/lib/launch';
 import { accountsEnabled } from '@/lib/config';
 import { initPurchases } from '@/lib/purchases';
@@ -123,12 +122,6 @@ export default function RootLayout() {
     setIntroDone(true);
     markIntroDone();
   }, []);
-  useEffect(() => {
-    if (!showApp || !introDone) return;
-    // Reklamlar (yalnizca ucretsiz plan): gerekirse onay penceresi, sonra baslatma.
-    void initAds();
-  }, [showApp, introDone]);
-
   // Paylasilan PDF'lerin ve yarim kalmis kayitlarin gecici dosyalari silinir (telefonda yer kaplamasin).
   useEffect(() => {
     if (Platform.OS === 'web' || !showApp) return;

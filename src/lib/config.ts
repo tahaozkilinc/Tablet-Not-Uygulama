@@ -25,11 +25,6 @@ export const config = {
   termsUrl: process.env.EXPO_PUBLIC_TERMS_URL || `${LEGAL_BASE}/terms.html`,
   /** Herkese acik destek e-postasi (gizlilik ve kosullar sayfalarinda da yazar). */
   supportEmail: process.env.EXPO_PUBLIC_SUPPORT_EMAIL || 'ozkilinctaha@gmail.com',
-  /** AdMob reklam birimi kimlikleri (bos ise Google'in test reklamlari). */
-  admobBannerAndroid: process.env.EXPO_PUBLIC_ADMOB_BANNER_ANDROID ?? '',
-  admobBannerIos: process.env.EXPO_PUBLIC_ADMOB_BANNER_IOS ?? '',
-  /** Hesapsiz (kisisel) derlemede reklam yerlerini test reklamlariyla goster (onizleme). */
-  adsPreview: process.env.EXPO_PUBLIC_ADS_PREVIEW === '1',
 };
 
 /** Misafir denemesinde sorulabilecek soru sayisi (sunucudaki GUEST_ANSWERS ile ayni). */

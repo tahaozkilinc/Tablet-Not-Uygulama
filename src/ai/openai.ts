@@ -11,7 +11,7 @@
  */
 import { explainProviderError } from './keys';
 
-import { AiError } from './claude';
+import { AiError } from './aiError';
 import { ANALYZE_SYSTEM, ANSWER_SYSTEM, analyzeUserText, answerUserText, legendText } from './prompts';
 import { ANALYSIS_JSON_SCHEMA, type AnalysisResult, type AnalyzeInput, type AnswerInput, type AnswerResult, parseAnalysis } from './schema';
 import { tx } from '../i18n';

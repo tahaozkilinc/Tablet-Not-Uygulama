@@ -32,7 +32,6 @@ import { purchasesAvailable } from '@/lib/purchases';
 import { useSettings } from '@/lib/settings';
 import type { Insight, Note } from '@/lib/types';
 
-import { AdSlot } from './AdSlot';
 import { ReminderNotice } from './ReminderNotice';
 import { Icon } from './Icon';
 import { WhenPicker } from './WhenPicker';
@@ -168,7 +167,6 @@ export function SmartPanel({
             ))}
 
           {tab === 'tasks' && <TasksTab note={note} tasks={tasks} />}
-          <AdSlot style={{ marginTop: 8 }} />
         </ScrollView>
       )}
     </View>

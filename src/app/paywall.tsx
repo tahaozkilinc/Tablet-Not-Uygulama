@@ -19,8 +19,7 @@ import { membersOnly } from '@/components/MembersOnly';
 
 /** Pro'nun faydalari (dil degisince yeniden olusturulur). */
 const benefits = () => [
-  tx('Daha iyi el yazısı okuma'),
-  tx('Reklamsız'),
+  tx('Daha güçlü yapay zeka: daha iyi okuma ve daha derin yanıtlar'),
   tx('Notlarınız yapay zeka eğitiminde kullanılmaz'),
   tx('İsterseniz kendi yapay zekanızı bağlayın (Claude, ChatGPT, Gemini)'),
 ];
@@ -51,7 +50,7 @@ function PaywallScreen() {
     ? ''
     : ent.plan === 'pro'
       ? tx('Hatt Pro üyesisiniz.')
-      : tx('Ücretsiz sürümdesiniz. Pro ile daha iyi okuma ve reklamsız kullanım.');
+      : tx('Ücretsiz sürümdesiniz. Pro ile daha güçlü yapay zeka ve tam gizlilik.');
 
   const subscribe = async () => {
     const opt = options?.find((o) => o.id === selected);

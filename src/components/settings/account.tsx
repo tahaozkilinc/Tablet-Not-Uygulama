@@ -96,9 +96,9 @@ export function AccountPage() {
   const planSub =
     ent.plan === 'pro'
       ? ent.proExpiresAt && !ent.proExpiresAt.startsWith('9999')
-        ? tx('Daha iyi okuma, reklamsız · {0} tarihinde yenilenir', formatDate(new Date(ent.proExpiresAt)))
-        : tx('Daha iyi okuma, reklamsız · aktif')
-      : tx('Ücretsiz · reklamlı');
+        ? tx('Daha güçlü yapay zeka · {0} tarihinde yenilenir', formatDate(new Date(ent.proExpiresAt)))
+        : tx('Daha güçlü yapay zeka · aktif')
+      : tx('Ücretsiz sürüm');
 
   const act = async (key: string, fn: () => Promise<void>) => {
     setBusy(key);

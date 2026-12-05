@@ -16,7 +16,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
-import { AiError } from '../src/ai/claude';
+import { AiError } from '../src/ai/aiError';
 import { modelLabel } from '../src/ai/models';
 import type { AnalysisResult, AnalyzeInput, AnswerInput, AnswerResult } from '../src/ai/schema';
 import { AuthError, type AuthUser, isUuid, safeEqual, type TokenVerifier } from './auth';
@@ -202,7 +202,7 @@ export function createHandler(deps: Deps) {
   async function entitlementOf(uid: string, fresh = false): Promise<Entitlement> {
     if (!cfg.requireEntitlement || !deps.profiles) {
       // Kisisel sunucu (sabit belirtec): kendi anahtarinizla calisir, plan yok.
-      return { plan: 'pro', proExpiresAt: null, daysLeft: 0, ads: false };
+      return { plan: 'pro', proExpiresAt: null, daysLeft: 0 };
     }
     const c = entCache.get(uid);
     if (!fresh && c && now() - c.at < 60_000) return c.ent;

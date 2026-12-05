@@ -16,7 +16,7 @@
  * Not: Google'in ucretsiz katmaninda gonderilen icerik Google urunlerini
  * gelistirmek icin kullanilabilir; uygulama bunu kullaniciya acikca soyler.
  */
-import { AiError } from './claude';
+import { AiError } from './aiError';
 import { explainProviderError } from './keys';
 import { ANALYZE_SYSTEM, ANSWER_SYSTEM, analyzeUserText, answerUserText, legendText } from './prompts';
 import { ANALYSIS_JSON_SCHEMA, type AnalysisResult, type AnalyzeInput, type AnswerInput, type AnswerResult, parseAnalysis } from './schema';

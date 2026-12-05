@@ -4,7 +4,7 @@
  * (bekleyen binlerce cihaz ayni anda geri gelmesin).
  */
 import { tx } from '../i18n';
-import { AiError } from './claude';
+import { AiError } from './aiError';
 
 export interface BusyRetryOptions {
   /** Ilk denemeden sonra en fazla kac kez yeniden denenir. */

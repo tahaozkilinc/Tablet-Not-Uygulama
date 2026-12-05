@@ -31,7 +31,10 @@ import type { Insight, Note, NoteText, Stroke } from '@/lib/types';
 
 import { retryWhenBusy } from './busy';
 import { clearAnswerPending, clearReadPending, markAnswerPending, markReadPending, pendingWork } from './pending';
-import { AiError, analyzeWithClaude, answerWithClaude, makeClaudeClient, toAiError } from './claude';
+import { AiError } from './aiError';
+// Claude (Anthropic) SDK'si buyuktur ve yalnizca kullanici kendi Claude
+// anahtarini bagladiginda gerekir; bu yuzden './claude' statik degil, kullanildigi
+// anda tembel (dynamic import) yuklenir. Boylece acilis ve ilk indirme hafifler.
 import {
   analyzeWithGemini,
   answerWithGemini,
@@ -201,6 +204,7 @@ async function callAnalyze(input: Omit<AnalyzeInput, 'model'>): Promise<Analysis
   if (s.provider === 'openai') {
     return { ...(await analyzeWithOpenAi(makeOpenAiClient(key), { ...input, model: s.openaiModel })), readBy: readerLabel() };
   }
+  const { makeClaudeClient, analyzeWithClaude } = await import('./claude');
   return { ...(await analyzeWithClaude(makeClaudeClient(key), { ...input, model: s.claudeModel })), readBy: readerLabel() };
 }
 
@@ -233,6 +237,7 @@ async function callAnswer(input: Omit<AnswerInput, 'model' | 'mcpServers'>): Pro
   if (s.provider === 'openai') {
     return answerWithOpenAi(makeOpenAiClient(key), { ...input, model: s.openaiModel, mcpServers });
   }
+  const { makeClaudeClient, answerWithClaude } = await import('./claude');
   return answerWithClaude(makeClaudeClient(key), { ...input, model: s.claudeModel, mcpServers });
 }
 
@@ -276,6 +281,7 @@ export async function testConnection(): Promise<string> {
     await pingOpenAi(makeOpenAiClient(key), s.openaiModel);
     return tx('Bağlantı başarılı. Hatt notlarınızı okumaya hazır.');
   }
+  const { makeClaudeClient, toAiError } = await import('./claude');
   try {
     await makeClaudeClient(key).messages.create({
       model: s.claudeModel,

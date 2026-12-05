@@ -6,18 +6,17 @@
 //   ozelligi kullanir; Hatt kendi cizgi ikonlarini (components/Icon.tsx) kullanir.
 // - RevenueCat'in tarayici kutuphanesi: yalnizca Expo Go ve web'deki onizleme modunda
 //   kullanilir; gercek uygulamada satin alma telefonun kendi modulunden yapilir.
-// - Reklam ve satin alma kutuphaneleri, kimlikleri verilmeyen derlemede (bkz. buildFeatures.js):
-//   yerel kodlari da baglanmaz (react-native.config.js), ozellikler zaten kapalidir.
+// - Satin alma kutuphanesi, anahtari verilmeyen derlemede (bkz. buildFeatures.js):
+//   yerel kodu da baglanmaz (react-native.config.js), ozellik zaten kapalidir.
 const { getDefaultConfig } = require('expo/metro-config');
 
-const { ads, purchases } = require('./buildFeatures');
+const { purchases } = require('./buildFeatures');
 
 const config = getDefaultConfig(__dirname);
 
 const NATIVE_STUBS = new Set([
   '@expo-google-fonts/material-symbols/400Regular',
   '@revenuecat/purchases-js-hybrid-mappings',
-  ...(ads ? [] : ['react-native-google-mobile-ads']),
   ...(purchases ? [] : ['react-native-purchases']),
 ]);
 

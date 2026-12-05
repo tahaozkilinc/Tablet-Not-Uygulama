@@ -168,9 +168,9 @@ describe('MCP adresi kurali', () => {
 describe('plan hesabi', () => {
   const now = Date.UTC(2026, 10, 29);
   it('aboneligi olmayan herkes ucretsiz planda (reklamli); abonelikle Pro', () => {
-    expect(computeEntitlement(null, now)).toMatchObject({ plan: 'free', ads: true });
+    expect(computeEntitlement(null, now)).toMatchObject({ plan: 'free' });
     expect(computeEntitlement({ trial_ends_at: new Date(now + 1e9).toISOString(), pro_expires_at: null }, now)).toMatchObject({ plan: 'free' });
-    expect(computeEntitlement({ pro_expires_at: new Date(now + 1000).toISOString() }, now)).toMatchObject({ plan: 'pro', ads: false });
+    expect(computeEntitlement({ pro_expires_at: new Date(now + 1000).toISOString() }, now)).toMatchObject({ plan: 'pro' });
     expect(computeEntitlement({ pro_expires_at: new Date(now - 1000).toISOString() }, now)).toMatchObject({ plan: 'free' });
   });
   it('bozuk tarih Pro acmaz', () => {

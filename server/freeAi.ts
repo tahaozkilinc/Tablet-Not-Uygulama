@@ -26,7 +26,7 @@ import {
   pickGeminiModel,
   withGeminiFallback,
 } from '../src/ai/gemini';
-import { AiError } from '../src/ai/claude';
+import { AiError } from '../src/ai/aiError';
 import { modelLabel } from '../src/ai/models';
 import type { AnalysisResult, AnalyzeInput, AnswerInput, AnswerResult } from '../src/ai/schema';
 

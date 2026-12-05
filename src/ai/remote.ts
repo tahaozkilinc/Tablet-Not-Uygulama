@@ -2,7 +2,7 @@
  * Kendi sunucunuz (server/ klasoru) uzerinden calisma. Uygulamayi baskalarina
  * actiginizda API anahtari uygulamanin icinde olmaz; sunucuda durur.
  */
-import { AiError } from './claude';
+import { AiError } from './aiError';
 import type { AnalysisResult, AnalyzeInput, AnswerInput, AnswerResult, PersonalContext } from './schema';
 import { tx } from '../i18n';
 import { deviceRegion } from '../i18n/device';
