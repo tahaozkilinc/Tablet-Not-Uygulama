@@ -39,15 +39,17 @@ async function post<T>(baseUrl: string, token: string, path: string, body: unkno
     const code: AiError['code'] =
       e?.code === 'guest_limit' || e?.code === 'guest_busy' || e?.code === 'guest'
         ? 'guest'
-        : e?.code === 'busy'
-          ? 'busy'
-          : res.status === 402
-          ? 'payment'
-          : res.status === 401
-            ? 'auth'
-            : res.status === 429
-              ? 'rate'
-              : 'other';
+        : e?.code === 'daily_limit'
+          ? 'daily_limit'
+          : e?.code === 'busy'
+            ? 'busy'
+            : res.status === 402
+              ? 'payment'
+              : res.status === 401
+                ? 'auth'
+                : res.status === 429
+                  ? 'rate'
+                  : 'other';
     // Sunucunun mesaji Turkcedir; uygulama Ingilizceyse sozlukten cevrilir.
     // Yogunlukta sunucu ne zaman yeniden denenecegini soyler (uygulama kendisi dener).
     const retryAfter = code === 'busy' && typeof e?.retryAfter === 'number' && Number.isFinite(e.retryAfter) ? Math.min(120, Math.max(3, e.retryAfter)) : undefined;

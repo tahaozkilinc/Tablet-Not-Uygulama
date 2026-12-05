@@ -20,7 +20,7 @@ import { flushNote, getNote, updateNote } from '@/lib/notes';
 import { addToSystem, cancelReminder, scheduleReminder } from '@/lib/reminders';
 import { renderCalibrationSheet, renderNoteImageParts, renderStrokesPng } from '@/lib/render';
 import { researchQuery, selectedTypedText } from '@/lib/lasso';
-import { featuresActive, loadProfile, promptGuestSignup, refreshGuestUsage } from '@/lib/account';
+import { featuresActive, loadProfile, promptGuestSignup, promptPro, refreshGuestUsage } from '@/lib/account';
 import { notifyAnswer, offerNotifications, setAnswerWorkCheck } from '@/lib/answerNotify';
 import { accessToken } from '@/lib/auth';
 import { accountsEnabled, config, serverEnabled } from '@/lib/config';
@@ -540,6 +540,7 @@ async function readOnce(noteId: string) {
         : friendlyMessage(err);
     setReadState(noteId, { state: 'error', message, code: err instanceof AiError ? err.code : undefined });
     if (err instanceof AiError && err.code === 'guest') void promptGuestSignup();
+    if (err instanceof AiError && err.code === 'daily_limit') void promptPro();
   } finally {
     stopHooks.delete(noteId);
   }
@@ -756,6 +757,7 @@ export async function answerInsight(noteId: string, insightId: string): Promise<
       void refreshGuestUsage();
       void promptGuestSignup();
     }
+    if (err instanceof AiError && err.code === 'daily_limit') void promptPro();
   } finally {
     answering.delete(insightId);
     await flushNote(noteId);
@@ -854,6 +856,7 @@ export async function researchSelection(noteId: string, strokes: Stroke[], texts
       void refreshGuestUsage();
       void promptGuestSignup();
     }
+    if (err instanceof AiError && err.code === 'daily_limit') void promptPro();
     await flushNote(noteId);
   }
 }

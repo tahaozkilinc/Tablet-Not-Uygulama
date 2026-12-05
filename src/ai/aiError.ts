@@ -12,7 +12,7 @@ export class AiError extends Error {
   readonly userFacing = true;
   constructor(
     message: string,
-    public readonly code: 'auth' | 'rate' | 'refusal' | 'network' | 'bad_output' | 'payment' | 'quota' | 'guest' | 'busy' | 'other',
+    public readonly code: 'auth' | 'rate' | 'refusal' | 'network' | 'bad_output' | 'payment' | 'quota' | 'guest' | 'busy' | 'daily_limit' | 'other',
     /** 'busy': sunucunun onerdigi yeniden deneme suresi (saniye). */
     public readonly retryAfter?: number,
   ) {

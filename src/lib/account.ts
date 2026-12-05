@@ -14,7 +14,7 @@ import { addOwnInterests } from './interests';
 import { clearKv, getJson, removeKey, setJson } from './kv';
 import { removeAccountNotes, suspendSync } from './noteSync';
 import { deleteNote, listNotes } from './notes';
-import { resetPurchases } from './purchases';
+import { purchasesAvailable, resetPurchases } from './purchases';
 import { getSettings, type ProviderId, SECRET_KEYS, type Settings, setApiKey, setMcpToken, updateSettings } from './settings';
 import { setSecret } from './secrets';
 import { tx } from '../i18n';
@@ -141,6 +141,32 @@ export async function promptGuestSignup(): Promise<void> {
   );
   if (ok) await becomeMember();
   else guestPromptShown = false;
+}
+
+let proPromptShown = false;
+/**
+ * Ucretsiz uyenin gunluk hakki dolunca bir kez nazikce Hatt Pro'yu onerir.
+ * Yalnizca ucretsiz (misafir olmayan) uyeye ve satin alma acikken gosterilir;
+ * Pro kullanici ya da satin alma kapaliysa hic cikmaz. Reddederse tekrar
+ * cikabilir (hak her gun yenilenir), ama ayni oturumda ust uste sorulmaz.
+ */
+export async function promptPro(): Promise<void> {
+  if (proPromptShown) return;
+  if (!profile || profile.guest || profile.ent.plan === 'pro') return;
+  if (!purchasesAvailable()) return;
+  proPromptShown = true;
+  const ok = await confirm(
+    tx('Bugünün ücretsiz hakkı doldu'),
+    tx('Hatt Pro ile sınırsız okuma ve soruya geçebilirsiniz. Ücretsiz hakkınız yarın yenilenir.'),
+    tx("Hatt Pro'ya geç"),
+    false,
+    tx('Belki sonra'),
+  );
+  proPromptShown = false;
+  if (ok) {
+    const { router } = await import('expo-router');
+    router.push('/paywall');
+  }
 }
 
 export async function updateName(name: string): Promise<void> {
