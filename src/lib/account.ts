@@ -74,11 +74,20 @@ export async function loadProfile(): Promise<Profile | null> {
     emit();
     return null;
   }
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('profiles')
     .select('full_name, trial_ends_at, pro_expires_at, ai_own, ai_provider, referral_code')
     .eq('id', session.user.id)
     .maybeSingle();
+  // referral_code sutunu, ilgili veritabani gocu (migration) henuz uygulanmadiysa
+  // bulunmayabilir. O durumda profil yuklemesi kirilmasin diye bu alansiz tekrar denenir.
+  if (error) {
+    ({ data, error } = await supabase
+      .from('profiles')
+      .select('full_name, trial_ends_at, pro_expires_at, ai_own, ai_provider')
+      .eq('id', session.user.id)
+      .maybeSingle());
+  }
   if (error) throw new Error(tx('Profil alınamadı.'));
   // Bu cihazda bu hesapla ilk kez: kullanicinin yapay zeka secimi ve anahtarlari hesaptan gelir.
   if (syncedFor !== session.user.id) {
