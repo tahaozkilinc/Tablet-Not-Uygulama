@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { cellOfStroke, contentBounds, fitStrokes, groupStrokesByCell, hitTest, simplify, sliceByHeight, strokeToSvgPath } from '@/lib/ink';
+import { cellOfStroke, contentBounds, fitStrokes, groupStrokesByCell, hitTest, simplify, sliceByHeight, sliceForParts, strokeToSvgPath } from '@/lib/ink';
 import type { Stroke } from '@/lib/types';
 
 const stroke = (points: number[], id = 's1', width = 2): Stroke => ({ id, color: '#000', width, points, t: 1 });
@@ -71,5 +71,33 @@ describe('sliceByHeight', () => {
   it('splits strokes into vertical slices and drops empty ones', () => {
     const slices = sliceByHeight([stroke([0, 10, 10, 20], 'a'), stroke([0, 3000, 10, 3010], 'b')], 1000);
     expect(slices.map((s) => s.map((x) => x.id))).toEqual([['a'], ['b']]);
+  });
+});
+
+describe('sliceForParts', () => {
+  const tall = (rows: number, perRow = 1): Stroke[] => {
+    const out: Stroke[] = [];
+    for (let r = 0; r < rows; r++) for (let c = 0; c < perRow; c++) out.push(stroke([c * 10, r * 1000, c * 10 + 5, r * 1000 + 5], `s${r}-${c}`));
+    return out;
+  };
+  it('kisa not icin normal dilimler (sinir altinda)', () => {
+    const parts = sliceForParts(tall(3), 1350, 8);
+    expect(parts.length).toBeLessThanOrEqual(8);
+    expect(parts.flat()).toHaveLength(3);
+  });
+  it('cok uzun not en fazla 8 parcaya iner ve hicbir darbe kaybolmaz', () => {
+    const strokes = tall(100); // ~100.000 piksel yukseklik
+    const parts = sliceForParts(strokes, 1350, 8);
+    expect(parts.length).toBeLessThanOrEqual(8);
+    expect(parts.flat()).toHaveLength(100);
+    // Dikey sira korunur: her parcanin ilk darbesi bir oncekinden asagida.
+    const firstY = parts.map((p) => Math.min(...p.map((s) => s.points[1])));
+    for (let i = 1; i < firstY.length; i++) expect(firstY[i]).toBeGreaterThan(firstY[i - 1]);
+  });
+  it('tam sinirda (8 bant) 8 parca kalir', () => {
+    const strokes: Stroke[] = [];
+    for (let i = 0; i < 8; i++) strokes.push(stroke([0, i * 1350 + 10, 5, i * 1350 + 15], `b${i}`));
+    const parts = sliceForParts(strokes, 1350, 8);
+    expect(parts).toHaveLength(8);
   });
 });

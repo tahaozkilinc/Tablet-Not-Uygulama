@@ -20,7 +20,7 @@ import {
   type CalibrationData,
   buildLegend,
 } from './calibration';
-import { type Bounds, contentBounds, fitStrokes, sliceByHeight, strokeToSvgPath } from './ink';
+import { type Bounds, contentBounds, fitStrokes, sliceForParts, strokeToSvgPath } from './ink';
 import type { Stroke } from './types';
 
 const pathCache = new Map<string, SkPath>();
@@ -123,9 +123,21 @@ export function renderNoteImages(strokes: Stroke[], sliceHeight = 1350): string[
   return renderNoteImageParts(strokes, sliceHeight).map((p) => p.png);
 }
 
+/**
+ * Yapay zekaya en fazla kac gorsel gonderilir. Sunucu da ayni siniri uygular
+ * (bkz. server/validate.ts, pageImages max). Cok uzun bir not bu sayiyi asmasin
+ * diye dilim yuksekligi buyutulur; boylece not kirpilmadan birkac gorsele sigar.
+ */
+export const MAX_NOTE_PARTS = 8;
+
 /** Gorseller ve her birinin sayfada kapladigi yukseklik araligi (klavye yazisini yerlestirmek icin). */
-export function renderNoteImageParts(strokes: Stroke[], sliceHeight = 1350): { png: string; top: number; bottom: number }[] {
-  const slices = sliceByHeight(strokes, sliceHeight);
+export function renderNoteImageParts(
+  strokes: Stroke[],
+  sliceHeight = 1350,
+  maxParts = MAX_NOTE_PARTS,
+): { png: string; top: number; bottom: number }[] {
+  // En fazla maxParts parca (icerik kaybolmadan); sunucu da ayni siniri uygular.
+  const slices = sliceForParts(strokes, sliceHeight, maxParts);
   const out: { png: string; top: number; bottom: number }[] = [];
   for (const sl of slices) {
     const b = contentBounds(sl);

@@ -207,9 +207,12 @@ export function noteFromRow(row: RemoteRow): Note | null {
 export function rowFromNote(note: Note): PushRow {
   return {
     id: note.id,
+    // Sunucudaki kisitlarla birebir ayni (bkz. notes tablosu): baslik 300,
+    // arama metni 200.000 karakter. Asilirsa satir reddedilir ve not sessizce
+    // esitlenmez; bu yuzden burada kirpilir.
     title: note.title.slice(0, 300),
     body: encodeNote(note),
-    search_text: searchableText(note),
+    search_text: searchableText(note).slice(0, 200_000),
     client_updated_at: note.updatedAt,
     created_at: note.createdAt,
     deleted: false,

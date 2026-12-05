@@ -218,3 +218,22 @@ export function sliceByHeight(strokes: Stroke[], sliceHeight: number): Stroke[][
   }
   return slices.filter((sl) => sl.length > 0);
 }
+
+/**
+ * Notu en fazla maxParts dilime ayirir. Uzun bir notta dilim sayisi siniri
+ * asacaksa dilim yuksekligi buyutulur; yuvarlamadan oturu yine de bir fazla
+ * cikarsa son dilimler tek dilimde birlestirilir. Boylece not icerigi
+ * kaybolmadan her zaman en fazla maxParts parca uretilir (bkz. renderNoteImageParts;
+ * sunucu da pageImages icin ayni siniri uygular). Dilimler dikey sirada kalir.
+ */
+export function sliceForParts(strokes: Stroke[], sliceHeight: number, maxParts: number): Stroke[][] {
+  const full = contentBounds(strokes);
+  let eff = sliceHeight;
+  if (full) {
+    const span = full.maxY - full.minY;
+    if (span > sliceHeight * maxParts) eff = Math.ceil(span / maxParts) + 1;
+  }
+  const slices = sliceByHeight(strokes, eff);
+  if (slices.length <= maxParts) return slices;
+  return [...slices.slice(0, maxParts - 1), slices.slice(maxParts - 1).flat()];
+}

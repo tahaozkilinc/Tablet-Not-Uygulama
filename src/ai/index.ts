@@ -74,12 +74,16 @@ export function promptProfile(s: Settings): PersonalContext['profile'] {
  */
 export function readingGlossary(s: Settings): string[] {
   const seen = new Set<string>();
-  return [...(s.profile.interests ?? []), ...s.glossary].filter((w) => {
-    const key = w.toLocaleLowerCase('tr');
-    if (!w || seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  return [...(s.profile.interests ?? []), ...s.glossary]
+    .filter((w) => {
+      const key = w.toLocaleLowerCase('tr');
+      if (!w || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    // Sunucu sozlukte en fazla 300 terim kabul eder; kullanicinin yazdigi ilgi
+    // alanlari basta oldugu icin once onlar korunur (remote.ts de ayrica kirpar).
+    .slice(0, 300);
 }
 
 export { AiError };
