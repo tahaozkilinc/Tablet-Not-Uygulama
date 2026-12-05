@@ -84,6 +84,7 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
+  const [referral, setReferral] = useState('');
   const [touched, setTouched] = useState(false);
 
   useEffect(() => {
@@ -143,7 +144,7 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
     }
     if (!firstName.trim() || !lastName.trim() || passwordProblem(password, email)) return;
     void run('email', async () => {
-      const r = await signUpWithEmail(`${firstName.trim()} ${lastName.trim()}`, email, password);
+      const r = await signUpWithEmail(`${firstName.trim()} ${lastName.trim()}`, email, password, referral);
       if (r === 'confirm') {
         setInfo(tx('Doğrulama bağlantısını {0} adresine gönderdik. Bağlantıya bu cihazdan dokunduğunuzda hesabınız açılır.', email.trim()));
         setPassword('');
@@ -289,6 +290,16 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
                 <Text variant="caption" color={t.tertiary} style={{ marginTop: -4, marginBottom: 12 }}>
                   {tx('En az 8 karakter; harf ve rakam içermeli.')}
                 </Text>
+              )}
+              {mode === 'signup' && (
+                <Input
+                  label={tx('Referans kodu (isteğe bağlı)')}
+                  value={referral}
+                  onChangeText={(v) => setReferral(v.replace(/\s+/g, '').toUpperCase())}
+                  autoCapitalize="characters"
+                  maxLength={24}
+                  placeholder={tx('Varsa size verilen kod')}
+                />
               )}
               <Button
                 title={mode === 'signup' ? tx('Üye ol') : mode === 'reset' ? tx('Bağlantı gönder') : tx('Giriş yap')}

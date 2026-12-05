@@ -29,6 +29,8 @@ export interface Profile {
   guest: boolean;
   /** Misafirin kalan soru hakki (misafir degilse null). */
   guestLeft: number | null;
+  /** Kullaniciyi getiren referans kodu (yoksa null). */
+  referralCode: string | null;
 }
 
 let profile: Profile | null = null;
@@ -74,7 +76,7 @@ export async function loadProfile(): Promise<Profile | null> {
   }
   const { data, error } = await supabase
     .from('profiles')
-    .select('full_name, trial_ends_at, pro_expires_at, ai_own, ai_provider')
+    .select('full_name, trial_ends_at, pro_expires_at, ai_own, ai_provider, referral_code')
     .eq('id', session.user.id)
     .maybeSingle();
   if (error) throw new Error(tx('Profil alınamadı.'));
@@ -95,6 +97,7 @@ export async function loadProfile(): Promise<Profile | null> {
     email: session.user.email ?? null,
     fullName,
     provider: (session.user.app_metadata?.provider as string | undefined) ?? '',
+    referralCode: (data?.referral_code as string | null | undefined) ?? null,
     ent: computeEntitlement(data ? { trial_ends_at: data.trial_ends_at as string, pro_expires_at: data.pro_expires_at as string | null } : null),
   };
   emit();

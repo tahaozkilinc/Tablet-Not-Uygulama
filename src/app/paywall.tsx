@@ -6,12 +6,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/Icon';
 import { Wordmark } from '@/components/LoginScreen';
 import { useTheme } from '@/components/theme';
-import { Button, IconButton, Text } from '@/components/ui';
-import { refreshSubscription, useProfile } from '@/lib/account';
+import { Button, IconButton, Input, Text } from '@/components/ui';
+import { loadProfile, refreshSubscription, useProfile } from '@/lib/account';
 import { config } from '@/lib/config';
 import { notify } from '@/lib/confirm';
 import { openLegal } from '@/lib/legal';
 import { buy, getPlanOptions, type PlanOption, purchasesAvailable, restore } from '@/lib/purchases';
+import { submitReferral } from '@/lib/referral';
 import { friendlyMessage } from '@/lib/errors';
 import { tx } from '@/i18n';
 import { goBack } from '@/lib/nav';
@@ -32,6 +33,30 @@ function PaywallScreen() {
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState<'buy' | 'restore' | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [refCode, setRefCode] = useState('');
+  const [refBusy, setRefBusy] = useState(false);
+  const [refError, setRefError] = useState<string | null>(null);
+
+  const saveReferral = async () => {
+    setRefBusy(true);
+    setRefError(null);
+    try {
+      const r = await submitReferral(refCode);
+      if (r === 'ok') {
+        await loadProfile();
+        notify(tx('Teşekkürler'), tx('Referans kodunuz kaydedildi. Hatt Pro açıldığında haberiniz olacak.'));
+      } else if (r === 'already') {
+        await loadProfile();
+        notify(tx('Zaten kayıtlı'), tx('Hesabınızda zaten bir referans kodu var.'));
+      } else if (r === 'invalid') {
+        setRefError(tx('Bu kod geçerli değil. Lütfen kontrol edin.'));
+      } else {
+        setRefError(tx('Kod şu an kaydedilemedi. İnternet bağlantınızı kontrol edin.'));
+      }
+    } finally {
+      setRefBusy(false);
+    }
+  };
 
   useEffect(() => {
     getPlanOptions()
@@ -114,9 +139,48 @@ function PaywallScreen() {
         </View>
 
         {!purchasesAvailable() ? (
-          <Text variant="footnote" color={t.secondary} style={{ textAlign: 'center', marginTop: 20 }}>
-            {tx('Hatt Pro yakında. Şimdilik ücretsiz sürümün bütün özelliklerini kullanabilirsiniz.')}
-          </Text>
+          <View style={{ marginTop: 20, gap: 14 }}>
+            <Text variant="footnote" color={t.secondary} style={{ textAlign: 'center' }}>
+              {tx('Hatt Pro çok yakında geliyor. Şimdilik ücretsiz sürümün bütün özelliklerini kullanabilirsiniz; hazır olduğunda buradan Pro\'ya geçebileceksiniz.')}
+            </Text>
+            <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
+              {profile?.referralCode ? (
+                <>
+                  <Text variant="subhead" style={{ fontWeight: '600' }}>
+                    {tx('Referans kodunuz')}
+                  </Text>
+                  <Text variant="headline" color={t.accent}>
+                    {profile.referralCode}
+                  </Text>
+                  <Text variant="caption" color={t.tertiary}>
+                    {tx('Kaydedildi. Hatt Pro açıldığında haberiniz olacak.')}
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <Text variant="subhead" style={{ fontWeight: '600' }}>
+                    {tx('Referans kodunuz var mı?')}
+                  </Text>
+                  <Text variant="caption" color={t.tertiary}>
+                    {tx('Bir içerik üreticiden veya arkadaşınızdan kod aldıysanız girin.')}
+                  </Text>
+                  <Input
+                    label={tx('Referans kodu')}
+                    value={refCode}
+                    onChangeText={(v) => {
+                      setRefCode(v.replace(/\s+/g, '').toUpperCase());
+                      if (refError) setRefError(null);
+                    }}
+                    autoCapitalize="characters"
+                    maxLength={24}
+                    placeholder={tx('Örnek: AHMET10')}
+                    error={refError}
+                  />
+                  <Button title={tx('Kodu kaydet')} onPress={saveReferral} loading={refBusy} disabled={refBusy || refCode.length < 3} />
+                </>
+              )}
+            </View>
+          </View>
         ) : options === null ? (
           <ActivityIndicator style={{ marginTop: 24 }} />
         ) : (

@@ -303,12 +303,16 @@ export async function signInWithEmail(email: string, password: string): Promise<
 }
 
 /** 'signed-in': hemen giris yapildi; 'confirm': dogrulama e-postasi gonderildi. */
-export async function signUpWithEmail(name: string, email: string, password: string): Promise<'signed-in' | 'confirm'> {
+export async function signUpWithEmail(name: string, email: string, password: string, referralCode?: string): Promise<'signed-in' | 'confirm'> {
   if (!supabase) throw new Error(tx('Hesap sistemi yapılandırılmamış.'));
+  // Referans kodu: bosluksuz, buyuk harf, A-Z0-9 3-24. Gecersizse hic gonderilmez.
+  // Sunucu (kayit tetikleyicisi) kodu ayrica dogrular; buradaki yalnizca on eleme.
+  const ref = (referralCode ?? '').replace(/\s+/g, '').toUpperCase();
+  const refMeta = /^[A-Z0-9]{3,24}$/.test(ref) ? { referral_code: ref } : {};
   const { data, error } = await supabase.auth.signUp({
     email: email.trim().toLowerCase(),
     password,
-    options: { emailRedirectTo: redirectTo(), data: { full_name: name.trim().slice(0, 100) } },
+    options: { emailRedirectTo: redirectTo(), data: { full_name: name.trim().slice(0, 100), ...refMeta } },
   });
   if (error) {
     // Kayitli e-posta icin de "dogrulama gonderildi" denir; varlik sizdirilmaz.
