@@ -25,7 +25,7 @@ import { font, radius, useTheme } from '../theme';
 import { Icon } from '../Icon';
 import { Row, Section, Text } from '../ui';
 
-const PROVIDER: Record<string, string> = { google: 'Google', azure: 'Microsoft', apple: 'Apple' };
+const PROVIDER: Record<string, string> = { google: 'Google', apple: 'Apple' };
 
 /** Onay sorup cikis yapar (Ayarlar listesi, kenar menu ve hesap karti ayni yolu kullanir). */
 export async function askSignOut(): Promise<void> {

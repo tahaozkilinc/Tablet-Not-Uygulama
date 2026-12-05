@@ -8,8 +8,8 @@
 # acmak gerekir: Settings > Pages > Source: "Deploy from a branch",
 # Branch: gh-pages, klasor: / (root) > Save.
 #
-# Web surumunde giris vardir (e-posta; Supabase'de acilan Google / Apple /
-# Microsoft). Notlar ve kullanicinin yapay zeka anahtari ziyaretcinin kendi
+# Web surumunde giris vardir (e-posta; Supabase'de acilan Google / Apple).
+# Notlar ve kullanicinin yapay zeka anahtari ziyaretcinin kendi
 # tarayicisinda saklanir; sitede hicbir gizli anahtar bulunmaz.
 name: Web (GitHub Pages)
 

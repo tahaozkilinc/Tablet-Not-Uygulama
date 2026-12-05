@@ -35,7 +35,7 @@ export const config = {
 /** Misafir denemesinde sorulabilecek soru sayisi (sunucudaki GUEST_ANSWERS ile ayni). */
 export const GUEST_QUESTIONS = 3;
 
-/** Giris (e-posta, Google, Apple, Microsoft) ve profil acik mi? Yalnizca Supabase yeter. */
+/** Giris (e-posta, Google, Apple) ve profil acik mi? Yalnizca Supabase yeter. */
 export const accountsEnabled = !!(config.supabaseUrl && config.supabaseAnonKey);
 
 /**

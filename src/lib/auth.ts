@@ -1,9 +1,8 @@
 /**
  * Hesap ve oturum: Supabase Auth.
  *
- * - Google ve Microsoft (Outlook / Office 365): sistem tarayicisinda OAuth +
- *   PKCE. Uygulama sifreyi hic gormez; donen kod yalnizca beklenen
- *   hatt://auth/callback adresinden kabul edilir.
+ * - Google: sistem tarayicisinda OAuth + PKCE. Uygulama sifreyi hic gormez;
+ *   donen kod yalnizca beklenen hatt://auth/callback adresinden kabul edilir.
  * - Apple: iPhone / iPad'de yerel "Apple ile Giris" (nonce ile tekrar
  *   kullanma saldirisina karsi korunur); Android'de tarayici akisi.
  * - Oturum belirtecleri cihazin guvenli deposunda tutulur (sessionStorage.ts).
@@ -24,7 +23,7 @@ import { friendlyMessage } from './errors';
 import { sessionStorage } from './sessionStorage';
 import { tx } from '../i18n';
 
-export type OAuthProvider = 'google' | 'facebook' | 'azure' | 'apple';
+export type OAuthProvider = 'google' | 'apple';
 
 export const supabase: SupabaseClient | null = accountsEnabled
   ? createClient(config.supabaseUrl, config.supabaseAnonKey, {
@@ -105,9 +104,7 @@ export class AuthCancelled extends Error {}
 
 export interface EnabledProviders {
   google: boolean;
-  facebook: boolean;
   apple: boolean;
-  azure: boolean;
 }
 
 /**
@@ -116,14 +113,14 @@ export interface EnabledProviders {
  * Ogrenilemezse (internet yok) hepsi gosterilir; tiklayinca anlasilir hata cikar.
  */
 export async function enabledProviders(): Promise<EnabledProviders> {
-  const all = { google: true, facebook: true, apple: true, azure: true };
+  const all = { google: true, apple: true };
   if (!config.supabaseUrl) return all;
   try {
     const r = await fetch(`${config.supabaseUrl.replace(/\/$/, '')}/auth/v1/settings`, { headers: { apikey: config.supabaseAnonKey } });
     if (!r.ok) return all;
     const j = (await r.json()) as { external?: Record<string, boolean> };
     const e = j.external ?? {};
-    return { google: !!e.google, facebook: !!e.facebook, apple: !!e.apple, azure: !!e.azure };
+    return { google: !!e.google, apple: !!e.apple };
   } catch {
     return all;
   }
@@ -151,17 +148,16 @@ function claimCode(code: string): boolean {
   return true;
 }
 
-/** Google, Facebook, Microsoft ya da (Android'de) Apple ile tarayici uzerinden giris. */
+/** Google ya da (Android'de) Apple ile tarayici uzerinden giris. */
 export async function signInWithProvider(provider: OAuthProvider): Promise<void> {
   if (!supabase) throw new Error(tx('Hesap sistemi yapılandırılmamış.'));
   const to = redirectTo();
   if (Platform.OS === 'web') {
-    // Web: sayfa Google / Microsoft / Apple'a gider, donuste kod /auth/callback'te islenir.
+    // Web: sayfa Google / Apple'a gider, donuste kod /auth/callback'te islenir.
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
       options: {
         redirectTo: to,
-        scopes: provider === 'azure' ? 'openid email profile offline_access' : undefined,
         queryParams: provider === 'google' ? { prompt: 'select_account' } : undefined,
       },
     });
@@ -173,8 +169,6 @@ export async function signInWithProvider(provider: OAuthProvider): Promise<void>
     options: {
       redirectTo: to,
       skipBrowserRedirect: true,
-      // Microsoft hesabindan e-posta adresini almak icin gerekli
-      scopes: provider === 'azure' ? 'openid email profile offline_access' : undefined,
       queryParams: provider === 'google' ? { prompt: 'select_account' } : undefined,
     },
   });

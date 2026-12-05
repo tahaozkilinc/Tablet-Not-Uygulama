@@ -5,7 +5,7 @@ son tarihli isleri gorev ve hatirlatici yapar. Soru isaretli satirlari kendisi
 arastirmaz: sizin MCP ile bagladiginiz yapay zekaya (not baglamiyla) gonderir,
 gelen cevabi notun yanina yazar. iOS ve Android (tablet ve telefon) icin tek kod tabani.
 
-Hesap: Apple, Google, Microsoft (Outlook) ya da e-posta ve sifreyle uyelik
+Hesap: Apple, Google ya da e-posta ve sifreyle uyelik
 (Supabase Auth). Ilk ay ucretsiz, sonrasi Hatt Pro aboneligi (App Store /
 Google Play, RevenueCat). Hesap ayarlari `.env.example` dosyasinda; bu degerler
 verilmezse uygulama hesapsiz, yalnizca cihazda calisir.

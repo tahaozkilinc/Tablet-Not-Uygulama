@@ -36,7 +36,7 @@ KİMLER İÇİN
 Toplantı notu alan yöneticiler ve ekipler, ders notu tutan öğrenciler, görüşme notu alan danışmanlar ve kalemle yazmayı seven herkes için.
 
 ÜCRETSİZ DENEYİN
-Hesap açmadan "Misafir olarak dene" seçeneğiyle Hatt'ı hemen deneyebilirsiniz. Üyelik için e-posta, Google veya Facebook hesabınızı kullanabilirsiniz.
+Hesap açmadan "Misafir olarak dene" seçeneğiyle Hatt'ı hemen deneyebilirsiniz. Üyelik için e-posta, Google veya Apple hesabınızı kullanabilirsiniz.
 
 GİZLİLİK VE GÜVENLİK
 Notlarınız cihazınızda saklanır ve tüm bağlantılar şifrelidir. Okuma ve araştırma için not içeriği yapay zekâ hizmetine iletilir. Ücretsiz sürümde notlar yapay zekâ hizmetinin geliştirilmesi için kullanılabilir. Ayrıntılı bilgi: hattnote.com/legal/privacy.html
@@ -74,7 +74,7 @@ SIMPLE AND FOCUSED
 Ad-free writing page, light and dark themes, zoom, colored pens, eraser, undo. Turkish and English.
 
 TRY IT WITHOUT AN ACCOUNT
-Tap "Try as a guest" to ask a few questions without signing up. Members sign in with email, Google or Facebook.
+Tap "Try as a guest" to ask a few questions without signing up. Members sign in with email, Google or Apple.
 
 PRIVACY
 Your notes are stored on your device. To read and research, the note content is sent to an AI service. In the free version your notes may be used to improve the AI service; see the privacy policy: hattnote.com/legal/privacy.html
