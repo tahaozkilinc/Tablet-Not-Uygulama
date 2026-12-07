@@ -23,7 +23,19 @@ const COMMON = new Set([
 
 export function isValidEmail(email: string): boolean {
   const e = email.trim();
-  return e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
+  if (e.length < 6 || e.length > 254) return false;
+  // Tek @, bosluk yok; yerel ve alan adi ayrilir.
+  const at = e.indexOf('@');
+  if (at <= 0 || at !== e.lastIndexOf('@') || /\s/.test(e)) return false;
+  const local = e.slice(0, at);
+  const domain = e.slice(at + 1);
+  if (local.length > 64 || local.startsWith('.') || local.endsWith('.') || local.includes('..')) return false;
+  if (domain.includes('..')) return false;
+  // Alan adi: en az iki parca; her parca harf/rakam/tire, basinda-sonunda tire yok; son parca (uzanti) 2+ harf.
+  const labels = domain.split('.');
+  if (labels.length < 2) return false;
+  if (!labels.every((l) => /^[A-Za-z0-9-]{1,63}$/.test(l) && !l.startsWith('-') && !l.endsWith('-'))) return false;
+  return /^[A-Za-z]{2,}$/.test(labels[labels.length - 1]);
 }
 
 /** Sorun yoksa null, varsa kullaniciya gosterilecek kisa aciklama. */

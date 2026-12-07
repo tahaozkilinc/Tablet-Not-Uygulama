@@ -8,7 +8,23 @@ describe('e-posta bicimi', () => {
     for (const e of ['ayse@example.com', ' ayse.yilmaz+not@ornek.com.tr ', 'a@b.co']) expect(isValidEmail(e), e).toBe(true);
   });
   it('hatali adresleri reddeder', () => {
-    for (const e of ['', 'ayse', 'ayse@', '@example.com', 'ayse@example', 'ay se@example.com', 'ayse@example.c', `${'a'.repeat(250)}@b.com`]) {
+    for (const e of [
+      '',
+      'ayse',
+      'ayse@',
+      '@example.com',
+      'ayse@example',
+      'ay se@example.com',
+      'ayse@example.c',
+      `${'a'.repeat(250)}@b.com`,
+      'ayse..yilmaz@example.com',
+      '.ayse@example.com',
+      'ayse.@example.com',
+      'ayse@@example.com',
+      'ayse@example..com',
+      'ayse@-example.com',
+      'ayse@example-.com',
+    ]) {
       expect(isValidEmail(e), e).toBe(false);
     }
   });

@@ -86,6 +86,9 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
   const [showPw, setShowPw] = useState(false);
   const [referral, setReferral] = useState('');
   const [touched, setTouched] = useState(false);
+  // Kayit basariyla gonderildiginde form kilitlenir: ayni e-postaya tekrar
+  // istek gidip "biraz bekleyin" (e-posta gonderim limiti) uyarisi cikmasin.
+  const [sent, setSent] = useState(false);
 
   useEffect(() => {
     void appleNativeAvailable().then(setNativeApple);
@@ -98,6 +101,7 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
     setError(null);
     setInfo(null);
     setTouched(false);
+    setSent(false);
   };
 
   const run = async (which: Busy, fn: () => Promise<void>) => {
@@ -128,6 +132,7 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
   const pwError = touched && mode === 'signup' ? passwordProblem(password, email) : touched && mode === 'login' && !password ? tx('Şifrenizi girin.') : null;
 
   const submit = () => {
+    if (sent) return;
     setTouched(true);
     if (!isValidEmail(email)) return;
     if (mode === 'reset') {
@@ -148,6 +153,7 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
       if (r === 'confirm') {
         setInfo(tx('Doğrulama bağlantısını {0} adresine gönderdik. Bağlantıya bu cihazdan dokunduğunuzda hesabınız açılır.', email.trim()));
         setPassword('');
+        setSent(true);
       }
     });
   };
@@ -228,6 +234,15 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
                 {title}
               </Text>
               {formError}
+              {mode === 'signup' && sent ? (
+                <View style={{ gap: 14, marginTop: 4 }}>
+                  <Button title={tx('Giriş yap')} onPress={() => go('login')} />
+                  <Text variant="subhead" color={t.accent} style={{ alignSelf: 'center' }} onPress={() => setSent(false)}>
+                    {tx('Başka e-posta ile dene')}
+                  </Text>
+                </View>
+              ) : (
+                <>
               {mode === 'signup' && (
                 <View style={styles.nameRow}>
                   <View style={{ flex: 1 }}>
@@ -328,6 +343,8 @@ export function LoginScreen({ notice }: { notice?: string | null }) {
                   {tx('Diğer seçenekler')}
                 </Text>
               </View>
+                </>
+              )}
             </View>
           )}
 

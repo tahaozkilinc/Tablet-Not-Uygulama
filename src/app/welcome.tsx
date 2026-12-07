@@ -1,11 +1,13 @@
 /**
  * Ilk acilis tanitimi: uc kisa adim. Her adimda ornek nottaki gercek el
  * yazisindan bir satir ve Hatt'in ondan cikardigi sonuc gosterilir.
+ * Adimlar arasinda parmakla saga/sola kaydirilarak gezilir (ileri butonu yok).
+ * Kosedeki TR/EN secimiyle tanitim ve tum uygulama dili degisir.
  * Sonunda ornek not acilir ya da hemen baslanir.
  */
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isConfigured } from '@/ai';
@@ -17,7 +19,8 @@ import { fonts, PAPER, radius, useTheme } from '@/components/theme';
 import { Button, Text } from '@/components/ui';
 import { accountsEnabled, serverEnabled } from '@/lib/config';
 import { markWelcomeSeen, SAMPLE_ID } from '@/lib/onboarding';
-import { tx } from '@/i18n';
+import { updateSettings } from '@/lib/settings';
+import { tx, useLang } from '@/i18n';
 
 /** Tanitim adimlari (dil degisince yeniden olusturulur). */
 const stepsFor = () => [
@@ -37,6 +40,31 @@ const stepsFor = () => [
     text: tx('"Cumaya kadar", "yarın 15:00" gibi tarihli işler görev olur, takvime düşer ve zamanı gelince bildirim gelir.'),
   },
 ];
+
+/** Kosedeki dil secimi: TR / EN. Secim tum uygulamaya uygulanir ve kaydedilir. */
+function LangToggle() {
+  const t = useTheme();
+  const lang = useLang();
+  const opt = (code: 'tr' | 'en', label: string) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={() => {
+        if (lang !== code) void updateSettings({ language: code });
+      }}
+      style={{ paddingHorizontal: 12, paddingVertical: 6, backgroundColor: lang === code ? t.accent : 'transparent' }}>
+      <Text variant="footnote" style={{ fontWeight: '700' }} color={lang === code ? t.onInk : t.secondary}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+  return (
+    <View style={{ flexDirection: 'row', borderWidth: StyleSheet.hairlineWidth, borderColor: t.border, borderRadius: radius.sm, overflow: 'hidden' }}>
+      {opt('tr', 'TR')}
+      {opt('en', 'EN')}
+    </View>
+  );
+}
 
 function Result({ step }: { step: number }) {
   const t = useTheme();
@@ -90,14 +118,50 @@ function Result({ step }: { step: number }) {
   );
 }
 
+/** Tek bir tanitim sayfasinin icerigi (kart + baslik + aciklama). */
+function Step({ index, total }: { index: number; total: number }) {
+  const t = useTheme();
+  const STEPS = stepsFor();
+  const s = STEPS[index];
+  return (
+    <View style={styles.column}>
+      <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
+        {/* Kagit her temada beyazdir; ustundeki yazilar kagidin renkleriyle cizilir. */}
+        <View style={[styles.paper, { backgroundColor: PAPER.bg, borderColor: t.border }]}>
+          <Text variant="caption" color={PAPER.caption} style={{ marginBottom: 6 }}>
+            {tx('Kağıtta')}
+          </Text>
+          <InkLine line={s.line} />
+        </View>
+        <View style={styles.arrowRow}>
+          <View style={[styles.hair, { backgroundColor: t.separator }]} />
+          <BrandDot size={8} color={t.accent} />
+          <View style={[styles.hair, { backgroundColor: t.separator }]} />
+        </View>
+        <Result step={index} />
+      </View>
+
+      <Text variant="overline" color={t.accent} style={{ marginTop: 26 }}>
+        {`${index + 1} / ${total}`}
+      </Text>
+      <Text variant="title" style={{ marginTop: 6 }}>
+        {s.title}
+      </Text>
+      <Text variant="callout" color={t.secondary} style={{ marginTop: 8 }}>
+        {s.text}
+      </Text>
+    </View>
+  );
+}
+
 export default function Welcome() {
   const STEPS = stepsFor();
   const t = useTheme();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const [step, setStep] = useState(0);
   const [aiReady, setAiReady] = useState(true);
   const last = step === STEPS.length - 1;
-  const s = STEPS[step];
 
   useEffect(() => {
     void isConfigured().then(setAiReady);
@@ -113,75 +177,67 @@ export default function Welcome() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.background }}>
-      <ScrollView contentContainerStyle={[styles.wrap, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 24 }]}>
-        <View style={styles.column}>
-          <View style={styles.top}>
-            <Wordmark size={28} />
-            {!last && <Button title={tx('Atla')} kind="plain" small onPress={() => void finish()} />}
-          </View>
-
-          <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
-            {/* Kagit her temada beyazdir; ustundeki yazilar kagidin renkleriyle cizilir. */}
-            <View style={[styles.paper, { backgroundColor: PAPER.bg, borderColor: t.border }]}>
-              <Text variant="caption" color={PAPER.caption} style={{ marginBottom: 6 }}>
-                {tx('Kağıtta')}
-              </Text>
-              <InkLine line={s.line} />
-            </View>
-            <View style={styles.arrowRow}>
-              <View style={[styles.hair, { backgroundColor: t.separator }]} />
-              <BrandDot size={8} color={t.accent} />
-              <View style={[styles.hair, { backgroundColor: t.separator }]} />
-            </View>
-            <Result step={step} />
-          </View>
-
-          <Text variant="overline" color={t.accent} style={{ marginTop: 26 }}>
-            {`${step + 1} / ${STEPS.length}`}
-          </Text>
-          <Text variant="title" style={{ marginTop: 6 }}>
-            {s.title}
-          </Text>
-          <Text variant="callout" color={t.secondary} style={{ marginTop: 8 }}>
-            {s.text}
-          </Text>
-
-          <View style={styles.dots}>
-            {STEPS.map((_, i) => (
-              <BrandDot key={i} size={7} color={i === step ? t.accent : t.border} />
-            ))}
-          </View>
-
-          {!last ? (
-            <View style={styles.buttons}>
-              {step > 0 && <Button title={tx('Geri')} kind="tinted" onPress={() => setStep(step - 1)} style={{ flex: 1 }} />}
-              <Button title={tx('İleri')} onPress={() => setStep(step + 1)} style={{ flex: 2 }} />
-            </View>
-          ) : (
-            <View style={{ marginTop: 24, gap: 10 }}>
-              <Button title={tx('Örnek notu incele')} onPress={() => void finish('sample')} />
-              <Button title={tx('Hemen başla')} kind="tinted" onPress={() => void finish()} />
-              {(!accountsEnabled || !serverEnabled) && !aiReady && (
-                <View style={[styles.note, { backgroundColor: t.accentSoft }]}>
-                  <Text variant="footnote">
-                    {tx('Kendi notlarınızın okunması için ücretsiz bir Gemini anahtarı bağlayın; Google hesabınızla 1 dakikada alınır.')}
-                  </Text>
-                  <Button title={tx('Yapay zekayı bağla')} kind="plain" small onPress={() => void finish('settings')} style={{ alignSelf: 'flex-start', paddingHorizontal: 0 }} />
-                </View>
-              )}
-            </View>
-          )}
+    <View style={{ flex: 1, backgroundColor: t.background, paddingTop: insets.top + 16 }}>
+      <View style={styles.top}>
+        <Wordmark size={28} />
+        <View style={styles.topRight}>
+          <LangToggle />
+          {!last && <Button title={tx('Atla')} kind="plain" small onPress={() => void finish()} />}
         </View>
+      </View>
+
+      {/* Sayfalar parmakla saga/sola kaydirilarak gezilir; ileri butonu yok. */}
+      <ScrollView
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        scrollEventThrottle={32}
+        onScroll={(e) => {
+          const i = Math.max(0, Math.min(STEPS.length - 1, Math.round(e.nativeEvent.contentOffset.x / Math.max(1, width))));
+          if (i !== step) setStep(i);
+        }}
+        style={{ flex: 1 }}>
+        {STEPS.map((_, i) => (
+          <ScrollView key={i} style={{ width }} contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
+            <Step index={i} total={STEPS.length} />
+          </ScrollView>
+        ))}
       </ScrollView>
+
+      <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
+        <View style={styles.dots}>
+          {STEPS.map((_, i) => (
+            <BrandDot key={i} size={7} color={i === step ? t.accent : t.border} />
+          ))}
+        </View>
+        {last ? (
+          <View style={styles.actions}>
+            <Button title={tx('Örnek notu incele')} onPress={() => void finish('sample')} />
+            <Button title={tx('Hemen başla')} kind="tinted" onPress={() => void finish()} />
+            {(!accountsEnabled || !serverEnabled) && !aiReady && (
+              <View style={[styles.note, { backgroundColor: t.accentSoft }]}>
+                <Text variant="footnote">
+                  {tx('Kendi notlarınızın okunması için ücretsiz bir Gemini anahtarı bağlayın; Google hesabınızla 1 dakikada alınır.')}
+                </Text>
+                <Button title={tx('Yapay zekayı bağla')} kind="plain" small onPress={() => void finish('settings')} style={{ alignSelf: 'flex-start', paddingHorizontal: 0 }} />
+              </View>
+            )}
+          </View>
+        ) : (
+          <Text variant="caption" color={t.tertiary} style={{ marginTop: 14 }}>
+            {tx('Kaydırarak ilerleyin')}
+          </Text>
+        )}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { flexGrow: 1, alignItems: 'center', paddingHorizontal: 24 },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 24, marginBottom: 10 },
+  topRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  page: { flexGrow: 1, alignItems: 'center', paddingHorizontal: 24, paddingTop: 10, paddingBottom: 16 },
   column: { width: '100%', maxWidth: 460 },
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 22 },
   card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, padding: 14, overflow: 'hidden' },
   paper: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.sm + 2, paddingHorizontal: 12, paddingVertical: 10 },
   arrowRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 12 },
@@ -189,7 +245,8 @@ const styles = StyleSheet.create({
   result: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.sm + 2, padding: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   circle: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5 },
-  dots: { flexDirection: 'row', gap: 8, marginTop: 20 },
-  buttons: { flexDirection: 'row', gap: 10, marginTop: 24 },
+  footer: { alignItems: 'center', paddingHorizontal: 24, paddingTop: 6 },
+  dots: { flexDirection: 'row', gap: 8, marginTop: 8 },
+  actions: { marginTop: 18, gap: 10, width: '100%', maxWidth: 460 },
   note: { borderRadius: radius.md, padding: 12, marginTop: 6 },
 });
