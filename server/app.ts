@@ -272,6 +272,64 @@ export function createHandler(deps: Deps) {
     return deps.freeAi;
   }
 
+  /**
+   * Ucretsiz plan AKIS cevabi (SSE). onStart (ilk metin parcasi) gelince SSE
+   * basligi yazilir; her parca "data:{delta}", sonunda "data:{done}" gider.
+   *  - Ilk parcadan ONCE olusan hata firlatilir; baslik yazilmaz, disaridaki
+   *    isleyici JSON hata doner (istemci akissiz "/v1/answer" ucuna gecebilir,
+   *    cift sayim olmaz: sayaclar bu asamada bir kez islemistir).
+   *  - Ilk parcadan SONRA olusan hata "data:{error}" olarak yazilir, akis
+   *    kapatilir ve yine firlatilir; ana isleyici basligi yazili gorur, govdeyi
+   *    tekrar yazmaz.
+   */
+  async function streamFree(
+    res: ServerResponse,
+    cors: Record<string, string>,
+    free: FreeAi,
+    input: AnswerInput,
+    live: { sources: { title: string; url: string }[] } | null,
+  ): Promise<void> {
+    let headWritten = false;
+    const writeHead = () => {
+      res.writeHead(200, {
+        ...SECURITY_HEADERS,
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-store',
+        // Vekil/ara sunucular akisi tamponlamasin.
+        'X-Accel-Buffering': 'no',
+        ...cors,
+      });
+      headWritten = true;
+    };
+    const emit = (ev: unknown) => {
+      try {
+        res.write(`data: ${JSON.stringify(ev)}\n\n`);
+      } catch {
+        /* baglanti kapandi */
+      }
+    };
+    const onStart = () => {
+      if (!headWritten) writeHead();
+    };
+    try {
+      const { model: used, ...out } = await free.answerStream(input, onStart, (piece) => {
+        if (headWritten) emit({ delta: piece });
+      });
+      if (!headWritten) writeHead(); // delta hic gelmedi ama hata da yok (cok nadir): akisi yine de ac
+      const merged = withLiveSources({ answer: out.answer, sources: out.sources }, live);
+      emit({ done: true, sources: merged.sources ?? [], answeredBy: free.label(used ?? input.model) });
+      res.end();
+    } catch (e) {
+      if (headWritten) {
+        // Ilk parcadan sonra hata: istemciye SSE hata olayi yaz, akisi kapat, yine firlat.
+        const he = e instanceof AiError ? mapAiError(e) : e instanceof HttpError ? e : new HttpError(502, 'Yapay zeka hizmetine şu an ulaşılamıyor.', 'upstream');
+        emit({ error: he.message, code: he.code });
+        res.end();
+      }
+      throw e;
+    }
+  }
+
   // Bellek ici misafir sayaci (veritabani sayaci verilmediginde; testler ve kisisel sunucu).
   const guestCounts = new Map<string, number>();
 
@@ -360,7 +418,7 @@ export function createHandler(deps: Deps) {
     }
 
     const knownGet = path === '/v1/me' || path === '/v1/models';
-    const knownPost = ['/v1/analyze', '/v1/answer', '/v1/subscription/refresh'].includes(path);
+    const knownPost = ['/v1/analyze', '/v1/answer', '/v1/answer/stream', '/v1/subscription/refresh'].includes(path);
     const knownDelete = path === '/v1/account';
     if (!knownGet && !knownPost && !knownDelete) throw new HttpError(404, 'Bulunamadı.', 'not_found');
     if ((knownGet && method !== 'GET') || (knownPost && method !== 'POST') || (knownDelete && method !== 'DELETE')) {
@@ -378,8 +436,9 @@ export function createHandler(deps: Deps) {
         send(res, 200, { plan: 'free', guest: true, freeTier: free.freeTier, models: list.map((m) => ({ id: m.id, label: free.label(m.id), free: true })) }, cors);
         return { status: 200, uid: user.id };
       }
-      if (path !== '/v1/analyze' && path !== '/v1/answer') throw new HttpError(403, 'Bu işlem için ücretsiz üye olun.', 'guest');
+      if (path !== '/v1/analyze' && path !== '/v1/answer' && path !== '/v1/answer/stream') throw new HttpError(403, 'Bu işlem için ücretsiz üye olun.', 'guest');
       const kind = path === '/v1/analyze' ? 'analyze' : 'answer';
+      const wantStream = path === '/v1/answer/stream';
       await rate(user, 'other');
       checkFreeRegion(req);
       const parsed = (kind === 'analyze' ? AnalyzeSchema : AnswerSchema).safeParse(await readJson(req, kind === 'analyze' ? cfg.maxBodyBytes : 256 * 1024));
@@ -394,9 +453,14 @@ export function createHandler(deps: Deps) {
           const { model: used, ...out } = await free.analyze({ ...(input as Omit<AnalyzeInput, 'model'>), model });
           send(res, 200, { ...out, readBy: free.label(used ?? model) }, cors);
         } else {
-          const live = await liveFor((input as Omit<AnswerInput, 'model'>).question, (input as Omit<AnswerInput, 'model'>).kind);
-          const { model: used, ...out } = await free.answer({ ...(input as Omit<AnswerInput, 'model'>), model, liveData: live?.text });
-          send(res, 200, { ...withLiveSources(out, live), answeredBy: free.label(used ?? model) }, cors);
+          const ai = { ...(input as Omit<AnswerInput, 'model'>), model };
+          const live = await liveFor(ai.question, ai.kind);
+          if (wantStream) {
+            await streamFree(res, cors, free, { ...ai, liveData: live?.text }, live);
+          } else {
+            const { model: used, ...out } = await free.answer({ ...ai, liveData: live?.text });
+            send(res, 200, { ...withLiveSources(out, live), answeredBy: free.label(used ?? model) }, cors);
+          }
         }
       } catch (e) {
         await refundGuestTurn(user, kind);
@@ -459,7 +523,15 @@ export function createHandler(deps: Deps) {
       }
       return { status: 200, uid: user.id };
     }
-    // /v1/answer
+    // /v1/answer ve /v1/answer/stream
+    const wantStream = path === '/v1/answer/stream';
+    // Pro/Claude icin akis yok: istemci akissiz uca donsun. HENUZ SAYAC ISLEMEDEN
+    // (admit/rate oncesi) donuyoruz; boylece istemci /v1/answer'i cagirinca kullanim
+    // yalnizca bir kez sayilir.
+    if (wantStream && plan === 'pro' && deps.ai) {
+      send(res, 409, { code: 'no_stream' }, cors);
+      return { status: 409, uid: user.id };
+    }
     if (viaFree && deps.freeAi) await admit(plan === 'pro' ? 'pro' : 'answer');
     await rate(user, 'answer', plan);
     if (plan === 'free' || !deps.ai) checkFreeRegion(req);
@@ -473,8 +545,12 @@ export function createHandler(deps: Deps) {
     } else {
       const free = requireFreeAi();
       const model = await free.resolveModel(wanted);
-      const { model: used, ...out } = await free.answer({ ...input, model, liveData: live?.text });
-      send(res, 200, { ...withLiveSources(out, live), answeredBy: free.label(used ?? model) }, cors);
+      if (wantStream) {
+        await streamFree(res, cors, free, { ...input, model, liveData: live?.text }, live);
+      } else {
+        const { model: used, ...out } = await free.answer({ ...input, model, liveData: live?.text });
+        send(res, 200, { ...withLiveSources(out, live), answeredBy: free.label(used ?? model) }, cors);
+      }
     }
     return { status: 200, uid: user.id };
   }

@@ -141,37 +141,88 @@ function toNodeRequest(req: Request, ip: string): IncomingMessage {
   } as unknown as IncomingMessage;
 }
 
-/** Isleyicinin yazdigi yaniti toplayip Deno yanitina cevirir. */
+/**
+ * Isleyicinin yazdigi yaniti Deno yanitina cevirir. Yanit, baslik yazildigi anda
+ * (writeHead) bir AKIS govdesiyle hazir olur; sonraki write() cagrilari govdeye
+ * eklenir, end() akisi kapatir. Tamponlanan (buffered) yanitlarda writeHead ve
+ * end ayni anda calistigi icin davranis eskisiyle aynidir (tek parca govde);
+ * SSE yanitlarinda ise parcalar geldikce istemciye akar.
+ */
 function collectResponse(): { res: ServerResponse; done: Promise<Response> } {
   let status = 200;
   const headers = new Headers();
-  let resolve!: (r: Response) => void;
-  const done = new Promise<Response>((r) => (resolve = r));
+  let resolveHead!: (r: Response) => void;
+  const done = new Promise<Response>((r) => (resolveHead = r));
+  const encoder = new TextEncoder();
+  let controller: ReadableStreamDefaultController<Uint8Array> | null = null;
+  let headsent = false;
+  let closed = false;
+
+  const openHead = () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        controller = c;
+      },
+      cancel() {
+        closed = true;
+      },
+    });
+    resolveHead(new Response(status === 204 ? null : body, { status, headers }));
+  };
+  const enqueue = (s: string) => {
+    if (controller && !closed) {
+      try {
+        controller.enqueue(encoder.encode(s));
+      } catch {
+        /* akis kapandi */
+      }
+    }
+  };
+
   const res = {
     headersSent: false,
     setHeader(k: string, v: string | number) {
-      headers.set(k, String(v));
+      if (!headsent) headers.set(k, String(v));
     },
     writeHead(s: number, h?: Record<string, string>) {
+      if (headsent) return this;
       status = s;
       for (const [k, v] of Object.entries(h ?? {})) headers.set(k, String(v));
+      headsent = true;
       this.headersSent = true;
+      openHead();
       return this;
     },
+    write(chunk: string) {
+      if (!headsent) this.writeHead(status);
+      enqueue(String(chunk));
+      return true;
+    },
     end(body?: string) {
-      resolve(new Response(status === 204 || body === undefined ? null : body, { status, headers }));
+      if (!headsent) this.writeHead(status);
+      if (body !== undefined && body !== null && status !== 204) enqueue(String(body));
+      if (controller && !closed) {
+        try {
+          controller.close();
+        } catch {
+          /* zaten kapali */
+        }
+        closed = true;
+      }
     },
   };
   return { res: res as unknown as ServerResponse, done };
 }
 
-Deno.serve(async (req, info) => {
+const serverError = () =>
+  new Response(JSON.stringify({ error: 'Sunucu hatası.' }), { status: 500, headers: { 'content-type': 'application/json; charset=utf-8' } });
+
+Deno.serve((req, info) => {
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || info?.remoteAddr?.hostname || 'unknown';
   const { res, done } = collectResponse();
-  await handler(toNodeRequest(req, ip), res);
-  return Promise.race([
-    done,
-    // Isleyici yanit yazmadan bittiyse (beklenmez) bos 500 donulur.
-    new Promise<Response>((r) => setTimeout(() => r(new Response(JSON.stringify({ error: 'Sunucu hatası.' }), { status: 500 })), 0)),
-  ]);
+  // Isleyici bir baslik yazar yazmaz (writeHead) 'done' cozulur ve govde akmaya
+  // baslar; isleyici akisa yazmayi arka planda surdurur. Hic baslik yazmadan
+  // biterse (beklenmez) 500 donulur.
+  const finished = handler(toNodeRequest(req, ip), res).then(serverError, serverError);
+  return Promise.race([done, finished]);
 });

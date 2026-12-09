@@ -102,6 +102,14 @@ export const ANSWER_SYSTEM = `You are the research assistant inside a meeting-no
 - If you are not sure, say so briefly instead of guessing.
 - For a research request, give a compact overview and what to look at next.`;
 
+/**
+ * Internet aramasi o an kullanilamadiginda (kota yok / dolu) kullanici mesajinin
+ * sonuna eklenen not: model degismeyen bilgileri kendi bilgisinden verir, ama
+ * degisen rakamlari (fiyat, kur) uydurmaz.
+ */
+export const NO_SEARCH_NOTE =
+  'Internet search is not available right now. Answer from your own knowledge only for facts that do not change. Do not give current prices, exchange rates or other changing figures from memory: use the live data above if there is any, otherwise say you could not get the current figure and where to check it.';
+
 export function answerUserText(input: AnswerInput): string {
   const p = input.profile;
   const about = [p.name, p.role].filter(Boolean).join(', ');

@@ -390,12 +390,28 @@ function QuestionCard({ noteId, insight, fresh }: { noteId: string; insight: Ins
       {open && (
         <View style={{ marginTop: 8, marginLeft: 30 }}>
           {answering ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <ActivityIndicator size="small" color={t.secondary} />
-              <Text variant="subhead" color={t.secondary}>
-                {tx('Cevap hazırlanıyor…')}
-              </Text>
-            </View>
+            // Akis: cevap parca parca geldikce burada yazilir; henuz parca
+            // gelmediyse "hazirlaniyor" gosterilir.
+            insight.answer ? (
+              <>
+                <Text variant="subhead" selectable style={{ lineHeight: 21 }}>
+                  {insight.answer}
+                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
+                  <ActivityIndicator size="small" color={t.secondary} />
+                  <Text variant="footnote" color={t.secondary}>
+                    {tx('Yazıyor…')}
+                  </Text>
+                </View>
+              </>
+            ) : (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <ActivityIndicator size="small" color={t.secondary} />
+                <Text variant="subhead" color={t.secondary}>
+                  {tx('Cevap hazırlanıyor…')}
+                </Text>
+              </View>
+            )
           ) : insight.status === 'answered' && insight.answer && insight.reported ? (
             <Text variant="footnote" color={t.secondary}>
               {tx('Bu cevabı bildirdiniz ve gizlendi. Yeniden sormak için "Tekrar sor"a dokunun.')}

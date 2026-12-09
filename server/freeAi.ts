@@ -27,6 +27,7 @@ import {
   withGeminiFallback,
 } from '../src/ai/gemini';
 import { AiError } from '../src/ai/aiError';
+import { streamGeminiAnswer } from './geminiStream';
 import { modelLabel } from '../src/ai/models';
 import type { AnalysisResult, AnalyzeInput, AnswerInput, AnswerResult } from '../src/ai/schema';
 
@@ -40,6 +41,12 @@ export interface FreeAi {
   /** model: istek o model yogun oldugu icin baska bir modelle yapildiysa kullanilan model. */
   analyze(input: AnalyzeInput): Promise<AnalysisResult & { model?: string }>;
   answer(input: AnswerInput): Promise<AnswerResult & { model?: string }>;
+  /**
+   * Cevabi AKIS halinde uretir. onStart ilk metin parcasi gelince BIR KEZ
+   * cagrilir (sunucu SSE basligini o an yazar); onDelta her metin PARCASIYLA
+   * cagrilir. Ilk parcadan onceki hatalar normal sekilde firlar.
+   */
+  answerStream(input: AnswerInput, onStart: () => void, onDelta: (piece: string) => void): Promise<AnswerResult & { model?: string }>;
 }
 
 const HOUR = 3_600_000;
@@ -121,6 +128,32 @@ export function geminiFreeAi(opts: {
       const { result, model } = await withKey((c, scope) => withGeminiFallback(order, (m) => answerWithGemini(c, { ...input, model: m, mcpServers: [] }), now, scope));
       const { searched: _searched, ...answer } = result;
       return { ...answer, model };
+    },
+    // Akis cevabi: once Google aramasiyla denenir; arama kotasi yoksa (ve henuz
+    // hicbir parca gonderilmediyse) ayni istek aramasiz tekrarlanir. Anahtar
+    // dagitimi ve yogun modelden siradakine gecis buffered yolla aynidir.
+    async answerStream(input, onStart, onDelta) {
+      const order = geminiFallbackOrder((await models()).map((m) => m.id), input.model);
+      let started = false;
+      const start = () => {
+        if (!started) {
+          started = true;
+          onStart();
+        }
+      };
+      const attempt = (search: boolean) =>
+        withKey((c, scope) => withGeminiFallback(order, (m) => streamGeminiAnswer(c, { ...input, model: m }, search, start, onDelta), now, scope));
+      try {
+        const { result, model } = await attempt(input.webSearch);
+        return { ...result, model };
+      } catch (e) {
+        // Arama kotasi yoksa ve daha hicbir parca gitmediyse aramasiz dene.
+        if (input.webSearch && !started && e instanceof AiError && e.code === 'quota') {
+          const { result, model } = await attempt(false);
+          return { ...result, model };
+        }
+        throw e;
+      }
     },
   };
 }

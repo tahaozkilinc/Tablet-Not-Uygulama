@@ -50,7 +50,8 @@ import {
 import { modelLabel } from './models';
 import { analyzeWithOpenAi, answerWithOpenAi, makeOpenAiClient, pingOpenAi } from './openai';
 import { McpClient, McpError, type McpToolInfo } from './mcpClient';
-import { analyzeRemote, answerRemote, listModelsRemote } from './remote';
+import { analyzeRemote, answerRemote, answerStreamRemote, listModelsRemote, StreamUnsupported } from './remote';
+import { answerStreamWithGemini } from './streamClient';
 import { buildArguments, buildResearchPrompt, effectiveResearchMode, extractAnswer, isAllowedMcpUrl, pickDefaultTool } from './research';
 import type { AnalysisResult, AnalyzeInput, AnswerInput, AnswerResult, PersonalContext } from './schema';
 import { friendlyMessage } from '@/lib/errors';
@@ -239,6 +240,52 @@ async function callAnswer(input: Omit<AnswerInput, 'model' | 'mcpServers'>): Pro
   }
   const { makeClaudeClient, answerWithClaude } = await import('./claude');
   return answerWithClaude(makeClaudeClient(key), { ...input, model: s.claudeModel, mcpServers });
+}
+
+/**
+ * Soru cevabini AKIS (streaming) halinde dondurur: her parca geldiginde onDelta
+ * o ana kadarki TUM cevapla cagrilir (arayuz dogrudan gosterir). Akis
+ * yapilamayan her durumda sessizce bugunku akissiz cevaba (callAnswer) doner,
+ * boylece hicbir gerileme olmaz:
+ *  - Ucretsiz plan (Hatt): sunucuda akis ucu yoksa ya da Pro/Claude ise.
+ *  - Kendi Gemini anahtari: akis ilk parcadan once basarisiz olursa.
+ *  - Kendi sunucunuz / OpenAI / Claude: akis yok, dogrudan akissiz cevap.
+ */
+async function callAnswerStream(
+  input: Omit<AnswerInput, 'model' | 'mcpServers'>,
+  onDelta: (full: string) => void,
+): Promise<AnswerResult> {
+  const s = getSettings();
+  if (!ownAi()) {
+    try {
+      return await retryWhenBusy(async () => answerStreamRemote(config.apiUrl, await accountToken(), { ...input, model: '', mcpServers: [] }, onDelta));
+    } catch (e) {
+      if (e instanceof StreamUnsupported) return callAnswer(input);
+      throw e;
+    }
+  }
+  if (s.provider === 'gemini') {
+    const key = await getApiKey('gemini');
+    if (!key) throw new AiError(tx('Yapay zeka bağlantısı yok. Ayarlar > Yapay zeka bölümünden anahtar girin.'), 'auth');
+    const client = makeGeminiClient(key);
+    let delivered = false;
+    const relay = (full: string) => {
+      delivered = true;
+      onDelta(full);
+    };
+    try {
+      const { result, model } = await runGemini((m) => answerStreamWithGemini(client, { ...input, model: m, mcpServers: [] }, relay));
+      const { searched, ...answer } = result;
+      const label = geminiLabel(model) + (input.webSearch && !searched ? tx(' · internette aranmadı') : '');
+      return { ...answer, answeredBy: label } as AnswerResult;
+    } catch (e) {
+      // Ilk parca gorunmeden basarisiz oldu: tamamen test edilmis akissiz yola don.
+      if (!delivered) return callAnswer(input);
+      throw e;
+    }
+  }
+  // Kendi sunucunuz, OpenAI ya da Claude: akis uygulanmadi; akissiz cevap verilir.
+  return callAnswer(input);
 }
 
 /** Ayarlar ekranindaki "Baglantiyi test et": jeton harcamadan anahtari dogrular. */
@@ -729,11 +776,14 @@ export async function answerInsight(noteId: string, insightId: string): Promise<
       noteTitle: note.title,
     };
     // MCP baglantisi seciliyse soru kullanicinin kendi yapay zekasina gider;
-    // degilse notu okuyan yapay zeka web aramasiyla cevaplar.
+    // degilse notu okuyan yapay zeka web aramasiyla cevaplar. Yerlesik yolda
+    // cevap AKIS halinde gelir: her parca geldikce panelde yazilir.
     const res =
       researchMode() === 'mcp'
         ? await researchViaMcp(req)
-        : await callAnswer({ ...req, now: nowContext(), webSearch: s.webSearch, profile: promptProfile(s) });
+        : await callAnswerStream({ ...req, now: nowContext(), webSearch: s.webSearch, profile: promptProfile(s) }, (full) =>
+            patchInsight(noteId, insightId, { status: 'answering', answer: full, sources: undefined, reported: false }),
+          );
     patchInsight(noteId, insightId, {
       status: 'answered',
       reported: false,

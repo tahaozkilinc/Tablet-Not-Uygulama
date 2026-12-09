@@ -82,6 +82,13 @@ vi.mock('../src/ai/remote', () => ({
     if (!online) throw new AiError('Sunucuya baglanilamadi.', 'network');
     return { answer: 'Yuzde 20', sources: [] };
   },
+  // Cevap yolu artik AKIS kullanir: cevrimdisi ag hatasi verir, cevrimici parcayi yazar.
+  answerStreamRemote: async (_base: string, _token: string, _input: unknown, onDelta: (full: string) => void) => {
+    if (!online) throw new AiError('Sunucuya baglanilamadi.', 'network');
+    onDelta('Yuzde 20');
+    return { answer: 'Yuzde 20', sources: [] };
+  },
+  StreamUnsupported: class StreamUnsupported extends Error {},
   listModelsRemote: async () => [],
 }));
 

@@ -18,11 +18,12 @@
  */
 import { AiError } from './aiError';
 import { explainProviderError } from './keys';
-import { ANALYZE_SYSTEM, ANSWER_SYSTEM, analyzeUserText, answerUserText, legendText } from './prompts';
+import { ANALYZE_SYSTEM, ANSWER_SYSTEM, NO_SEARCH_NOTE, analyzeUserText, answerUserText, legendText } from './prompts';
 import { ANALYSIS_JSON_SCHEMA, type AnalysisResult, type AnalyzeInput, type AnswerInput, type AnswerResult, parseAnalysis } from './schema';
 import { tx } from '../i18n';
 
-const BASE = 'https://generativelanguage.googleapis.com/v1beta';
+export const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+const BASE = GEMINI_BASE;
 
 export interface GeminiClient {
   apiKey: string;
@@ -60,7 +61,7 @@ interface GenerateResponse {
   promptFeedback?: { blockReason?: string };
 }
 
-class GeminiHttpError extends Error {
+export class GeminiHttpError extends Error {
   constructor(
     public status: number,
     message: string,
@@ -113,6 +114,15 @@ const MODEL_ID = /^[a-z0-9][a-z0-9.-]{1,80}$/;
 function modelPath(model: string): string {
   if (!MODEL_ID.test(model)) throw new AiError(tx('Geçersiz model adı.'), 'other');
   return `/models/${model}:generateContent`;
+}
+
+/**
+ * Akis (streaming) icin model yolu: ":streamGenerateContent?alt=sse". Model adi
+ * ayni kati bicimle dogrulanir (adres enjeksiyonu engellenir).
+ */
+export function geminiStreamPath(model: string): string {
+  if (!MODEL_ID.test(model)) throw new AiError(tx('Geçersiz model adı.'), 'other');
+  return `/models/${model}:streamGenerateContent?alt=sse`;
 }
 
 export function toGeminiError(err: unknown): AiError {
@@ -311,9 +321,6 @@ export async function analyzeWithGemini(client: GeminiClient, input: AnalyzeInpu
 // 429 doner). Boyle bir anahtarda bir saat boyunca aramasiz cevaplanir.
 const SEARCH_OFF_MS = 60 * 60_000;
 const searchOffUntil = new Map<string, number>();
-
-const NO_SEARCH_NOTE =
-  'Internet search is not available right now. Answer from your own knowledge only for facts that do not change. Do not give current prices, exchange rates or other changing figures from memory: use the live data above if there is any, otherwise say you could not get the current figure and where to check it.';
 
 /**
  * searched: false ise cevap internette aranmadan (modelin kendi bilgisiyle)
