@@ -90,6 +90,41 @@ describe('Gemini ile okuma', () => {
   });
 });
 
+describe('Gemini okuma: dusunme kapatma (hiz)', () => {
+  beforeEach(() => resetGeminiCooldown());
+
+  it('analizde dusunme kapatilir (thinkingBudget: 0)', async () => {
+    mockFetch(() => ok(JSON.stringify(ANALYSIS)));
+    await analyzeWithGemini(makeGeminiClient(KEY), input);
+    expect(calls[0].body.generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
+  });
+
+  it('dusunme ayarini tanimayan model: alansiz tekrar denenir ve o model bir daha alanli cagrilmaz', async () => {
+    mockFetch((_url, body) =>
+      body.generationConfig?.thinkingConfig
+        ? { status: 400, json: { error: { code: 400, status: 'INVALID_ARGUMENT', message: 'Unknown name "thinking_config": Cannot find field.' } } }
+        : ok(JSON.stringify(ANALYSIS)),
+    );
+    const r = await analyzeWithGemini(makeGeminiClient(KEY), input);
+    expect(r.title).toBe('Bütçe toplantısı');
+    // Ilk istek dusunme ile (400), ikincisi alansiz (basari).
+    expect(calls).toHaveLength(2);
+    expect(calls[0].body.generationConfig.thinkingConfig).toBeTruthy();
+    expect(calls[1].body.generationConfig.thinkingConfig).toBeUndefined();
+    // Ayni model icin sonraki istek dogrudan alansiz gider (tek cagri).
+    calls = [];
+    await analyzeWithGemini(makeGeminiClient(KEY), input);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body.generationConfig.thinkingConfig).toBeUndefined();
+  });
+
+  it('dusunmeyle ilgisiz bir 400 (gecersiz anahtar) tekrar denenmez', async () => {
+    mockFetch(() => ({ status: 400, json: { error: { code: 400, status: 'INVALID_ARGUMENT', message: 'API key not valid. Please pass a valid API key.' } } }));
+    await expect(analyzeWithGemini(makeGeminiClient(KEY), input)).rejects.toMatchObject({ code: 'auth' });
+    expect(calls).toHaveLength(1);
+  });
+});
+
 describe('Gemini ile cevaplama', () => {
   it('Google aramasini acar ve kaynaklari dondurur', async () => {
     mockFetch(() =>

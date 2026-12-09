@@ -69,8 +69,12 @@ class GeminiHttpError extends Error {
   }
 }
 
-/** Tek bir model denemesinin en uzun suresi; asilirsa siradaki modele gecilir. */
-const TIMEOUT = { ping: 12_000, analyze: 25_000, answer: 25_000 };
+/**
+ * Tek bir model denemesinin en uzun suresi; asilirsa siradaki modele gecilir.
+ * Yogun bir model cevap vermeyince kullanici uzun uzun beklemesin diye kisa
+ * tutulur; saglikli cevaplar zaten bunun cok altinda doner.
+ */
+const TIMEOUT = { ping: 12_000, analyze: 18_000, answer: 20_000 };
 
 async function call<T>(c: GeminiClient, path: string, body?: unknown, timeoutMs = c.timeoutMs): Promise<T> {
   // AbortSignal.timeout her platformda yok; zamanlayiciyla iptal edilir.
@@ -210,10 +214,11 @@ export async function withGeminiFallback<T>(
   throw last;
 }
 
-/** Testler icin: dinlenen modelleri ve kapali aramayi sifirlar. */
+/** Testler icin: dinlenen modelleri, kapali aramayi ve dusunme-kapali listesini sifirlar. */
 export function resetGeminiCooldown(): void {
   busyUntil.clear();
   searchOffUntil.clear();
+  analyzeNoThink.clear();
 }
 
 /** Kisa bir deneme istegi (anahtar ve kota dogrulamasi). */
@@ -237,6 +242,38 @@ function stripFences(t: string): string {
   return t.trim().replace(/^```(?:json)?\s*/i, '').replace(/```$/, '').trim();
 }
 
+/**
+ * Flash modelleri cevaptan once varsayilan olarak "dusunur"; yapisal okuma (OCR)
+ * icin bunun faydasi yok, sadece gecikme ekler. Bu yuzden analizde dusunme
+ * kapatilir (thinkingBudget: 0). Bazi modeller bu alani tanimayabilir: dusunmeyle
+ * ilgili bir 400 donerse o model bir daha denenmeden alansiz cagrilir.
+ */
+const analyzeNoThink = new Set<string>();
+
+async function requestGeminiAnalysis(client: GeminiClient, model: string, parts: Part[]): Promise<GenerateResponse> {
+  const path = modelPath(model);
+  const body = (disableThinking: boolean) => ({
+    contents: [{ role: 'user', parts }],
+    systemInstruction: { parts: [{ text: ANALYZE_SYSTEM }] },
+    generationConfig: {
+      responseMimeType: 'application/json',
+      responseJsonSchema: ANALYSIS_JSON_SCHEMA,
+      temperature: 0.2,
+      ...(disableThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+    },
+  });
+  if (analyzeNoThink.has(model)) return call<GenerateResponse>(client, path, body(false), TIMEOUT.analyze);
+  try {
+    return await call<GenerateResponse>(client, path, body(true), TIMEOUT.analyze);
+  } catch (err) {
+    if (err instanceof GeminiHttpError && err.status === 400 && /thinking/i.test(err.message)) {
+      analyzeNoThink.add(model);
+      return call<GenerateResponse>(client, path, body(false), TIMEOUT.analyze);
+    }
+    throw err;
+  }
+}
+
 export async function analyzeWithGemini(client: GeminiClient, input: AnalyzeInput): Promise<AnalysisResult> {
   const parts: Part[] = [];
   const sheet = input.personal.calibrationSheet;
@@ -247,11 +284,7 @@ export async function analyzeWithGemini(client: GeminiClient, input: AnalyzeInpu
   for (const img of input.pageImages) parts.push({ inlineData: { mimeType: 'image/png', data: img } });
   parts.push({ text: analyzeUserText(input) });
   try {
-    const response = await call<GenerateResponse>(client, modelPath(input.model), {
-      contents: [{ role: 'user', parts }],
-      systemInstruction: { parts: [{ text: ANALYZE_SYSTEM }] },
-      generationConfig: { responseMimeType: 'application/json', responseJsonSchema: ANALYSIS_JSON_SCHEMA, temperature: 0.2 },
-    }, TIMEOUT.analyze);
+    const response = await requestGeminiAnalysis(client, input.model, parts);
     const text = textOf(response);
     if (!text) {
       const reason = response.candidates?.[0]?.finishReason ?? response.promptFeedback?.blockReason;
