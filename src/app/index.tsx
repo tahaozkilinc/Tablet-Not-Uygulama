@@ -23,6 +23,7 @@ import { type SearchHit, searchNotes } from '@/lib/searchCore';
 import { useIntroDone } from '@/lib/launch';
 import { createNote, deleteNote, loadAllNotes, useNoteList } from '@/lib/notes';
 import { syncSoon } from '@/lib/noteSync';
+import { useOnline } from '@/lib/online';
 import { useSettings } from '@/lib/settings';
 import { askStartupPermissions } from '@/lib/startupPermissions';
 import type { Note, NoteMeta } from '@/lib/types';
@@ -34,6 +35,7 @@ export default function NotesScreen() {
   const { width } = useWindowDimensions();
   const list = useNoteList();
   const guest = useIsGuest();
+  const online = useOnline();
   const settings = useSettings();
   const calibration = useCalibration();
   const progress = calibrationProgress(calibration);
@@ -175,8 +177,24 @@ export default function NotesScreen() {
         />
       </View>
 
-      {((progress < 1 && !guest) || !aiReady || planNotice || guest) && (
+      {(!online || (progress < 1 && !guest) || !aiReady || planNotice || guest) && (
         <View style={styles.banners}>
+          {/* Cevrimdisi: hata degil; yazmaya devam, notlar kaydedilir. Guven veren sakin bir bilgi. */}
+          {!online && (
+            <View style={[styles.banner, { backgroundColor: t.surface, borderColor: t.border }]} accessibilityLiveRegion="polite">
+              <View style={[styles.bannerIcon, { backgroundColor: t.accentSoft }]}>
+                <Icon name="wifiOff" color={t.accent} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text variant="headline">{tx('Çevrimdışısınız')}</Text>
+                <Text variant="footnote" color={t.secondary}>
+                  {guest
+                    ? tx('Yazmaya devam edin; notlarınız bu cihaza kaydediliyor. İnternet gelince okunur.')
+                    : tx('Yazmaya devam edin; notlarınız kaydediliyor. İnternet gelince hesabınıza eşitlenir ve okunur.')}
+                </Text>
+              </View>
+            </View>
+          )}
           {/* Misafir: kalan soru hakki ve ucretsiz uyelik */}
           {guest && profile?.guest && (
             <View style={[styles.banner, { backgroundColor: t.surface, borderColor: profile.guestLeft ? t.border : t.danger }]}>

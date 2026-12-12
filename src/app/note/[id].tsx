@@ -552,7 +552,7 @@ export default function NoteScreen() {
         ? tx('Sorunuzun cevabı geldi')
         : tx('{0} sorunun cevabı geldi', unseen.length)
       : status === 'offline'
-        ? tx('İnternet yok. Bağlantı gelince not okunacak.')
+        ? tx('İnternet yok. Notunuz kaydedildi, bağlantı gelince okunacak.')
         : status === 'error'
         ? tx('Okunamadı')
         : status === 'answering'
@@ -608,7 +608,7 @@ export default function NoteScreen() {
               ? tx('Cevap geldi')
               : tx('{0} cevap geldi', unseen.length)
             : status === 'offline'
-              ? tx('İnternet yok')
+              ? tx('Kaydedildi')
               : status === 'error'
               ? tx('Okunamadı')
               : status === 'answering'
@@ -775,7 +775,7 @@ export default function NoteScreen() {
                 <View style={[styles.pill, { backgroundColor: t.surface, borderColor: t.border, borderWidth: StyleSheet.hairlineWidth }]} accessibilityLiveRegion="polite">
                   <Icon name="wifiOff" size={18} color={t.secondary} />
                   <Text variant="subhead" color={t.label}>
-                    {tx('İnternet yok. Bağlantı gelince not okunacak.')}
+                    {tx('İnternet yok. Notunuz kaydedildi, bağlantı gelince okunacak.')}
                   </Text>
                 </View>
               ) : readState.state === 'error' ? (

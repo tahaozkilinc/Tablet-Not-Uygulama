@@ -7,15 +7,21 @@
  * geri geldigi ani haber verir.
  */
 import * as Network from 'expo-network';
+import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
 
 let online = true;
 let started = false;
+/** Yalnizca baglanti GERI geldiginde calisan dinleyiciler (bekleyen isler, esitleme). */
 const listeners = new Set<() => void>();
+/** Her durum degisiminde (hem kesilme hem donus) calisan dinleyiciler (arayuz gostergeleri). */
+const statusListeners = new Set<(online: boolean) => void>();
 
 function set(next: boolean) {
+  if (next === online) return;
   const cameBack = next && !online;
   online = next;
+  statusListeners.forEach((l) => l(next));
   if (cameBack) listeners.forEach((l) => l());
 }
 
@@ -28,6 +34,24 @@ export function isOnline(): boolean {
 export function onOnline(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+/** Her baglanti durumu degisiminde (kesilme ve donus) cagrilir. */
+export function onStatus(listener: (online: boolean) => void): () => void {
+  statusListeners.add(listener);
+  return () => statusListeners.delete(listener);
+}
+
+/** Arayuz icin: guncel baglanti durumunu dinleyen React hook'u. */
+export function useOnline(): boolean {
+  return useSyncExternalStore(
+    (cb) => {
+      startOnlineWatch();
+      return onStatus(cb);
+    },
+    () => online,
+    () => online,
+  );
 }
 
 /** Ag durumu: bagli degilse ya da internete ulasilamiyorsa cevrimdisi sayilir. */
