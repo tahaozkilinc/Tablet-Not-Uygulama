@@ -1,0 +1,8 @@
+# Supabase CLI ayarlari (yalnizca Edge Function yayini icin gerekenler).
+project_id = "rhbxhdxvluampupvbvwu"
+
+[functions.hatt-api]
+# Oturum belirteci fonksiyonun icinde dogrulanir (server/auth.ts); tarayicinin
+# CORS on istegi belirtec tasimadigi icin agecit dogrulamasi kapalidir.
+verify_jwt = false
+entrypoint = "./functions/hatt-api/index.js"
