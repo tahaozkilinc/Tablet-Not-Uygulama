@@ -17,6 +17,7 @@ import { Tip } from '@/components/Tip';
 import { Button, IconButton, Text } from '@/components/ui';
 import { Icon } from '@/components/Icon';
 import { featuresActive } from '@/lib/account';
+import { useAndroidBack } from '@/lib/back';
 import { setVisibleNote } from '@/lib/answerNotify';
 import { isAnswerable } from '@/lib/insights';
 import { confirm, notify } from '@/lib/confirm';
@@ -79,6 +80,9 @@ export default function NoteScreen() {
   const [hist, setHist] = useState({ undo: 0, redo: 0 });
   const syncHist = () => setHist({ undo: undoStack.current.length, redo: redoStack.current.length });
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Surekli yazarken okumanin en gec yapilacagi an. Her darbede zamanlayici sifirlandigi
+  // icin bu ust sinir olmadan hic okunmazdi; 0 ise acik bir pencere yok.
+  const readDueAt = useRef(0);
   // Kullanici okumayi durdurdu: yeni yazi gelene kadar (sayfadan cikarken de) okunmaz.
   const readStopped = useRef(false);
 
@@ -143,9 +147,16 @@ export default function NoteScreen() {
     // Klavyeyle yazilan bir satir da "yeterince yeni yazi" sayilir.
     const freshTyped = n ? (n.texts ?? []).some((x) => x.t > since && x.text.trim()) : false;
     const delay = fresh >= 5 || freshTyped || !n?.analysis ? secs : Math.max(secs, 15);
+    // Ust sinir: kullanici durmadan yazsa bile ilk yeni yazidan en gec bu kadar sonra
+    // arka planda okunur ve bulunan sorular cevaplanir (yazmaya devam edilebilir).
+    const now = Date.now();
+    const maxWait = Math.max(secs * 3, 18) * 1000;
+    if (!readDueAt.current) readDueAt.current = now + maxWait;
+    const wait = Math.min(delay * 1000, Math.max(0, readDueAt.current - now));
     idleTimer.current = setTimeout(() => {
+      readDueAt.current = 0;
       void flushNoteSafe(id).then(() => readNote(id));
-    }, delay * 1000);
+    }, wait);
   }, [id, settings.autoAnalyzeSeconds, aiReady]);
 
   useEffect(
@@ -333,6 +344,31 @@ export default function NoteScreen() {
     else router.replace('/');
   };
 
+  // Android geri tusu: acik bir katmani (yazi kutusu, palet, paylas, telefonda panel)
+  // once kapatir; hicbiri acik degilse normal geri gider. Boylece geri tusu
+  // kullaniciyi dogrudan ana ekrana atmaz.
+  useAndroidBack(() => {
+    if (editingText) {
+      Keyboard.dismiss();
+      onTextDone(editingText);
+      return true;
+    }
+    if (paletteOpen) {
+      setPaletteOpen(false);
+      return true;
+    }
+    if (shareOpen) {
+      setShareOpen(false);
+      return true;
+    }
+    if (panelOpen && !wide) {
+      setPanel(false);
+      return true;
+    }
+    void goBack();
+    return true;
+  });
+
   if (note === undefined) {
     return (
       <View style={[styles.center, { backgroundColor: t.background }]}>
@@ -504,8 +540,22 @@ export default function NoteScreen() {
 
   const stopRead = () => {
     if (idleTimer.current) clearTimeout(idleTimer.current);
+    readDueAt.current = 0;
     readStopped.current = true;
     stopReading(id);
+  };
+
+  // "Sor" / "Oku": beklemeden hemen okur ve bulunan sorulari cevaplar. Yazmayi kesmez;
+  // arka planda calisir, kullanici yazmaya devam edebilir.
+  const readNow = () => {
+    if (!aiReady) {
+      router.push({ pathname: '/settings/[section]', params: { section: 'ai' } });
+      return;
+    }
+    if (idleTimer.current) clearTimeout(idleTimer.current);
+    readDueAt.current = 0;
+    readStopped.current = false;
+    void flushNoteSafe(id).then(() => readNote(id));
   };
 
   const panel = (
@@ -516,15 +566,7 @@ export default function NoteScreen() {
       hasNewInk={hasNewInk}
       aiReady={aiReady}
       newAnswers={newAnswers}
-      onRead={() => {
-        if (!aiReady) {
-          router.push({ pathname: '/settings/[section]', params: { section: 'ai' } });
-          return;
-        }
-        if (idleTimer.current) clearTimeout(idleTimer.current);
-        readStopped.current = false;
-        void flushNoteSafe(id).then(() => readNote(id));
-      }}
+      onRead={readNow}
       onStop={stopRead}
     />
   );
@@ -803,6 +845,22 @@ export default function NoteScreen() {
                   ) : null}
                 </View>
               )}
+            </View>
+          ) : null}
+          {/* Telefonda yazarken: panele girmeden "Sor". Hemen okur ve sorulari cevaplar;
+              yazmaya devam edilebilir. Okurken/cevaplarken sag kenardaki sekme durumu gosterir. */}
+          {!wide && !panelOpen && hasNewInk && aiReady && !offline && readState.state !== 'reading' && answeringCount === 0 && unseen.length === 0 ? (
+            <View style={[styles.pillWrap, { bottom: insets.bottom + 18 }]} pointerEvents="box-none">
+              <Pressable
+                onPress={readNow}
+                accessibilityRole="button"
+                accessibilityLabel={tx('Yazdıklarımı şimdi sor')}
+                style={({ pressed }) => [styles.pill, { backgroundColor: t.accent, opacity: pressed ? 0.85 : 1 }]}>
+                <Icon name="sparkle" size={18} color="#FFFFFF" />
+                <Text variant="subhead" color="#FFFFFF" style={{ fontWeight: '700' }}>
+                  {tx('Sor')}
+                </Text>
+              </Pressable>
             </View>
           ) : null}
           {note.meeting && (

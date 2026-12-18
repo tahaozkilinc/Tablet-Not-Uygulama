@@ -6,6 +6,7 @@
 import { useEffect } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import { useAndroidBack } from '@/lib/back';
 import { closeDialog, useDialog } from '@/lib/dialog';
 
 import { radius, useTheme } from './theme';
@@ -14,6 +15,12 @@ import { Button, Text } from './ui';
 export function DialogHost() {
   const t = useTheme();
   const d = useDialog();
+
+  // Android geri tusu: diyalog acikken once diyalogu kapatir (Vazgec), ekrani kapatmaz.
+  useAndroidBack(() => {
+    closeDialog(false);
+    return true;
+  }, !!d);
 
   useEffect(() => {
     if (!d || Platform.OS !== 'web' || typeof window === 'undefined') return;

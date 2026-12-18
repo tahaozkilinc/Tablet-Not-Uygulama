@@ -277,6 +277,7 @@ export const EN: Record<string, string> = {
   "Soruya ekleme yapıp yeniden sorabilirsiniz": "You can add to the question and ask again",
   "Sorunuzu yazın": "Type your question",
   "Sor": "Ask",
+  "Yazdıklarımı şimdi sor": "Ask about what I wrote now",
   "Soruyu sil": "Delete question",
   "Cevabı gizle": "Hide answer",
   "Cevabı göster": "Show answer",
