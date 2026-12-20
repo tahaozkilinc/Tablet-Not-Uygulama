@@ -1,15 +1,14 @@
 # Apple TestFlight icin imzali iOS paketi (IPA) derler ve yukler.
 #
-# Imza ve yukleme: App Store Connect API anahtari. Depo gizli degerleri
-# (Settings > Secrets and variables > Actions > Secrets) olarak EKLE:
+# App Store Connect API anahtari degerleri Secrets VEYA Variables olarak
+# (Settings > Secrets and variables > Actions) su isimlerle verilir:
 #   ASC_API_KEY_ID      App Store Connect API anahtarinin Key ID degeri
 #   ASC_API_ISSUER_ID   Issuer ID degeri
 #   ASC_API_KEY_P8      Indirilen AuthKey_XXXX.p8 dosyasinin TUM metni (coklu satir)
-#   APPLE_TEAM_ID       (istege bagli) 10 haneli Apple Team ID; bos birakilabilir
+#   APPLE_TEAM_ID       (istege bagli) 10 haneli Apple Team ID
 #
-# Bu degerler verilmezse is calismaz. Degerler yalnizca derleme sirasinda
-# kullanilir, depoya yazilmaz. Imza ve profil xcodebuild tarafindan API
-# anahtariyla otomatik olusturulur (-allowProvisioningUpdates).
+# Guvenlik: .p8 ozel anahtardir; "Secrets" sekmesine koymak Variables'tan
+# daha guvenlidir (Variables degeri acik gorunur). Ikisi de desteklenir.
 name: iOS - TestFlight (IPA)
 
 on:
@@ -37,6 +36,11 @@ env:
   EXPO_PUBLIC_TERMS_URL: https://hattnote.com/legal/terms.html
   EXPO_PUBLIC_SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL || 'ozkilinctaha@gmail.com' }}
   EXPO_PUBLIC_REVENUECAT_IOS_KEY: ${{ vars.REVENUECAT_IOS_KEY }}
+  # API anahtari: once Secrets, yoksa Variables.
+  ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID || vars.ASC_API_KEY_ID }}
+  ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID || vars.ASC_API_ISSUER_ID }}
+  ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 || vars.ASC_API_KEY_P8 }}
+  APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID || vars.APPLE_TEAM_ID }}
 
 jobs:
   ipa:
@@ -51,26 +55,19 @@ jobs:
           cache: npm
 
       - name: Gizli degerleri denetle
-        env:
-          K: ${{ secrets.ASC_API_KEY_ID }}
-          I: ${{ secrets.ASC_API_ISSUER_ID }}
-          P: ${{ secrets.ASC_API_KEY_P8 }}
         run: |
           miss=0
-          [ -n "$K" ] || { echo "::error::ASC_API_KEY_ID gizli degeri yok."; miss=1; }
-          [ -n "$I" ] || { echo "::error::ASC_API_ISSUER_ID gizli degeri yok."; miss=1; }
-          [ -n "$P" ] || { echo "::error::ASC_API_KEY_P8 gizli degeri yok."; miss=1; }
-          [ "$miss" = "0" ] || { echo "::error::Eksik App Store Connect API anahtari. Secrets bolumune ekleyin."; exit 1; }
+          [ -n "$ASC_API_KEY_ID" ] || { echo "::error::ASC_API_KEY_ID yok (Secrets ya da Variables)."; miss=1; }
+          [ -n "$ASC_API_ISSUER_ID" ] || { echo "::error::ASC_API_ISSUER_ID yok (Secrets ya da Variables)."; miss=1; }
+          [ -n "$ASC_API_KEY_P8" ] || { echo "::error::ASC_API_KEY_P8 yok (Secrets ya da Variables)."; miss=1; }
+          [ "$miss" = "0" ] || { echo "::error::Eksik App Store Connect API anahtari."; exit 1; }
 
       - name: API anahtarini yaz
-        env:
-          KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
-          P8: ${{ secrets.ASC_API_KEY_P8 }}
         run: |
           DIR="$HOME/.appstoreconnect/private_keys"
           mkdir -p "$DIR"
-          printf '%s' "$P8" > "$DIR/AuthKey_${KEY_ID}.p8"
-          echo "ASC_KEY_PATH=$DIR/AuthKey_${KEY_ID}.p8" >> "$GITHUB_ENV"
+          printf '%s' "$ASC_API_KEY_P8" > "$DIR/AuthKey_${ASC_API_KEY_ID}.p8"
+          echo "ASC_KEY_PATH=$DIR/AuthKey_${ASC_API_KEY_ID}.p8" >> "$GITHUB_ENV"
 
       - name: Bagimliliklar
         run: npm ci
@@ -79,7 +76,6 @@ jobs:
         env:
           CI: 1
         run: |
-          # TestFlight her yuklemede daha buyuk bir build numarasi ister.
           BUILD_NUM=$((100 + GITHUB_RUN_NUMBER))
           echo "HATT_BUILD_NUM=$BUILD_NUM" >> "$GITHUB_ENV"
           npx expo prebuild --platform ios --no-install
@@ -107,28 +103,21 @@ jobs:
 
       - name: Arsivle
         working-directory: ios
-        env:
-          KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
-          ISSUER: ${{ secrets.ASC_API_ISSUER_ID }}
-          TEAM: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           TEAM_ARG=""
-          [ -n "$TEAM" ] && TEAM_ARG="DEVELOPMENT_TEAM=$TEAM"
+          [ -n "$APPLE_TEAM_ID" ] && TEAM_ARG="DEVELOPMENT_TEAM=$APPLE_TEAM_ID"
           xcodebuild -workspace Hatt.xcworkspace -scheme Hatt \
             -configuration Release -archivePath "$RUNNER_TEMP/Hatt.xcarchive" \
             -allowProvisioningUpdates \
             -authenticationKeyPath "$ASC_KEY_PATH" \
-            -authenticationKeyID "$KEY_ID" \
-            -authenticationKeyIssuerID "$ISSUER" \
+            -authenticationKeyID "$ASC_API_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_API_ISSUER_ID" \
             CURRENT_PROJECT_VERSION="$HATT_BUILD_NUM" \
             $TEAM_ARG \
             clean archive
 
       - name: IPA disa aktar
         working-directory: ios
-        env:
-          KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
-          ISSUER: ${{ secrets.ASC_API_ISSUER_ID }}
         run: |
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/Hatt.xcarchive" \
@@ -136,8 +125,8 @@ jobs:
             -exportOptionsPlist ExportOptions.plist \
             -allowProvisioningUpdates \
             -authenticationKeyPath "$ASC_KEY_PATH" \
-            -authenticationKeyID "$KEY_ID" \
-            -authenticationKeyIssuerID "$ISSUER"
+            -authenticationKeyID "$ASC_API_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_API_ISSUER_ID"
           IPA=$(ls "$RUNNER_TEMP/export"/*.ipa | head -1)
           cp "$IPA" "$RUNNER_TEMP/Hatt.ipa"
           ls -lh "$RUNNER_TEMP/Hatt.ipa"
@@ -148,11 +137,7 @@ jobs:
           path: ${{ runner.temp }}/Hatt.ipa
 
       - name: TestFlight'a yukle
-        env:
-          KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
-          ISSUER: ${{ secrets.ASC_API_ISSUER_ID }}
         run: |
           xcrun altool --upload-app -t ios -f "$RUNNER_TEMP/Hatt.ipa" \
-            --apiKey "$KEY_ID" --apiIssuer "$ISSUER" \
-          && echo "### TestFlight" >> "$GITHUB_STEP_SUMMARY" \
-          && echo "- Build numarasi: $HATT_BUILD_NUM yuklendi. App Store Connect > TestFlight'ta birkac dakika icinde gorunur." >> "$GITHUB_STEP_SUMMARY"
+            --apiKey "$ASC_API_KEY_ID" --apiIssuer "$ASC_API_ISSUER_ID" \
+          && { echo "### TestFlight" >> "$GITHUB_STEP_SUMMARY"; echo "- Build $HATT_BUILD_NUM yuklendi. App Store Connect > TestFlight'ta birkac dakikada gorunur." >> "$GITHUB_STEP_SUMMARY"; }
