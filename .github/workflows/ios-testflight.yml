@@ -11,17 +11,9 @@
 # daha guvenlidir (Variables degeri acik gorunur). Ikisi de desteklenir.
 name: iOS - TestFlight (IPA)
 
+# Yalnizca elle calistirilir (Actions > iOS - TestFlight > Run workflow),
+# bosa macOS dakikasi ve Apple sertifika kotasi harcamamak icin.
 on:
-  push:
-    branches:
-      - main
-      - claude/gallant-galileo-tfd58y
-    paths-ignore:
-      - 'docs/**'
-      - 'scripts/emulator/**'
-      - 'store/**'
-      - 'public/**'
-      - '**.md'
   workflow_dispatch:
 
 concurrency:
