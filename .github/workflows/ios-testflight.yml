@@ -108,6 +108,7 @@ jobs:
           [ -n "$APPLE_TEAM_ID" ] && TEAM_ARG="DEVELOPMENT_TEAM=$APPLE_TEAM_ID"
           xcodebuild -workspace Hatt.xcworkspace -scheme Hatt \
             -configuration Release -archivePath "$RUNNER_TEMP/Hatt.xcarchive" \
+            -destination 'generic/platform=iOS' \
             -allowProvisioningUpdates \
             -authenticationKeyPath "$ASC_KEY_PATH" \
             -authenticationKeyID "$ASC_API_KEY_ID" \
