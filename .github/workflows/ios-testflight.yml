@@ -82,63 +82,61 @@ jobs:
           cd ios
           pod install
 
-      - name: Disa aktarma ayarlari
+      - name: Fastlane betigini yaz
         run: |
-          cat > ios/ExportOptions.plist <<'PLIST'
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>method</key>
-            <string>app-store-connect</string>
-            <key>destination</key>
-            <string>export</string>
-            <key>signingStyle</key>
-            <string>automatic</string>
-            <key>stripSwiftSymbols</key>
-            <true/>
-          </dict>
-          </plist>
-          PLIST
+          mkdir -p ios/fastlane
+          cat > ios/fastlane/Fastfile <<'RUBY'
+          default_platform(:ios)
+          platform :ios do
+            lane :beta do
+              setup_ci
+              key = app_store_connect_api_key(
+                key_id: ENV["ASC_API_KEY_ID"],
+                issuer_id: ENV["ASC_API_ISSUER_ID"],
+                key_content: ENV["ASC_API_KEY_P8"]
+              )
+              # Dagitim sertifikasi ve App Store profili (API anahtariyla olusturulur/indirilir).
+              cert(api_key: key)
+              sigh(api_key: key, app_identifier: "com.hattnote.app")
+              profile_name = lane_context[SharedValues::SIGH_NAME]
+              update_code_signing_settings(
+                use_automatic_signing: false,
+                path: "Hatt.xcodeproj",
+                code_sign_identity: "Apple Distribution",
+                profile_name: profile_name,
+                team_id: ENV["APPLE_TEAM_ID"],
+                targets: ["Hatt"]
+              )
+              build_app(
+                workspace: "Hatt.xcworkspace",
+                scheme: "Hatt",
+                configuration: "Release",
+                export_method: "app-store",
+                output_name: "Hatt.ipa",
+                output_directory: ".",
+                xcargs: "CURRENT_PROJECT_VERSION=#{ENV['HATT_BUILD_NUM']}",
+                export_options: { provisioningProfiles: { "com.hattnote.app" => profile_name } }
+              )
+              upload_to_testflight(
+                api_key: key,
+                ipa: "Hatt.ipa",
+                skip_waiting_for_build_processing: true
+              )
+            end
+          end
+          RUBY
 
-      - name: Arsivle
+      - name: Derle ve TestFlight'a yukle (Fastlane)
         working-directory: ios
         run: |
-          TEAM_ARG=""
-          [ -n "$APPLE_TEAM_ID" ] && TEAM_ARG="DEVELOPMENT_TEAM=$APPLE_TEAM_ID"
-          xcodebuild -workspace Hatt.xcworkspace -scheme Hatt \
-            -configuration Release -archivePath "$RUNNER_TEMP/Hatt.xcarchive" \
-            -destination 'generic/platform=iOS' \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$ASC_KEY_PATH" \
-            -authenticationKeyID "$ASC_API_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_API_ISSUER_ID" \
-            CURRENT_PROJECT_VERSION="$HATT_BUILD_NUM" \
-            $TEAM_ARG \
-            clean archive
-
-      - name: IPA disa aktar
-        working-directory: ios
-        run: |
-          xcodebuild -exportArchive \
-            -archivePath "$RUNNER_TEMP/Hatt.xcarchive" \
-            -exportPath "$RUNNER_TEMP/export" \
-            -exportOptionsPlist ExportOptions.plist \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$ASC_KEY_PATH" \
-            -authenticationKeyID "$ASC_API_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_API_ISSUER_ID"
-          IPA=$(ls "$RUNNER_TEMP/export"/*.ipa | head -1)
-          cp "$IPA" "$RUNNER_TEMP/Hatt.ipa"
-          ls -lh "$RUNNER_TEMP/Hatt.ipa"
+          fastlane beta
+          ls -lh Hatt.ipa
+          echo "### TestFlight" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Build $HATT_BUILD_NUM yuklendi. App Store Connect > TestFlight'ta birkac dakikada gorunur." >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: Hatt-ipa
-          path: ${{ runner.temp }}/Hatt.ipa
-
-      - name: TestFlight'a yukle
-        run: |
-          xcrun altool --upload-app -t ios -f "$RUNNER_TEMP/Hatt.ipa" \
-            --apiKey "$ASC_API_KEY_ID" --apiIssuer "$ASC_API_ISSUER_ID" \
-          && { echo "### TestFlight" >> "$GITHUB_STEP_SUMMARY"; echo "- Build $HATT_BUILD_NUM yuklendi. App Store Connect > TestFlight'ta birkac dakikada gorunur." >> "$GITHUB_STEP_SUMMARY"; }
+          path: ios/Hatt.ipa
+          if-no-files-found: ignore
